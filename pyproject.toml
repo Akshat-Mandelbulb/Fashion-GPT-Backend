@@ -9,6 +9,9 @@ dependencies = [
     "asgiref==3.11.0",
     "types-Flask-Cors==6.0.0.20250809",
     "mypy==1.19.0",
+    "flask-migrate==4.1.0",
+    "flask-sqlalchemy==3.1.1",
+    "types-Flask-Migrate==4.1.0.20250809"
 ]
 requires-python = ">=3.10"
 
