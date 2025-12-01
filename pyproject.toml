@@ -1,0 +1,19 @@
+[project]
+name = "fashion-gpt-backend"
+version = "0.0.1"
+description = "Backend for Fashion GPT application"
+dependencies = [
+    "Flask==3.0.0",
+    "flask-cors==4.0.0",
+    "python-dotenv==1.0.0",
+    "asgiref==3.11.0",
+    "types-Flask-Cors==6.0.0.20250809",
+    "mypy==1.19.0",
+]
+requires-python = ">=3.10"
+
+[tool.mypy]
+python_version = "3.10.11"
+warn_return_any = true
+warn_unused_configs = true
+# ignore_missing_imports = true
