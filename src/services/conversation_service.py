@@ -10,7 +10,7 @@ class ConversationService:
     def __init__(self) -> None:
         pass
 
-    def get_conversations(self):
+    def get_conversations(self, limit: int, offset: int) -> List[Dict[str, Any]]:
         db = get_db()
         try:
             if db is None:
@@ -18,11 +18,10 @@ class ConversationService:
 
             conversation_collection: Collection = db["conversations"]
 
-            cursor = conversation_collection.find({})
+            cursor = conversation_collection.find(filter={}, skip=offset, limit=limit)
 
             conversations_list: List[Dict[str, Any]] = []
 
-            # 2. Iterate through the Cursor and convert each document
             for document in cursor:
                 # 1. Convert the raw PyMongo document (dict/SON) into a MongoEngine instance.
                 # This handles BSON types (like ObjectId) correction and field mapping.
@@ -47,7 +46,7 @@ class ConversationService:
             new_conversation = Conversation(
                 title=conversation.title, designerId=conversation.designerId
             )
-            result = conversation_collection.insert_one(new_conversation.toDict())
+            conversation_collection.insert_one(new_conversation.toDict())
             updatedResult = {**new_conversation.toDict()}
             return updatedResult
         except Exception as e:
