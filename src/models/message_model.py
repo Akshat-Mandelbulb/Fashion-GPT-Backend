@@ -1,0 +1,63 @@
+import uuid as uuid_lib
+from datetime import datetime
+from enum import Enum
+from typing import Any, Dict, List, Optional, final
+
+from mongoengine import Document
+from mongoengine.fields import EnumField, IntField, StringField
+
+
+@final
+class MessageRole(Enum):
+    """Represents the authorized roles in a chat conversation."""
+
+    USER = "user"
+    ASSISTANT = "assistent"
+
+
+class Message(Document):
+    """MongoEngine Document for the 'messages' collection."""
+
+    _id = StringField(primary_key=True, default=lambda: str(uuid_lib.uuid4()))
+    conversationId = StringField(required=True)
+    role = EnumField(MessageRole, required=True)
+    text = StringField(required=True)
+    createdAt = IntField(default=int(datetime.now().timestamp()))
+
+    # Meta settings
+    meta = {
+        "collection": "messages",
+        "indexes": ["conversationId"],
+        "auto_create_index": False,
+    }
+
+    def toDict(
+        self, ignoreKeys: Optional[List[str]] = [], _idCheck: Optional[bool] = True
+    ) -> Dict[str, Any]:
+        """Convert the MongoEngine Document to a dictionary."""
+        # 1. Convert the MongoEngine Document instance to a BSON-aware dictionary (SON).
+        bson_data = self.to_mongo()
+
+        # 2. Convert the BSON dictionary to a standard Python dictionary.
+        #    This is necessary for final JSON serialization.
+        #    We use to_dict() here, which is safer than casting dict(bson_data).
+        data_dict = bson_data.to_dict()
+
+        # 3. Add the 'id' field, converting the BSON '_id' to a string.
+        #    This is standard practice for APIs.
+        if _idCheck and "_id" in data_dict:
+            if "id" not in data_dict:
+                data_dict["id"] = str(data_dict.pop("_id"))
+            else:
+                data_dict.pop("_id")
+
+        # 4. Handle the ignoreKeys list.
+        if ignoreKeys:
+            for key in ignoreKeys:
+                # We check both the standard field name and the new 'id' field
+                if key in data_dict:
+                    del data_dict[key]
+                elif key == "id" and "id" in data_dict:
+                    del data_dict["id"]
+
+        return data_dict

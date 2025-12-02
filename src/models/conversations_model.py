@@ -8,19 +8,6 @@ from pydantic import BaseModel, Field
 from typing_extensions import Self
 
 
-class ConversationCreate(BaseModel):
-    """Input model for creating a new conversation."""
-
-    # Optional title with a default value
-    title: Optional[str] = Field(default="New Chat")
-
-    # Designer ID is required for creation
-    designerId: str = Field(
-        default="Demo Designer",
-        description="The ID of the designer/user associated with this conversation.",
-    )
-
-
 class Conversation(Document):
     """MongoEngine Document for the 'conversations' collection."""
 
@@ -29,7 +16,7 @@ class Conversation(Document):
     title = StringField(default="New Chat", required=True)
 
     # Store the designer who owns/initiated the chat
-    designerId = StringField(required=True)
+    designerId = StringField(default="Demo Designer", required=True)
 
     createdAt = IntField(default=int(datetime.now().timestamp()))
     updatedAt = IntField(default=int(datetime.now().timestamp()))

@@ -1,9 +1,9 @@
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from pymongo.collection import Collection
 
 from database import get_db
-from models.conversations_model import Conversation, ConversationCreate
+from models.conversations_model import Conversation
 
 
 class ConversationService:
@@ -53,16 +53,16 @@ class ConversationService:
         except Exception as e:
             raise e
 
-    def create_conversation(self, conversation: ConversationCreate):
+    def create_conversation(
+        self, title: Optional[str] = None, designerId: Optional[str] = None
+    ):
         db = get_db()
         try:
             if db is None:
                 raise Exception("Database connection is not available.")
 
             conversation_collection = db["conversations"]
-            new_conversation = Conversation(
-                title=conversation.title, designerId=conversation.designerId
-            )
+            new_conversation = Conversation(title=title, designerId=designerId)
             conversation_collection.insert_one(new_conversation.toDict(_idCheck=False))
             updatedResult = {**new_conversation.toDict()}
             return updatedResult
