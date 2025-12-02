@@ -7,5 +7,7 @@ conversation_bp = Blueprint("conversations", __name__, url_prefix="/conversation
 
 conversation_bp.get("")(ConversationsController.get_conversations)
 
+conversation_bp.get("/<string:id>")(ConversationsController.get_conversation_by_id)
+
 
 conversation_bp.post("")(ConversationsController.create_conversation)

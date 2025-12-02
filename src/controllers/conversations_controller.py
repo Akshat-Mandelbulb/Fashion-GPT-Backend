@@ -47,6 +47,14 @@ class ConversationsController:
             return jsonify({"success": False, "message": str(e)}), 400
 
     @staticmethod
+    def get_conversation_by_id(id: str):
+        try:
+            conversation = conversation_service.get_conversation_by_id(id)
+            return jsonify({"success": True, "data": conversation}), 200
+        except Exception as e:
+            return jsonify({"success": False, "message": str(e)}), 400
+
+    @staticmethod
     def create_conversation():
         try:
             requestData = request.get_json()

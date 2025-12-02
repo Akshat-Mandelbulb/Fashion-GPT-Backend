@@ -36,6 +36,23 @@ class ConversationService:
         except Exception as e:
             raise e
 
+    def get_conversation_by_id(self, id: str) -> Dict[str, Any]:
+        db = get_db()
+        try:
+            if db is None:
+                raise Exception("Database connection is not available.")
+
+            conversation_collection: Collection = db["conversations"]
+
+            document = conversation_collection.find_one(filter={"id": id})
+
+            if document:
+                return Conversation.from_document(document).toDict()
+
+            raise Exception("Conversation not found")
+        except Exception as e:
+            raise e
+
     def create_conversation(self, conversation: ConversationCreate):
         db = get_db()
         try:

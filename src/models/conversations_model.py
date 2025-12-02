@@ -54,19 +54,15 @@ class Conversation(Document):
         """
         # 1. Pop the '_id' field. MongoEngine handles the primary key internally
         #    when instantiating from data. We pass the remaining fields.
-        document_id = document.pop("_id", None)
+        document.pop("_id", None)
 
         # 2. Instantiate the model using the remaining dictionary fields as keyword arguments.
         #    Note: This does not validate against schema unless explicitly configured.
         instance = cls(**document)
 
-        # 3. Manually set the instance ID if it was retrieved (crucial for updates/saves)
-        if document_id:
-            instance.id = document_id
-
         return instance
 
-    def toDict(self, ignoreKeys: Optional[List[str]] = []):
+    def toDict(self, ignoreKeys: Optional[List[str]] = []) -> Dict[str, Any]:
         """Convert the MongoEngine Document to a dictionary."""
         # 1. Convert the MongoEngine Document instance to a BSON-aware dictionary (SON).
         bson_data = self.to_mongo()
@@ -79,7 +75,10 @@ class Conversation(Document):
         # 3. Add the 'id' field, converting the BSON '_id' to a string.
         #    This is standard practice for APIs.
         if "_id" in data_dict:
-            data_dict["id"] = str(data_dict.pop("_id"))
+            if "id" not in data_dict:
+                data_dict["id"] = str(data_dict.pop("_id"))
+            else:
+                data_dict.pop("_id")
 
         # 4. Handle the ignoreKeys list.
         if ignoreKeys:
