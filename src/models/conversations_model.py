@@ -1,10 +1,11 @@
 import uuid as uuid_lib
 from datetime import datetime
-from typing import List, Optional
+from typing import Any, Dict, List, Optional, Type
 
 from mongoengine import Document
 from mongoengine.fields import IntField, StringField
 from pydantic import BaseModel, Field
+from typing_extensions import Self
 
 
 class ConversationCreate(BaseModel):
@@ -39,6 +40,31 @@ class Conversation(Document):
         # Create an index for faster lookup by designer
         "indexes": ["_id", "designerId"],
     }
+
+    @classmethod
+    def from_document(cls: Type[Self], document: Dict[str, Any]) -> Self:
+        """
+        Instantiates a Conversation model instance from a raw PyMongo document dictionary.
+
+        Args:
+            document: A dictionary retrieved directly from a PyMongo query result.
+
+        Returns:
+            An instance of the Conversation class.
+        """
+        # 1. Pop the '_id' field. MongoEngine handles the primary key internally
+        #    when instantiating from data. We pass the remaining fields.
+        document_id = document.pop("_id", None)
+
+        # 2. Instantiate the model using the remaining dictionary fields as keyword arguments.
+        #    Note: This does not validate against schema unless explicitly configured.
+        instance = cls(**document)
+
+        # 3. Manually set the instance ID if it was retrieved (crucial for updates/saves)
+        if document_id:
+            instance.id = document_id
+
+        return instance
 
     def toDict(self, ignoreKeys: Optional[List[str]] = []):
         """Convert the MongoEngine Document to a dictionary."""

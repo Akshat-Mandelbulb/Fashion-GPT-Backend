@@ -5,9 +5,7 @@ from controllers.conversations_controller import ConversationsController
 conversation_bp = Blueprint("conversations", __name__, url_prefix="/conversations")
 
 
-@conversation_bp.get("/")
-def get_conversations():
-    return []
+conversation_bp.get("")(ConversationsController.get_conversation)
 
 
 conversation_bp.post("")(ConversationsController.create_conversation)

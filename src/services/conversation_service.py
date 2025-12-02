@@ -1,3 +1,5 @@
+from typing import Any, Dict, List
+
 from pymongo.collection import Collection
 
 from database import get_db
@@ -7,6 +9,33 @@ from models.conversations_model import Conversation, ConversationCreate
 class ConversationService:
     def __init__(self) -> None:
         pass
+
+    def get_conversations(self):
+        db = get_db()
+        try:
+            if db is None:
+                raise Exception("Database connection is not available.")
+
+            conversation_collection: Collection = db["conversations"]
+
+            cursor = conversation_collection.find({})
+
+            conversations_list: List[Dict[str, Any]] = []
+
+            # 2. Iterate through the Cursor and convert each document
+            for document in cursor:
+                # 1. Convert the raw PyMongo document (dict/SON) into a MongoEngine instance.
+                # This handles BSON types (like ObjectId) correction and field mapping.
+                convo_instance: Conversation = Conversation.from_document(document)
+
+                # 2. Convert the MongoEngine instance to a clean, serializable dictionary.
+                # This calls your custom .toDict() method, which should handle the _id -> id conversion.
+                conversations_list.append(convo_instance.toDict())
+
+            return conversations_list
+
+        except Exception as e:
+            raise e
 
     def create_conversation(self, conversation: ConversationCreate):
         db = get_db()
