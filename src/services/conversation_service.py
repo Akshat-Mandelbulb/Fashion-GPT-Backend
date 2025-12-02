@@ -63,7 +63,7 @@ class ConversationService:
             new_conversation = Conversation(
                 title=conversation.title, designerId=conversation.designerId
             )
-            conversation_collection.insert_one(new_conversation.toDict())
+            conversation_collection.insert_one(new_conversation.toDict(_idCheck=False))
             updatedResult = {**new_conversation.toDict()}
             return updatedResult
         except Exception as e:

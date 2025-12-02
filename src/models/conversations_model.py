@@ -24,7 +24,7 @@ class ConversationCreate(BaseModel):
 class Conversation(Document):
     """MongoEngine Document for the 'conversations' collection."""
 
-    id = StringField(primary_key=True, default=lambda: str(uuid_lib.uuid4()))
+    _id = StringField(primary_key=True, default=lambda: str(uuid_lib.uuid4()))
 
     title = StringField(default="New Chat", required=True)
 
@@ -38,7 +38,8 @@ class Conversation(Document):
     meta = {
         "collection": "conversations",
         # Create an index for faster lookup by designer
-        "indexes": ["_id", "designerId"],
+        "indexes": ["designerId"],
+        "auto_create_index": False,
     }
 
     @classmethod
@@ -62,7 +63,9 @@ class Conversation(Document):
 
         return instance
 
-    def toDict(self, ignoreKeys: Optional[List[str]] = []) -> Dict[str, Any]:
+    def toDict(
+        self, ignoreKeys: Optional[List[str]] = [], _idCheck: Optional[bool] = True
+    ) -> Dict[str, Any]:
         """Convert the MongoEngine Document to a dictionary."""
         # 1. Convert the MongoEngine Document instance to a BSON-aware dictionary (SON).
         bson_data = self.to_mongo()
@@ -74,7 +77,7 @@ class Conversation(Document):
 
         # 3. Add the 'id' field, converting the BSON '_id' to a string.
         #    This is standard practice for APIs.
-        if "_id" in data_dict:
+        if _idCheck and "_id" in data_dict:
             if "id" not in data_dict:
                 data_dict["id"] = str(data_dict.pop("_id"))
             else:
