@@ -10,7 +10,7 @@ class ConversationService:
     def __init__(self) -> None:
         pass
 
-    def get_conversations(self, limit: int, offset: int) -> List[Dict[str, Any]]:
+    def get_conversations(self, limit: int, offset: int) -> List[Conversation]:
         db = get_db()
         try:
             if db is None:
@@ -20,7 +20,7 @@ class ConversationService:
 
             cursor = conversation_collection.find(filter={}, skip=offset, limit=limit)
 
-            conversations_list: List[Dict[str, Any]] = []
+            conversations_list: List[Conversation] = []
 
             for document in cursor:
                 # 1. Convert the raw PyMongo document (dict/SON) into a MongoEngine instance.
@@ -29,14 +29,14 @@ class ConversationService:
 
                 # 2. Convert the MongoEngine instance to a clean, serializable dictionary.
                 # This calls your custom .toDict() method, which should handle the _id -> id conversion.
-                conversations_list.append(convo_instance.toDict())
+                conversations_list.append(convo_instance)
 
             return conversations_list
 
         except Exception as e:
             raise e
 
-    def get_conversation_by_id(self, id: str) -> Dict[str, Any]:
+    def get_conversation_by_id(self, id: str) -> Conversation:
         db = get_db()
         try:
             if db is None:
@@ -47,7 +47,7 @@ class ConversationService:
             document = conversation_collection.find_one(filter={"id": id})
 
             if document:
-                return Conversation.from_document(document).toDict()
+                return Conversation.from_document(document)
 
             raise Exception("Conversation not found")
         except Exception as e:
@@ -55,7 +55,7 @@ class ConversationService:
 
     def create_conversation(
         self, title: Optional[str] = None, designerId: Optional[str] = None
-    ):
+    ) -> Conversation:
         db = get_db()
         try:
             if db is None:
@@ -64,8 +64,7 @@ class ConversationService:
             conversation_collection = db["conversations"]
             new_conversation = Conversation(title=title, designerId=designerId)
             conversation_collection.insert_one(new_conversation.toDict(_idCheck=False))
-            updatedResult = {**new_conversation.toDict()}
-            return updatedResult
+            return new_conversation
         except Exception as e:
             raise e
 

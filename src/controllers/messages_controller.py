@@ -13,6 +13,6 @@ class MessagesController:
             new_message = messages_service.add_chat_message(
                 conversationId=conversationId, text=requestData["text"]
             )
-            return jsonify({"success": True, "data": new_message})
+            return jsonify({"success": True, "data": new_message.toDict()})
         except Exception as e:
             return jsonify({"success": False, "message": str(e)}), 400

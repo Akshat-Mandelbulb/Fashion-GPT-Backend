@@ -41,7 +41,17 @@ class ConversationsController:
 
         try:
             conversations = conversation_service.get_conversations(limit, offset)
-            return jsonify({"success": True, "data": conversations}), 200
+            return (
+                jsonify(
+                    {
+                        "success": True,
+                        "data": [
+                            conversation.toDict() for conversation in conversations
+                        ],
+                    }
+                ),
+                200,
+            )
         except Exception as e:
             return jsonify({"success": False, "message": str(e)}), 400
 
@@ -49,7 +59,7 @@ class ConversationsController:
     def get_conversation_by_id(id: str):
         try:
             conversation = conversation_service.get_conversation_by_id(id)
-            return jsonify({"success": True, "data": conversation}), 200
+            return jsonify({"success": True, "data": conversation.toDict()}), 200
         except Exception as e:
             return jsonify({"success": False, "message": str(e)}), 400
 
@@ -60,7 +70,7 @@ class ConversationsController:
             new_conversation = conversation_service.create_conversation(
                 title=requestData.title, designerId=requestData.designerId
             )
-            return jsonify({"success": True, "data": new_conversation}), 201
+            return jsonify({"success": True, "data": new_conversation.toDict()}), 201
         except Exception as e:
             return jsonify({"success": False, "message": str(e)}), 400
 
