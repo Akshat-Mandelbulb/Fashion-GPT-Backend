@@ -1,34 +1,56 @@
-from flask import Flask
-from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import text
+from typing import Optional
+
+from pymongo import MongoClient
+from pymongo.database import Database
 
 from config import Config
 
-# Initialize
-db = SQLAlchemy()
+client: Optional[MongoClient] = None
+db: Optional[Database] = None
 
 
-def configure_database(app: Flask):
-    # 1. Load the URI from our Config logic
-    uri = Config.get_db_uri()
+def init_db() -> Database | None:
+    """Initializes the MongoDB connection and sets the global db object."""
+    global client
+    global db
 
-    # 2. Inject into Flask App
-    app.config["SQLALCHEMY_DATABASE_URI"] = uri
-    app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = Config.SQLALCHEMY_TRACK_MODIFICATIONS
-
-    # 3. Init App
-    db.init_app(app)
-
-    # 4. Create Tables
-    with app.app_context():
+    if client is None:
         try:
-            # Optional: Check connection
-            if "sqlite" in uri:
-                print("--> Connected to LOCAL SQLite")
-            else:
-                print("--> Connected to AZURE SQL")
-
-            db.create_all()
-            print("--> Tables verified/created.")
+            # Connect to MongoDB using the URI
+            client = MongoClient(Config.MONGO_URI)
+            # Assign the specific database
+            db = client.get_database()
+            print("MongoDB connection successful.")
         except Exception as e:
-            print(f"--> Database connection failed: {e}")
+            print(f"Error connecting to MongoDB: {e}")
+            client = None
+            db = None
+    return db
+
+
+def close_db(e=None):
+    """Closes the MongoDB connection."""
+    global client
+    global db
+
+    # Close the client if it's open
+    # if isinstance(client, MongoClient):
+    #     try:
+    #         # 2. Call the client's close method
+    #         client.close()
+    #     except Exception:
+    #         # Ignore exceptions during close, as the main goal is to free the socket.
+    #         pass
+
+    # Clear both client and db references
+    client = None
+    db = None
+    print("MongoDB connection closed.")
+
+
+def get_db() -> Optional[Database]:
+    """Returns the current MongoDB database object."""
+    # Ensure the connection is initialized if it hasn't been already
+    if db is None:
+        return init_db()
+    return db

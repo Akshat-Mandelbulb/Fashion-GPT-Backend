@@ -1,16 +1,20 @@
 from flask import Blueprint, Flask
 
 from config import Config
-from database import configure_database
+from database import close_db, init_db
 from routes.conversations_routes import conversation_bp
 
 
 def create_app() -> Flask:
     app = Flask(__name__)
 
+    # Initialize the DB connection when the app starts
+    init_db()
+
+    app.teardown_appcontext(close_db)
+
     # Load config from config.py
     app.config.from_object(Config)
-    configure_database(app)
 
     api_v1 = Blueprint("api", __name__, url_prefix="/api")
 
