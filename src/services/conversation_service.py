@@ -68,3 +68,19 @@ class ConversationService:
             return updatedResult
         except Exception as e:
             raise e
+
+    def delete_conversation(self, id: str) -> bool:
+        db = get_db()
+        try:
+            if db is None:
+                raise Exception("Database connection is not available.")
+
+            conversation_collection = db["conversations"]
+            result = conversation_collection.delete_one({"_id": id})
+
+            if result.deleted_count > 0:
+                return True
+
+            raise Exception("No conversation found")
+        except Exception as e:
+            raise e

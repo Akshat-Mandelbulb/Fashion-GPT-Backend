@@ -9,5 +9,6 @@ conversation_bp.get("")(ConversationsController.get_conversations)
 
 conversation_bp.get("/<string:id>")(ConversationsController.get_conversation_by_id)
 
-
 conversation_bp.post("")(ConversationsController.create_conversation)
+
+conversation_bp.delete("/<string:id>")(ConversationsController.delete_conversation)

@@ -63,3 +63,14 @@ class ConversationsController:
             return jsonify({"success": True, "data": new_conversation}), 201
         except Exception as e:
             return jsonify({"success": False, "message": str(e)}), 400
+
+    @staticmethod
+    def delete_conversation(id: str):
+        try:
+            conversation_service.delete_conversation(id)
+            return (
+                jsonify({"success": True, "data": "Conversation deleted successfully"}),
+                204,
+            )
+        except Exception as e:
+            return jsonify({"success": False, "message": str(e)}), 400
