@@ -2,7 +2,7 @@ from flask import jsonify, request
 
 from services.conversation_service import ConversationService
 
-conversation_service = ConversationService()
+conversation_service: ConversationService = ConversationService()
 
 
 class ConversationsController:
@@ -68,7 +68,7 @@ class ConversationsController:
         try:
             requestData = request.get_json()
             new_conversation = conversation_service.create_conversation(
-                title=requestData.title, designerId=requestData.designerId
+                title=requestData.get("title"), designerId=requestData.get("designerId")
             )
             return jsonify({"success": True, "data": new_conversation.toDict()}), 201
         except Exception as e:

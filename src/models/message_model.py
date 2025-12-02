@@ -1,10 +1,11 @@
 import uuid as uuid_lib
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional, final
+from typing import Any, Dict, List, Optional, Type, final
 
 from mongoengine import Document
 from mongoengine.fields import EnumField, IntField, StringField
+from typing_extensions import Self
 
 
 @final
@@ -30,6 +31,24 @@ class Message(Document):
         "indexes": ["conversationId"],
         "auto_create_index": False,
     }
+
+    @classmethod
+    def from_document(cls: Type[Self], document: Dict[str, Any]) -> Self:
+        """
+        Instantiates a Message model instance from a raw PyMongo document dictionary.
+
+        Args:
+            document: A dictionary retrieved directly from a PyMongo query result.
+
+        Returns:
+            An instance of the Message class.
+        """
+
+        # Instantiate the model using the remaining dictionary fields as keyword arguments.
+        #    Note: This does not validate against schema unless explicitly configured.
+        instance = cls(**document)
+
+        return instance
 
     def toDict(
         self, ignoreKeys: Optional[List[str]] = [], _idCheck: Optional[bool] = True

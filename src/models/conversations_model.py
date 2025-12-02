@@ -40,11 +40,8 @@ class Conversation(Document):
         Returns:
             An instance of the Conversation class.
         """
-        # 1. Pop the '_id' field. MongoEngine handles the primary key internally
-        #    when instantiating from data. We pass the remaining fields.
-        document.pop("_id", None)
 
-        # 2. Instantiate the model using the remaining dictionary fields as keyword arguments.
+        # Instantiate the model using the remaining dictionary fields as keyword arguments.
         #    Note: This does not validate against schema unless explicitly configured.
         instance = cls(**document)
 

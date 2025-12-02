@@ -15,6 +15,9 @@ conversation_bp.get("/<string:id>")(ConversationsController.get_conversation_by_
 conversation_bp.delete("/<string:id>")(ConversationsController.delete_conversation)
 
 
+conversation_bp.get("/<string:conversationId>/messages")(
+    MessagesController.get_conversation_messages
+)
 conversation_bp.post("/<string:conversationId>/messages")(
-    MessagesController.add_chat_message
+    MessagesController.add_conversation_message
 )

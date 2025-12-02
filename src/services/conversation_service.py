@@ -18,20 +18,15 @@ class ConversationService:
 
             conversation_collection: Collection = db["conversations"]
 
-            cursor = conversation_collection.find(filter={}, skip=offset, limit=limit)
+            cursor = conversation_collection.find(skip=offset, limit=limit)
 
-            conversations_list: List[Conversation] = []
+            conversation_list: List[Conversation] = []
 
             for document in cursor:
-                # 1. Convert the raw PyMongo document (dict/SON) into a MongoEngine instance.
-                # This handles BSON types (like ObjectId) correction and field mapping.
-                convo_instance: Conversation = Conversation.from_document(document)
+                convo_instance = Conversation.from_document(document)
+                conversation_list.append(convo_instance)
 
-                # 2. Convert the MongoEngine instance to a clean, serializable dictionary.
-                # This calls your custom .toDict() method, which should handle the _id -> id conversion.
-                conversations_list.append(convo_instance)
-
-            return conversations_list
+            return conversation_list
 
         except Exception as e:
             raise e
@@ -42,9 +37,9 @@ class ConversationService:
             if db is None:
                 raise Exception("Database connection is not available.")
 
-            conversation_collection: Collection = db["conversations"]
+            conversation_collection = db["conversations"]
 
-            document = conversation_collection.find_one(filter={"id": id})
+            document = conversation_collection.find_one({"_id": id})
 
             if document:
                 return Conversation.from_document(document)
