@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from pymongo.collection import Collection
 
@@ -10,7 +10,9 @@ class ConversationService:
     def __init__(self) -> None:
         pass
 
-    def get_conversations(self, limit: int, offset: int) -> List[Conversation]:
+    def get_conversations(
+        self, limit: int, offset: int
+    ) -> Tuple[List[Conversation], int]:
         db = get_db()
         try:
             if db is None:
@@ -23,10 +25,10 @@ class ConversationService:
             conversation_list: List[Conversation] = []
 
             for document in cursor:
-                convo_instance = Conversation.from_document(document)
-                conversation_list.append(convo_instance)
+                conversation_instance = Conversation.from_document(document)
+                conversation_list.append(conversation_instance)
 
-            return conversation_list
+            return conversation_list, conversation_collection.count_documents({})
 
         except Exception as e:
             raise e

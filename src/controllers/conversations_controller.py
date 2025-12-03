@@ -13,12 +13,12 @@ class ConversationsController:
 
         # --- Validation ---
         # 1. Check for negative values
-        if limit < 0 or offset < 0:
+        if limit < 1 or offset < 0:
             return (
                 jsonify(
                     {
                         "success": False,
-                        "message": "Limit and offset parameters must be non-negative.",
+                        "message": "Limit and offset parameters must be valid integers.",
                     }
                 ),
                 400,
@@ -40,14 +40,20 @@ class ConversationsController:
         # --- Execution ---
 
         try:
-            conversations = conversation_service.get_conversations(limit, offset)
+            conversations, total = conversation_service.get_conversations(limit, offset)
             return (
                 jsonify(
                     {
                         "success": True,
-                        "data": [
-                            conversation.toDict() for conversation in conversations
-                        ],
+                        "data": {
+                            "total": total,
+                            "size": len(conversations),
+                            "limit": limit,
+                            "offset": offset,
+                            "results": [
+                                conversation.toDict() for conversation in conversations
+                            ],
+                        },
                     }
                 ),
                 200,
