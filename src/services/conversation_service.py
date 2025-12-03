@@ -6,77 +6,82 @@ from database import get_db
 from models.conversations_model import Conversation
 
 
-class ConversationService:
-    def __init__(self) -> None:
-        pass
+def get_conversations(limit: int, offset: int) -> Tuple[List[Conversation], int]:
+    db = get_db()
+    try:
+        if db is None:
+            raise Exception("Database connection is not available.")
 
-    def get_conversations(
-        self, limit: int, offset: int
-    ) -> Tuple[List[Conversation], int]:
-        db = get_db()
-        try:
-            if db is None:
-                raise Exception("Database connection is not available.")
+        conversation_collection: Collection = db["conversations"]
 
-            conversation_collection: Collection = db["conversations"]
+        num_of_documents = conversation_collection.count_documents({})
 
-            cursor = conversation_collection.find(skip=offset, limit=limit)
+        # If there are no documents or offset is greater than the number of documents
+        if num_of_documents == 0 or offset > num_of_documents:
+            return [], 0
 
-            conversation_list: List[Conversation] = []
+        # Find conversations with pagination
+        cursor = conversation_collection.find(skip=offset, limit=limit)
 
-            for document in cursor:
-                conversation_instance = Conversation.from_document(document)
-                conversation_list.append(conversation_instance)
+        conversation_list: List[Conversation] = []
 
-            return conversation_list, conversation_collection.count_documents({})
+        # Convert cursor to list of Conversation objects
+        for document in cursor:
+            conversation_instance = Conversation.from_document(document)
+            conversation_list.append(conversation_instance)
 
-        except Exception as e:
-            raise e
+        return conversation_list, num_of_documents
 
-    def get_conversation_by_id(self, id: str) -> Conversation:
-        db = get_db()
-        try:
-            if db is None:
-                raise Exception("Database connection is not available.")
+    except Exception as e:
+        raise e
 
-            conversation_collection = db["conversations"]
 
-            document = conversation_collection.find_one({"_id": id})
+def get_conversation_by_id(id: str) -> Conversation:
+    db = get_db()
+    try:
+        if db is None:
+            raise Exception("Database connection is not available.")
 
-            if document:
-                return Conversation.from_document(document)
+        conversation_collection = db["conversations"]
 
-            raise Exception("Conversation not found")
-        except Exception as e:
-            raise e
+        document = conversation_collection.find_one({"_id": id})
 
-    def create_conversation(
-        self, title: Optional[str] = None, designerId: Optional[str] = None
-    ) -> Conversation:
-        db = get_db()
-        try:
-            if db is None:
-                raise Exception("Database connection is not available.")
+        if document:
+            return Conversation.from_document(document)
 
-            conversation_collection = db["conversations"]
-            new_conversation = Conversation(title=title, designerId=designerId)
-            conversation_collection.insert_one(new_conversation.toDict(_idCheck=False))
-            return new_conversation
-        except Exception as e:
-            raise e
+        raise Exception("Conversation not found")
+    except Exception as e:
+        raise e
 
-    def delete_conversation(self, id: str) -> bool:
-        db = get_db()
-        try:
-            if db is None:
-                raise Exception("Database connection is not available.")
 
-            conversation_collection = db["conversations"]
-            result = conversation_collection.delete_one({"_id": id})
+def create_conversation(
+    title: Optional[str] = None, designerId: Optional[str] = None
+) -> Conversation:
+    db = get_db()
+    try:
+        if db is None:
+            raise Exception("Database connection is not available.")
 
-            if result.deleted_count > 0:
-                return True
+        conversation_collection = db["conversations"]
+        new_conversation = Conversation(title=title, designerId=designerId)
+        conversation_collection.insert_one(new_conversation.toDict(_idCheck=False))
+        return new_conversation
+    except Exception as e:
+        raise e
 
-            raise Exception("No conversation found")
-        except Exception as e:
-            raise e
+
+def delete_conversation(id: str) -> bool:
+    db = get_db()
+    try:
+        if db is None:
+            raise Exception("Database connection is not available.")
+
+        conversation_collection = db["conversations"]
+        result = conversation_collection.delete_one({"_id": id})
+
+        if result.deleted_count > 0:
+            return True
+
+        raise Exception("No conversation found")
+    except Exception as e:
+        raise e

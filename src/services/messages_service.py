@@ -4,9 +4,7 @@ import pymongo
 
 from database import get_db
 from models.message_model import Message, MessageRole
-from services.conversation_service import ConversationService
-
-conversation_service = ConversationService()
+from services import conversation_service
 
 
 class MessagesService:

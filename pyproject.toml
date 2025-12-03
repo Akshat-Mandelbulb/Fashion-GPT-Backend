@@ -13,6 +13,7 @@ dependencies = [
     "Flask-PyMongo==3.0.1",
     "mongoengine==0.29.1",
     "mongo-types==0.15.1",
+    "pytest==9.0.1"
 ]
 requires-python = ">=3.10"
 
