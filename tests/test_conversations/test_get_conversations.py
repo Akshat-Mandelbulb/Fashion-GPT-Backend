@@ -7,8 +7,7 @@ from flask import Flask, jsonify, request
 import services.conversation_service as conversation_service
 from models.conversations_model import Conversation
 from src import config
-
-from ..test_utils.test_utils_conversations import create_mock_conversation
+from tests.test_utils.test_utils_conversations import create_mock_conversation
 
 URL = config.Config.BASE_URL + "/api/conversations"
 ENDPOINT = "/api/conversations"

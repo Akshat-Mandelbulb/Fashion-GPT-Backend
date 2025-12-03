@@ -8,11 +8,11 @@ repos:
           - id: check-yaml
           - id: check-added-large-files
 
-    # Code Formatting (Black)
-    - repo: https://github.com/psf/black
-      rev: 25.11.0
-      hooks:
-          - id: black
+    # # Code Formatting (Black)
+    # - repo: https://github.com/psf/black
+    #   rev: 25.11.0
+    #   hooks:
+    #       - id: black
 
     # Import Sorting (Isort)
     - repo: https://github.com/pycqa/isort
