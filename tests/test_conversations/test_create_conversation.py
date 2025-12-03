@@ -5,7 +5,6 @@ from flask import json
 
 import services.conversation_service as conversation_service
 from models.conversations_model import Conversation
-from src import config
 
 ENDPOINT = "/api/conversations"
 

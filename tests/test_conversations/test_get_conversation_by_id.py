@@ -3,7 +3,6 @@ from unittest.mock import MagicMock
 import pytest
 
 import services.conversation_service as conversation_service
-from src import config
 from tests.test_utils.test_utils_conversations import (
     ID_PREFIX, create_mock_conversation)
 

@@ -4,9 +4,8 @@ from unittest.mock import MagicMock
 import pymongo
 import pytest
 
+from models.message_model import MessageRole
 from services import messages_service
-from src import config
-from src.models.message_model import MessageRole
 from tests.test_utils.test_utils_conversations import create_mock_conversation
 from tests.test_utils.test_utils_messages import create_mock_message
 

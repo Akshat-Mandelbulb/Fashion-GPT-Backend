@@ -1,6 +1,6 @@
 from typing import Optional
 
-from src.models.conversations_model import Conversation
+from models.conversations_model import Conversation
 
 ID_PREFIX = "_mock_id_"
 

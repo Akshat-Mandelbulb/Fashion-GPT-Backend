@@ -3,7 +3,6 @@ from unittest.mock import MagicMock
 import pytest
 
 import services.conversation_service as conversation_service
-from src import config
 
 ENDPOINT = "/api/conversations"
 
