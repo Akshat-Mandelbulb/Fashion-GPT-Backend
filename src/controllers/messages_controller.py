@@ -1,8 +1,6 @@
 from flask import jsonify, request
 
-from services.messages_service import MessagesService
-
-messages_service = MessagesService()
+from services import messages_service
 
 
 class MessagesController:

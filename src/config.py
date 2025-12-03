@@ -30,4 +30,5 @@ class Config:
         print("Using local MongoDB configuration.")
 
     # Application
+    BASE_URL: str = os.environ.get("BASE_URL") or "http://localhost:8000"
     PORT: int = 8000

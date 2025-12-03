@@ -13,6 +13,7 @@ dependencies = [
     "Flask-PyMongo==3.0.1",
     "mongoengine==0.29.1",
     "mongo-types==0.15.1",
+    "pytest==9.0.1"
 ]
 requires-python = ">=3.10"
 
@@ -20,4 +21,4 @@ requires-python = ">=3.10"
 python_version = "3.10"
 warn_return_any = true
 warn_unused_configs = true
-disable_error_code = ["no-untyped-def", "no-untyped-call"]
+disable_error_code = ["no-untyped-def", "no-untyped-call", "import-untyped"]
