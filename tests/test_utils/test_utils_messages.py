@@ -1,6 +1,6 @@
 from typing import Optional
 
-from src.models.message_model import Message
+from models.message_model import Message
 
 
 def create_mock_message(
