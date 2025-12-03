@@ -3,15 +3,16 @@ name = "fashion-gpt-backend"
 version = "0.0.1"
 description = "Backend for Fashion GPT application"
 dependencies = [
-    "Flask==3.0.0",
-    "flask-cors==4.0.0",
-    "python-dotenv==1.0.0",
-    "asgiref==3.11.0",
-    "types-Flask-Cors==6.0.0.20250809",
     "mypy==1.19.0",
     "pre-commit==4.5.0",
-    "sqlalchemy===2.0.44",
-    "pyodbc==5.3.0",
+    "python-dotenv==1.0.0",
+    "pydantic==2.12.5",
+    "Flask==3.0.0",
+    "flask-cors==4.0.0",
+    "types-Flask-Cors==6.0.0.20250809",
+    "Flask-PyMongo==3.0.1",
+    "mongoengine==0.29.1",
+    "mongo-types==0.15.1",
 ]
 requires-python = ">=3.10"
 
