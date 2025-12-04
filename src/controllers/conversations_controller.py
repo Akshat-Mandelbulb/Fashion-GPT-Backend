@@ -26,7 +26,7 @@ class ConversationsController:
         # 1. Check for negative values
         if limit < 1 or offset < 0:
             logger.warning(f"Invalid pagination parameters: limit={limit}, offset={offset}")
-            raise ValidationError(ErrorMessages.VALIDATION_FAILED)
+            raise ValidationError()
 
         # 2. Enforce a maximum limit (Security/Performance)
         MAX_LIMIT = 50
