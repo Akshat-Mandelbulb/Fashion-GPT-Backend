@@ -10,7 +10,7 @@ from orchestrator.master_orchestrator import MasterOrchestrator
 from services import conversation_service
 
 
-def add_conversation_message(conversationId: Optional[str], text: str) -> Message:
+def add_conversation_message(text: str, conversationId: Optional[str] = None) -> Message:
     db = get_db()
     try:
         if db is None:
@@ -25,8 +25,6 @@ def add_conversation_message(conversationId: Optional[str], text: str) -> Messag
         if conversationId is not None:
             # 2. Attempt to find the existing conversation
             conversation_dict = conversation_collection.find_one(filter={"_id": conversationId})
-
-            print("Conversation: ", conversation_dict, conversationId)
 
             if conversation_dict is not None:
                 # 3. If found, load it

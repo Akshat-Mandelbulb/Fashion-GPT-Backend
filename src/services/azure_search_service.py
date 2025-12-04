@@ -89,9 +89,9 @@ class AzureSearchService:
         try:
             filters = []
             if designer_id:
-                filters.append(f"designer_id eq '{designer_id}")
+                filters.append(f"designer_id eq '{designer_id}'")
             if conversation_id:
-                filters.append(f"conversation_id eq '{conversation_id}")
+                filters.append(f"conversation_id eq '{conversation_id}'")
 
             search_filter = " and ".join(filters) if filters else None
 
