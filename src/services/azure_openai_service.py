@@ -49,4 +49,5 @@ class AzureOpenAIService:
 
             return answer, tokens_used
         except Exception as e:
-            raise Exception(f"Failed to fenerate response: {str(e)}")
+            logger.error(f"Failed to generate response: {str(e)}", exc_info=True)
+            raise Exception(f"Failed to generate response: {str(e)}")

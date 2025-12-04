@@ -1,8 +1,11 @@
+import logging
 from datetime import datetime, timedelta
 
 from azure.storage.blob import BlobSasPermissions, generate_blob_sas
 
 from config import Config
+
+logger = logging.getLogger(__name__)
 
 
 class SASTokenGenerator:
@@ -32,7 +35,9 @@ class SASTokenGenerator:
             )
 
             blob_url = f"https://{Config.AZURE_STORAGE_ACCOUNT_NAME}.blob.core.windows.net/{container_name}/{blob_name}?{sas_token}"
+            logger.info(f"Generated SAS URL for blob: {blob_name}")
             return blob_url
 
         except Exception as e:
+            logger.error(f"Failed to generate SAS token: {str(e)}", exc_info=True)
             raise Exception(f"Failed to generate SAS token: {str(e)}")
