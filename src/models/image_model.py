@@ -1,0 +1,91 @@
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
+
+
+@dataclass
+class ImageMetadata:
+    """
+    A data class representing the metadata and storage details of an image item.
+    """
+    # Core Identifiers and URLs
+    image_id: Optional[str] = field(default=None)
+    image_url: str = field(default="")
+    url: str = field(default="")
+
+    # Descriptions and Categorization
+    description: Optional[str] = field(default=None)
+    detailed_description: str = field(default="")
+    item_type: str = field(default="")
+    category: str = field(default="")
+
+    # Attributes for Style/Context
+    tags: List[str] = field(default_factory=list) # List of extracted tags
+    colors: List[str] = field(default_factory=list) # List of extracted colors
+    style: str = field(default="")
+    season: str = field(default="")
+    occasion: str = field(default="")
+    material: str = field(default="")
+
+    # Brands and Timestamps
+    brand: str = field(default="")
+    designer_id: str = field(default="")
+    conversation_id: str = field(default="") # New Field
+    upload_timestamp: str = field(default="")
+    filename: str = field(default="")
+
+    # Image Binary Data (or pointers/blobs)
+    original_blob: Optional[bytes] = field(default=None) # Assuming blob is raw bytes
+    thumbnail_small: Optional[bytes] = field(default=None)
+    thumbnail_medium: Optional[bytes] = field(default=None)
+    thumbnail_large: Optional[bytes] = field(default=None)
+
+    # Search Score
+    score: float = field(default=0.0)
+
+    # --- Utility Method to Create Instance from Raw Dictionary ---
+
+    @classmethod
+    def from_result_dict(cls, result: Dict[str, Any]) -> 'ImageMetadata':
+        """
+        Constructs an ImageMetadata object from a raw dictionary result,
+        performing necessary list parsing and type conversions.
+        """
+
+        # Helper function to safely split and clean string fields into lists
+        def _parse_list_field(field_name: str) -> List[str]:
+            value = result.get(field_name, "")
+            if isinstance(value, str):
+                return [t.strip() for t in value.split(",") if t.strip()]
+            return [] # Return empty list if not a string
+
+        return cls(
+            image_id=result.get("image_id"),
+            image_url=result.get("image_url", ""),
+            description=result.get("description"),
+            detailed_description=result.get("detailed_description", ""),
+            item_type=result.get("item_type", ""),
+            category=result.get("category", ""),
+
+            # Parsing the comma-separated strings into lists
+            tags=_parse_list_field("tags"),
+            colors=_parse_list_field("colors"),
+
+            style=result.get("style", ""),
+            season=result.get("season", ""),
+            occasion=result.get("occasion", ""),
+            material=result.get("material", ""),
+            brand=result.get("brand", ""),
+            designer_id=result.get("designer_id", ""),
+            conversation_id=result.get("conversation_id", ""),
+            upload_timestamp=result.get("upload_timestamp", ""),
+            filename=result.get("filename", ""),
+
+            # Assuming blob fields might be None or actual data (e.g., bytes)
+            original_blob=result.get("original_blob"),
+            thumbnail_small=result.get("thumbnail_small"),
+            thumbnail_medium=result.get("thumbnail_medium"),
+            thumbnail_large=result.get("thumbnail_large"),
+
+            # Note: "@search.score" is renamed to "score" in the class
+            score=result.get("@search.score", 0.0)
+        )

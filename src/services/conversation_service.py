@@ -76,6 +76,9 @@ def delete_conversation(id: str) -> bool:
         if db is None:
             raise Exception("Database connection is not available.")
 
+        messages_collection = db["messages"]
+        messages_collection.delete_many({"conversationId": id})
+
         conversation_collection = db["conversations"]
         result = conversation_collection.delete_one({"_id": id})
 

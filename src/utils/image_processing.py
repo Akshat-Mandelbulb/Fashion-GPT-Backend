@@ -1,0 +1,82 @@
+from io import BytesIO
+from typing import Dict, Tuple
+
+from PIL import Image
+
+
+class ImageProcessor:
+    """Handle image processing operations like resizing and thumbnail generation"""
+
+    THUMBNAIL_SIZES = {
+        "small": (200, 200),
+        "medium": (400, 400),
+        "large": (800, 800)
+    }
+
+    @staticmethod
+    def generate_thumbnails(image_data: bytes) -> Dict[str, bytes]:
+        """
+        Generate thumbnails in multiple sizes from image data
+
+        Args:
+            image_data: Original image as bytes
+
+        Returns:
+            Dictionary with size names as keys and thumbnail bytes as values
+        """
+        thumbnails = {}
+
+        try:
+            image: Image.Image = Image.open(BytesIO(image_data))
+
+            if image.mode in ('RGBA', 'LA', 'P'):
+                image = image.convert('RGB')
+
+            for size_name, dimensions in ImageProcessor.THUMBNAIL_SIZES.items():
+                thumbnail = image.copy()
+                thumbnail.thumbnail(dimensions, Image.Resampling.LANCZOS)
+
+                buffer = BytesIO()
+                thumbnail.save(buffer, format='JPEG', quality=85, optimize=True)
+                thumbnails[size_name] = buffer.getvalue()
+
+            return thumbnails
+
+        except Exception as e:
+            raise ValueError(f"Failed to generate thumbnails: {str(e)}")
+
+    @staticmethod
+    def optimize_image(image_data: bytes, max_size_mb: int = 2) -> bytes:
+        """
+        Optimize image to reduce file size while maintaining quality
+
+        Args:
+            image_data: Original image as bytes
+            max_size_mb: Maximum file size in MB
+
+        Returns:
+            Optimized image as bytes
+        """
+        try:
+            image: Image.Image = Image.open(BytesIO(image_data))
+
+            if image.mode in ('RGBA', 'LA', 'P'):
+                image = image.convert('RGB')
+
+            buffer = BytesIO()
+            quality = 90
+
+            while quality > 50:
+                buffer.seek(0)
+                buffer.truncate()
+                image.save(buffer, format='JPEG', quality=quality, optimize=True)
+
+                if buffer.tell() <= max_size_mb * 1024 * 1024:
+                    break
+
+                quality -= 5
+
+            return buffer.getvalue()
+
+        except Exception as e:
+            raise ValueError(f"Failed to optimize image: {str(e)}")

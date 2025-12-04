@@ -13,7 +13,11 @@ dependencies = [
     "Flask-PyMongo==3.0.1",
     "mongoengine==0.29.1",
     "mongo-types==0.15.1",
-    "pytest==9.0.1"
+    "pytest==9.0.1",
+    "azure-search-documents==11.6.0",
+    "azure-storage-blob==12.27.1",
+    "openai==2.8.1",
+    "pillow==12.0.0",
 ]
 requires-python = ">=3.10"
 

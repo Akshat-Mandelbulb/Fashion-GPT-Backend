@@ -13,7 +13,7 @@ class MessageRole(Enum):
     """Represents the authorized roles in a chat conversation."""
 
     USER = "user"
-    ASSISTANT = "assistent"
+    ASSISTANT = "assistant"
 
 
 class Message(Document):

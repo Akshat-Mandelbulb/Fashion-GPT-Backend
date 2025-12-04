@@ -27,10 +27,8 @@ def test_delete_conversation_success(client, monkeypatch):
     response = client.delete(f"{ENDPOINT}/{conversation_id}")
 
     assert response.status_code == 204
-    # Note: 204 responses generally do not have a body, but the controller returns one.
-    # Flask test client might handle this, but strictly 204 implies no content.
-    # However, the controller code explicitly returns a json body with 204.
-    # Let's check if we can parse it.
+
+    # The controller returns a JSON body even with 204
     if response.data:
         json_data = response.get_json()
         assert json_data["success"] is True
@@ -59,6 +57,7 @@ def test_delete_conversation_invalid_id(client, monkeypatch):
     """
     Test Case 3: Invalid ID Format
     Expected: 400 Bad Request, success: False, message with exception details
+    Note: This tests general exception handling when the service/DB raises an error for invalid input.
     """
     conversation_id = "malformed_id"
     # Simulating a database driver exception for invalid ID
@@ -140,3 +139,49 @@ def test_delete_conversation_verification(client, monkeypatch):
     # Verify calls
     mock_delete.assert_called_once_with(conversation_id)
     mock_get.assert_called_once_with(conversation_id)
+
+
+def test_delete_conversation_service_logic(monkeypatch):
+    """
+    Test Case 7: Service Logic Verification
+    Verifies that delete_conversation service method calls the correct DB operations:
+    1. delete_many on 'messages' collection with {conversationId: id}
+    2. delete_one on 'conversations' collection with {_id: id}
+    """
+    conversation_id = "test_conv_id"
+
+    # Mock the database and collections
+    mock_db = MagicMock()
+    mock_messages_collection = MagicMock()
+    mock_conversations_collection = MagicMock()
+
+    # Setup DB mock to return collections
+    def mock_getitem(name):
+        if name == "messages":
+            return mock_messages_collection
+        elif name == "conversations":
+            return mock_conversations_collection
+        return MagicMock()
+
+    mock_db.__getitem__.side_effect = lambda name: {
+        "messages": mock_messages_collection,
+        "conversations": mock_conversations_collection
+    }[name]
+
+    # Mock get_db to return our mock_db
+    monkeypatch.setattr(conversation_service, "get_db", MagicMock(return_value=mock_db))
+
+    # Mock delete results
+    mock_conversations_collection.delete_one.return_value.deleted_count = 1
+
+    # Call the service function directly
+    result = conversation_service.delete_conversation(conversation_id)
+
+    # Assertions
+    assert result is True
+
+    # Verify delete_many called on messages collection
+    mock_messages_collection.delete_many.assert_called_once_with({"conversationId": conversation_id})
+
+    # Verify delete_one called on conversations collection
+    mock_conversations_collection.delete_one.assert_called_once_with({"_id": conversation_id})
