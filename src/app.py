@@ -3,6 +3,7 @@ from flask import Blueprint, Flask
 from config import Config
 from database import close_db, init_db
 from routes.conversations_routes import conversation_bp
+from routes.images_routes import images_bp
 from utils.constants import ErrorCodes
 from utils.logger_config import setup_logger
 
@@ -32,6 +33,7 @@ def create_app() -> Flask:
     api_v1 = Blueprint("api", __name__, url_prefix="/api")
 
     api_v1.register_blueprint(conversation_bp)
+    api_v1.register_blueprint(images_bp)
 
     app.register_blueprint(api_v1)
     logger.info("Blueprints registered.")

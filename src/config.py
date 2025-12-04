@@ -28,6 +28,8 @@ class Config:
     AZURE_STORAGE_ACCOUNT_NAME: str = os.environ.get("AZURE_STORAGE_ACCOUNT_NAME") or ""
     AZURE_STORAGE_ACCOUNT_KEY: str = os.environ.get("AZURE_STORAGE_ACCOUNT_KEY") or ""
 
+    AZURE_FUNCTION_URL: str = os.environ.get("AZURE_FUNCTION_URL") or ""
+
     # MongoDB Configuration
     USE_LOCAL_MONGO: bool = os.environ.get("MONGO_LOCAL", "True").lower() == "true"
     MONGO_USER: str = os.environ.get("MONGO_USER") or ""

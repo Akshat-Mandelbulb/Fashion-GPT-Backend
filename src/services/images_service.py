@@ -1,0 +1,140 @@
+import logging
+from datetime import datetime, timezone
+from typing import Any, Dict, Tuple
+
+from werkzeug.datastructures import FileStorage
+
+from models.image_model import ImageUploadResponse
+from services.azure_search_service import AzureSearchService
+from services.azure_storage_service import AzureStorageService
+from services.azure_vision_service import AzureVisionService
+from utils.constants import ErrorMessages
+from utils.exceptions import ValidationError
+
+logger = logging.getLogger(__name__)
+
+class ImagesService:
+    """
+    Service to handle image related operations including upload, analysis, and indexing.
+    """
+
+    def __init__(self):
+        pass
+
+    async def process_image_upload(self, file: FileStorage, designer_id: str) -> ImageUploadResponse:
+        """
+        Process the image upload: upload to storage, analyze content, and index metadata.
+
+        Args:
+            file: The image file to upload.
+            designer_id: The ID of the designer uploading the image.
+
+        Returns:
+            ImageUploadResponse: Object containing upload details and analysis results.
+
+        Raises:
+            ValidationError: If file validation fails.
+        """
+        logger.info(f"🚀 Starting image upload processing for file: {file.filename}")
+
+        # 1. Validate File
+        self._validate_file(file)
+
+        filename = file.filename or ""
+
+        # Read file data
+        file_data = file.read()
+        logger.info(f"   File size: {len(file_data)} bytes")
+
+        if len(file_data) > 10 * 1024 * 1024:
+            logger.warning("❌ Validation failed: File size exceeds limit")
+            raise ValidationError(message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED)
+
+        # 2. Upload to Azure Storage
+        storage_service = AzureStorageService()
+        logger.info("   Uploading image to Azure Storage...")
+        image_id, blob_name = storage_service.upload_image(file_data,filename)
+        logger.info(f"✅ Image uploaded successfully. Image ID: {image_id}, Blob: {blob_name}")
+
+        logger.info("   Generating and uploading thumbnails...")
+        thumbnail_blobs = storage_service.generate_and_upload_thumbnails(file_data, image_id)
+        logger.info(f"✅ Thumbnails generated: {list(thumbnail_blobs.keys())}")
+
+        # 3. Analyze with Azure Vision
+        vision_service = AzureVisionService()
+        sas_url = storage_service.generate_sas_url(blob_name, 'images', expiry_hours=2)
+
+        logger.info("   Starting Azure Vision analysis...")
+        analysis = await vision_service.analyze_fashion_image_async(sas_url)
+        logger.info("✅ Azure Vision analysis completed")
+
+        metadata = vision_service.extract_fashion_metadata(analysis, filename)
+
+        # 4. Index in Azure Search
+        search_service = AzureSearchService()
+
+        colors_str = ', '.join(analysis.colors) if analysis.colors else 'unknown'
+        tags_str = ', '.join(analysis.tags) if analysis.tags else ''
+        detailed_description = f"{analysis.description}. Tags: {tags_str}. Colors: {colors_str}"
+        original_url = storage_service.generate_sas_url(blob_name, 'images', expiry_hours=24)
+
+        search_document = {
+            "image_id": image_id,
+            "image_url": original_url,
+            "description": analysis.description,
+            "detailed_description": detailed_description,
+            "item_type": metadata.item_type,
+            "category": metadata.category,
+            "colors": colors_str,
+            "style": metadata.style,
+            "season": metadata.season,
+            "occasion": metadata.occasion,
+            "material": metadata.material,
+            "brand": metadata.brand,
+            "tags": tags_str,
+            "designer_id": designer_id,
+            "upload_timestamp": datetime.now(timezone.utc).isoformat(),
+            "filename": file.filename,
+            "original_blob": blob_name,
+            "thumbnail_small": thumbnail_blobs['small'],
+            "thumbnail_medium": thumbnail_blobs['medium'],
+            "thumbnail_large": thumbnail_blobs['large']
+        }
+
+        logger.info("   Indexing document in Azure Search...")
+        search_service.index_document(search_document)
+        logger.info("✅ Document indexed successfully")
+
+        # 5. Prepare Response
+        thumbnail_urls = {
+            size: storage_service.generate_sas_url(blob, 'thumbnails', expiry_hours=24)
+            for size, blob in thumbnail_blobs.items()
+        }
+
+        logger.info("🏁 Image processing workflow completed successfully")
+
+        return ImageUploadResponse(
+            imageId=image_id,
+            analysis=analysis,
+            originalUrl=original_url,
+            thumbnailUrls=thumbnail_urls,
+            message="Image uploaded and processed successfully"
+        )
+
+    def _validate_file(self, file: FileStorage):
+        """
+        Validate the uploaded file.
+
+        Args:
+            file: The file object to validate.
+
+        Raises:
+            ValidationError: If validation fails.
+        """
+        if file.filename is None or file.filename == '':
+            logger.warning("❌ Validation failed: No filename provided")
+            raise ValidationError(message=ErrorMessages.NO_SELECTED_FILE)
+
+        if file.content_type and not file.content_type.startswith('image/'):
+            logger.warning(f"❌ Validation failed: Invalid content type {file.content_type}")
+            raise ValidationError(message=ErrorMessages.INVALID_IMAGE_TYPE)

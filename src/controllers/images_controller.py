@@ -1,0 +1,39 @@
+import logging
+
+from flask import jsonify, request
+
+from services.images_service import ImagesService
+from utils.exceptions import ResourceNotFoundError
+
+logger = logging.getLogger(__name__)
+
+class ImagesController:
+    """
+    Controller to handle image-related HTTP requests.
+    Delegates business logic to ImagesService.
+    """
+
+    @staticmethod
+    async def upload_images():
+        """
+        Handle image upload request.
+
+        Extracts file and designer ID from request, delegates processing to ImagesService,
+        and returns the formatted response.
+        """
+        logger.info("📥 Received image upload request")
+
+        if "file" not in request.files:
+            logger.warning("❌ Request missing 'file' part")
+            raise ResourceNotFoundError()
+
+        file = request.files['file']
+        designer_id = request.form.get("designerId", "Demo Designer")
+
+        logger.info(f"   Designer ID: {designer_id}")
+
+        service = ImagesService()
+        response = await service.process_image_upload(file, designer_id)
+
+        logger.info("📤 Sending successful response")
+        return jsonify({"success": True, "data": response})
