@@ -1,0 +1,266 @@
+import asyncio
+import logging
+from datetime import datetime, timezone
+from typing import Any, Callable, Dict, List, Optional
+
+from werkzeug.datastructures import FileStorage
+
+from models.image_model import (BulkImageUploadResult, BulkUploadResponse,
+                                ConversationImagesUploadResponse,
+                                ImageUploadResponse)
+from services import conversation_service
+from services.azure_search_service import AzureSearchService
+from services.azure_storage_service import AzureStorageService
+from services.azure_vision_service import AzureVisionService
+from utils.constants import ErrorMessages
+from utils.exceptions import ValidationError
+
+logger = logging.getLogger(__name__)
+
+class ImagesService:
+    """
+    Service to handle image related operations including upload, analysis, and indexing.
+    """
+
+    def __init__(self):
+        pass
+
+    async def process_image_upload(self, file: FileStorage, designer_id: str) -> ImageUploadResponse:
+        """
+        Process the image upload: upload to storage, analyze content, and index metadata.
+
+        Args:
+            file: The image file to upload.
+            designer_id: The ID of the designer uploading the image.
+
+        Returns:
+            ImageUploadResponse: Object containing upload details and analysis results.
+
+        Raises:
+            ValidationError: If file validation fails.
+        """
+        logger.info(f"🚀 Starting image upload processing for file: {file.filename}")
+
+        # 1. Validate File
+        self._validate_file(file)
+
+        filename = file.filename or ""
+        file_data = file.read()
+        logger.info(f"   File size: {len(file_data)} bytes")
+
+        if len(file_data) > 10 * 1024 * 1024:
+            logger.warning("❌ Validation failed: File size exceeds limit")
+            raise ValidationError(message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED)
+
+        try:
+            # Use shared logic
+            result = await self._process_single_image_logic(
+                file_data=file_data,
+                filename=filename,
+                designer_id=designer_id
+            )
+
+            logger.info("🏁 Image processing workflow completed successfully")
+
+            return ImageUploadResponse(
+                imageId=result['image_id'],
+                analysis=result['analysis'],
+                originalUrl=result['original_url'],
+                thumbnailUrls=result['thumbnail_urls'],
+                message="Image uploaded and processed successfully"
+            )
+
+        except Exception as e:
+            logger.error(f"❌ Error processing image upload: {str(e)}", exc_info=True)
+            raise e
+
+    def _validate_file(self, file: FileStorage):
+        """
+        Validate the uploaded file.
+
+        Args:
+            file: The file object to validate.
+
+        Raises:
+            ValidationError: If validation fails.
+        """
+        if file.filename is None or file.filename == '':
+            logger.warning("❌ Validation failed: No filename provided")
+            raise ValidationError(message=ErrorMessages.NO_SELECTED_FILE)
+
+        if file.content_type and not file.content_type.startswith('image/'):
+            logger.warning(f"❌ Validation failed: Invalid content type {file.content_type}")
+            raise ValidationError(message=ErrorMessages.INVALID_IMAGE_TYPE)
+
+    async def _process_single_image_logic(self, file_data: bytes, filename: str, designer_id: str, callback: Optional[Callable[[Dict[str,Any]], None]] = None):
+        """
+        Shared logic for processing a single image.
+        """
+        # 2. Upload to Azure Storage
+        storage_service = AzureStorageService()
+        logger.info(f"   Uploading image {filename} to Azure Storage...")
+        image_id, blob_name = storage_service.upload_image(file_data, filename)
+        logger.info(f"✅ Image uploaded successfully. Image ID: {image_id}, Blob: {blob_name}")
+
+        logger.info("   Generating and uploading thumbnails...")
+        thumbnail_blobs = storage_service.generate_and_upload_thumbnails(file_data, image_id)
+        logger.info(f"✅ Thumbnails generated: {list(thumbnail_blobs.keys())}")
+
+        # 3. Analyze with Azure Vision
+        vision_service = AzureVisionService()
+        sas_url = storage_service.generate_sas_url(blob_name, 'images', expiry_hours=2)
+
+        logger.info("   Starting Azure Vision analysis...")
+        analysis = await vision_service.analyze_fashion_image_async(sas_url)
+        logger.info("✅ Azure Vision analysis completed")
+
+        metadata = vision_service.extract_fashion_metadata(analysis, filename)
+
+        # 4. Index in Azure Search
+        search_service = AzureSearchService()
+
+        colors_str = ', '.join(analysis.colors) if analysis.colors else 'unknown'
+        tags_str = ', '.join(analysis.tags) if analysis.tags else ''
+        detailed_description = f"{analysis.description}. Tags: {tags_str}. Colors: {colors_str}"
+        original_url = storage_service.generate_sas_url(blob_name, 'images', expiry_hours=24)
+
+        search_document = {
+            "image_id": image_id,
+            "image_url": original_url,
+            "description": analysis.description,
+            "detailed_description": detailed_description,
+            "item_type": metadata.item_type,
+            "category": metadata.category,
+            "colors": colors_str,
+            "style": metadata.style,
+            "season": metadata.season,
+            "occasion": metadata.occasion,
+            "material": metadata.material,
+            "brand": metadata.brand,
+            "tags": tags_str,
+            "designer_id": designer_id,
+            "upload_timestamp": datetime.now(timezone.utc).isoformat(),
+            "filename": filename,
+            "original_blob": blob_name,
+            "thumbnail_small": thumbnail_blobs['small'],
+            "thumbnail_medium": thumbnail_blobs['medium'],
+            "thumbnail_large": thumbnail_blobs['large']
+        }
+
+        logger.info("   Indexing document in Azure Search...")
+        search_service.index_document(search_document)
+        logger.info("✅ Document indexed successfully")
+
+        # 5. Prepare Response Data
+        thumbnail_urls = {
+            size: storage_service.generate_sas_url(blob, 'thumbnails', expiry_hours=24)
+            for size, blob in thumbnail_blobs.items()
+        }
+
+        if callback is not None:
+            callback(search_document.copy())
+
+        return {
+            "image_id": image_id,
+            "analysis": analysis,
+            "original_url": original_url,
+            "thumbnail_urls": thumbnail_urls,
+            "thumbnail_blobs": thumbnail_blobs # Needed for bulk response if we want to be consistent, but URL is enough
+        }
+
+    async def process_bulk_image_upload(self, designer_id: str, files: List[FileStorage]):
+        logger.info(f"🚀 Starting bulk upload for {len(files)} images")
+
+        async def process_single_image(file_storage):
+            filename = file_storage.filename or "unknown"
+            try:
+                logger.info(f"   Processing file: {filename}")
+                if not file_storage.content_type.startswith('image/'):
+                    logger.warning(f"❌ Skipped {filename}: Not an image")
+                    return BulkImageUploadResult(filename=filename, status="failed", message=ErrorMessages.INVALID_IMAGE_TYPE)
+
+                file_data = file_storage.read()
+                if len(file_data) > 10 * 1024 * 1024:
+                    logger.warning(f"❌ Skipped {filename}: Size exceeds limit")
+                    return BulkImageUploadResult(filename=filename, status="failed", message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED)
+
+                # Use shared logic
+                result = await self._process_single_image_logic(
+                    file_data=file_data,
+                    filename=filename,
+                    designer_id=designer_id
+                )
+
+                thumbnail_url = result['thumbnail_urls']['medium']
+
+                logger.info(f"✅ Successfully processed {filename}")
+                return BulkImageUploadResult(
+                    filename=filename, image_id=result['image_id'], status="success",
+                    message="Uploaded successfully", thumbnail_url=thumbnail_url
+                )
+            except Exception as e:
+                logger.error(f"❌ Error processing {filename}: {str(e)}", exc_info=True)
+                return BulkImageUploadResult(filename=filename, status="failed", message=str(e))
+
+        # Run Async Tasks
+        tasks = [process_single_image(f) for f in files]
+        results = await asyncio.gather(*tasks)
+
+        successful = sum(1 for r in results if r.status == "success")
+        failed = sum(1 for r in results if r.status != "success")
+
+        logger.info(f"🏁 Bulk upload completed. Total: {len(files)}, Success: {successful}, Failed: {failed}")
+
+        response = BulkUploadResponse(
+            total=len(files), successful=successful, failed=failed,
+            results=results, message=f"Processed {len(files)} images"
+        )
+        return response
+
+    async def upload_conversation_images(self, conversation_id: str, files: List[FileStorage]):
+        conversation = conversation_service.get_conversation_by_id(conversation_id)
+
+        def add_image_to_conversation_images(search_document: Dict[str,Any]):
+            conversation_service.add_conversation_image(conversation_id=conversation._id, image_data=search_document)
+
+        async def process_single(file_storage: FileStorage):
+            filename = file_storage.filename or "unknown"
+            try:
+                if file_storage.content_type is None or not file_storage.content_type.startswith('image/'):
+                    return BulkImageUploadResult(filename=filename, status="failed", message=ErrorMessages.INVALID_IMAGE_TYPE)
+
+                file_data = file_storage.read()
+                if len(file_data) > 10 * 1024 * 1024:
+                    return BulkImageUploadResult(filename=filename, status="failed", message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED)
+
+                result = await self._process_single_image_logic(
+                    file_data=file_data,
+                    filename=filename,
+                    designer_id=conversation.designerId,
+                    callback=add_image_to_conversation_images
+                )
+
+                return BulkImageUploadResult(
+                    filename=filename,
+                    image_id=result['image_id'],
+                    status="success",
+                    message="Uploaded successfully",
+                    thumbnail_url=result['thumbnail_urls']['medium']
+                )
+            except Exception as e:
+                logger.error(f"❌ Error processing {filename}: {str(e)}", exc_info=True)
+                return BulkImageUploadResult(filename=filename, status="failed", message=str(e))
+
+        tasks = [process_single(f) for f in files]
+        results = await asyncio.gather(*tasks)
+
+        successful = sum(1 for r in results if r.status == "success")
+        failed = sum(1 for r in results if r.status != "success")
+
+        response = ConversationImagesUploadResponse(
+            conversation_id=conversation_id, total=len(files), successful=successful,
+            failed=failed, results=results,
+            message=f"Processed {len(files)} images"
+        )
+
+        return response

@@ -4,7 +4,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from pymongo.collection import Collection
 
 from database import get_db
-from models.conversations_model import Conversation
+from models.conversations_model import Conversation, ConversationImage
 from utils.constants import ErrorMessages
 from utils.exceptions import ResourceNotFoundError, ValidationError
 
@@ -125,3 +125,27 @@ def delete_conversation(id: str) -> bool:
     raise ResourceNotFoundError(
         ErrorMessages.RESOURCE_NOT_FOUND.format(id=id)
     )
+
+
+def add_conversation_image(conversation_id: str, image_data: Dict[str, Any]) -> ConversationImage:
+    """Add an image to a conversation"""
+    db = get_db()
+
+    image = ConversationImage(
+        conversation_id=conversation_id,
+        image_id=image_data['image_id'],
+        filename=image_data['filename'],
+        original_url=image_data['original_url'],
+        thumbnail_small_url=image_data.get('thumbnail_small_url'),
+        thumbnail_medium_url=image_data.get('thumbnail_medium_url'),
+        thumbnail_large_url=image_data.get('thumbnail_large_url'),
+        description=image_data.get('description'),
+        tags=image_data.get('tags'),
+        colors=image_data.get('colors')
+    )
+
+    conversation_images_collection = db["conversation_images"]
+
+    conversation_images_collection.insert_one(image.toDict(_idCheck=False))
+
+    return image

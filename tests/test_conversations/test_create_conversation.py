@@ -157,7 +157,7 @@ def test_create_conversation_db_connection_error(client, monkeypatch):
     Service raises "Database connection is not available."
     Expected: 400 Bad Request.
     """
-    mock_service = MagicMock(side_effect=DatabaseConnectionError(ErrorMessages.DATABASE_CONNECTION_ERROR))
+    mock_service = MagicMock(side_effect=DatabaseConnectionError())
     monkeypatch.setattr(conversation_service, "create_conversation", mock_service)
 
     response = client.post(ENDPOINT, json={})

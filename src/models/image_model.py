@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+from .analysis_model import FashionAnalysisResult
+
 
 @dataclass
 class ImageMetadata:
@@ -89,3 +91,41 @@ class ImageMetadata:
             # Note: "@search.score" is renamed to "score" in the class
             score=result.get("@search.score", 0.0)
         )
+
+@dataclass
+class ImageUploadResponse:
+    imageId: str
+    originalUrl: str
+    thumbnailUrls: Dict[str, str]
+    analysis: FashionAnalysisResult
+    message: str
+
+@dataclass
+class BulkImageUploadResult:
+    filename: str
+    status: str
+    image_id: Optional[str] = None
+    message: Optional[str] = None
+    thumbnail_url: Optional[str] = None
+
+
+@dataclass
+class BulkUploadResponse:
+    total: int
+    successful: int
+    failed: int
+    results: List[BulkImageUploadResult]
+    message: str
+
+@dataclass
+class ConversationImagesUploadRequest:
+    conversation_id: str
+
+@dataclass
+class ConversationImagesUploadResponse:
+    conversation_id: str
+    total: int
+    successful: int
+    failed: int
+    results: List[BulkImageUploadResult]
+    message: str

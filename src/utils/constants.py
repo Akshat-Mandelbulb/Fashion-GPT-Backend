@@ -11,6 +11,7 @@ class ErrorCodes:
     DATABASE_ERROR = "DATABASE_ERROR"
     DATABASE_CONNECTION_ERROR = "DATABASE_CONNECTION_ERROR"
     INTERNAL_SERVER_ERROR = "INTERNAL_SERVER_ERROR"
+    INVALID_REQUEST = "INVALID_REQUEST"
 
 class ErrorMessages:
     """
@@ -23,6 +24,10 @@ class ErrorMessages:
     DATABASE_ERROR = "Database error occurred"
     DATABASE_CONNECTION_ERROR = "Database connection failed unexpectedly."
     INTERNAL_SERVER_ERROR = "An unexpected error occurred."
+    INVALID_REQUEST = "The request was malformed or missing required parameters."
+    NO_SELECTED_FILE = "No selected file"
+    INVALID_IMAGE_TYPE = "File must be an image"
+    IMAGE_SIZE_LIMIT_EXCEEDED = "Image must be less than 10MB"
 
 class SuccessMessages:
     """
