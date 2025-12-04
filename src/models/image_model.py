@@ -116,3 +116,16 @@ class BulkUploadResponse:
     failed: int
     results: List[BulkImageUploadResult]
     message: str
+
+@dataclass
+class ConversationImagesUploadRequest:
+    conversation_id: str
+
+@dataclass
+class ConversationImagesUploadResponse:
+    conversation_id: str
+    total: int
+    successful: int
+    failed: int
+    results: List[BulkImageUploadResult]
+    message: str

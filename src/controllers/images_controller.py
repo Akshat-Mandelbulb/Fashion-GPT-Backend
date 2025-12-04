@@ -55,3 +55,28 @@ class ImagesController:
 
         logger.info("📤 Sending bulk upload response")
         return jsonify({"success": True, "data": response})
+
+    @staticmethod
+    async def upload_conversation_images(conversationId: str):
+        """
+        Handle image upload request.
+
+        Extracts file and designer ID from request, delegates processing to ImagesService,
+        and returns the formatted response.
+        """
+        logger.info("📥 Received image upload request")
+
+        if "files" in request.files:
+            files = request.files.getlist("files")
+        else:
+            logger.warning("❌ Request missing 'files' part")
+            raise InvalidRequestError()
+        designer_id = request.form.get("designerId", "Demo Designer")
+
+        logger.info(f"   Designer ID: {designer_id}")
+
+        image_service = ImagesService()
+        response = await image_service.upload_conversation_images(conversation_id=conversationId, files=files )
+
+        logger.info("📤 Sending successful response")
+        return jsonify({"success": True, "data": response})

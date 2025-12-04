@@ -3,6 +3,7 @@ import logging
 from flask import Blueprint
 
 from controllers.conversations_controller import ConversationsController
+from controllers.images_controller import ImagesController
 from controllers.messages_controller import MessagesController
 
 logger = logging.getLogger(__name__)
@@ -110,3 +111,17 @@ def add_conversation_message(conversationId):
     """
     logger.info(f"📡 Endpoint hit: POST /conversations/{conversationId}/chat")
     return MessagesController.add_conversation_message(conversationId)
+
+@conversation_bp.post("/<string:conversationId>/images")
+async def upload_conversation_images(conversationId):
+    """
+    Route to upload images to a conversation.
+
+    Args:
+        conversationId: The ID of the conversation to upload images to.
+
+    Returns:
+        The uploaded images.
+    """
+    logger.info(f"📡 Endpoint hit: POST /conversations/{conversationId}/images")
+    return await ImagesController.upload_conversation_images(conversationId)

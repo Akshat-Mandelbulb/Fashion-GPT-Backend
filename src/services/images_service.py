@@ -1,12 +1,14 @@
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import List
+from typing import Any, Callable, Dict, List, Optional
 
 from werkzeug.datastructures import FileStorage
 
 from models.image_model import (BulkImageUploadResult, BulkUploadResponse,
+                                ConversationImagesUploadResponse,
                                 ImageUploadResponse)
+from services import conversation_service
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
 from services.azure_vision_service import AzureVisionService
@@ -90,7 +92,7 @@ class ImagesService:
             logger.warning(f"❌ Validation failed: Invalid content type {file.content_type}")
             raise ValidationError(message=ErrorMessages.INVALID_IMAGE_TYPE)
 
-    async def _process_single_image_logic(self, file_data: bytes, filename: str, designer_id: str):
+    async def _process_single_image_logic(self, file_data: bytes, filename: str, designer_id: str, callback: Optional[Callable[[Dict[str,Any]], None]] = None):
         """
         Shared logic for processing a single image.
         """
@@ -155,6 +157,9 @@ class ImagesService:
             for size, blob in thumbnail_blobs.items()
         }
 
+        if callback is not None:
+            callback(search_document.copy())
+
         return {
             "image_id": image_id,
             "analysis": analysis,
@@ -210,4 +215,52 @@ class ImagesService:
             total=len(files), successful=successful, failed=failed,
             results=results, message=f"Processed {len(files)} images"
         )
+        return response
+
+    async def upload_conversation_images(self, conversation_id: str, files: List[FileStorage]):
+        conversation = conversation_service.get_conversation_by_id(conversation_id)
+
+        def add_image_to_conversation_images(search_document: Dict[str,Any]):
+            conversation_service.add_conversation_image(conversation_id=conversation._id, image_data=search_document)
+
+        async def process_single(file_storage: FileStorage):
+            filename = file_storage.filename or "unknown"
+            try:
+                if file_storage.content_type is None or not file_storage.content_type.startswith('image/'):
+                    return BulkImageUploadResult(filename=filename, status="failed", message=ErrorMessages.INVALID_IMAGE_TYPE)
+
+                file_data = file_storage.read()
+                if len(file_data) > 10 * 1024 * 1024:
+                    return BulkImageUploadResult(filename=filename, status="failed", message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED)
+
+                result = await self._process_single_image_logic(
+                    file_data=file_data,
+                    filename=filename,
+                    designer_id=conversation.designerId,
+                    callback=add_image_to_conversation_images
+                )
+
+                return BulkImageUploadResult(
+                    filename=filename,
+                    image_id=result['image_id'],
+                    status="success",
+                    message="Uploaded successfully",
+                    thumbnail_url=result['thumbnail_urls']['medium']
+                )
+            except Exception as e:
+                logger.error(f"❌ Error processing {filename}: {str(e)}", exc_info=True)
+                return BulkImageUploadResult(filename=filename, status="failed", message=str(e))
+
+        tasks = [process_single(f) for f in files]
+        results = await asyncio.gather(*tasks)
+
+        successful = sum(1 for r in results if r.status == "success")
+        failed = sum(1 for r in results if r.status != "success")
+
+        response = ConversationImagesUploadResponse(
+            conversation_id=conversation_id, total=len(files), successful=successful,
+            failed=failed, results=results,
+            message=f"Processed {len(files)} images"
+        )
+
         return response
