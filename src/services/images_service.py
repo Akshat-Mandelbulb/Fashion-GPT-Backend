@@ -1,10 +1,12 @@
+import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Any, Dict, Tuple
+from typing import List
 
 from werkzeug.datastructures import FileStorage
 
-from models.image_model import ImageUploadResponse
+from models.image_model import (BulkImageUploadResult, BulkUploadResponse,
+                                ImageUploadResponse)
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
 from services.azure_vision_service import AzureVisionService
@@ -41,8 +43,6 @@ class ImagesService:
         self._validate_file(file)
 
         filename = file.filename or ""
-
-        # Read file data
         file_data = file.read()
         logger.info(f"   File size: {len(file_data)} bytes")
 
@@ -50,10 +50,54 @@ class ImagesService:
             logger.warning("❌ Validation failed: File size exceeds limit")
             raise ValidationError(message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED)
 
+        try:
+            # Use shared logic
+            result = await self._process_single_image_logic(
+                file_data=file_data,
+                filename=filename,
+                designer_id=designer_id
+            )
+
+            logger.info("🏁 Image processing workflow completed successfully")
+
+            return ImageUploadResponse(
+                imageId=result['image_id'],
+                analysis=result['analysis'],
+                originalUrl=result['original_url'],
+                thumbnailUrls=result['thumbnail_urls'],
+                message="Image uploaded and processed successfully"
+            )
+
+        except Exception as e:
+            logger.error(f"❌ Error processing image upload: {str(e)}", exc_info=True)
+            raise e
+
+    def _validate_file(self, file: FileStorage):
+        """
+        Validate the uploaded file.
+
+        Args:
+            file: The file object to validate.
+
+        Raises:
+            ValidationError: If validation fails.
+        """
+        if file.filename is None or file.filename == '':
+            logger.warning("❌ Validation failed: No filename provided")
+            raise ValidationError(message=ErrorMessages.NO_SELECTED_FILE)
+
+        if file.content_type and not file.content_type.startswith('image/'):
+            logger.warning(f"❌ Validation failed: Invalid content type {file.content_type}")
+            raise ValidationError(message=ErrorMessages.INVALID_IMAGE_TYPE)
+
+    async def _process_single_image_logic(self, file_data: bytes, filename: str, designer_id: str):
+        """
+        Shared logic for processing a single image.
+        """
         # 2. Upload to Azure Storage
         storage_service = AzureStorageService()
-        logger.info("   Uploading image to Azure Storage...")
-        image_id, blob_name = storage_service.upload_image(file_data,filename)
+        logger.info(f"   Uploading image {filename} to Azure Storage...")
+        image_id, blob_name = storage_service.upload_image(file_data, filename)
         logger.info(f"✅ Image uploaded successfully. Image ID: {image_id}, Blob: {blob_name}")
 
         logger.info("   Generating and uploading thumbnails...")
@@ -94,7 +138,7 @@ class ImagesService:
             "tags": tags_str,
             "designer_id": designer_id,
             "upload_timestamp": datetime.now(timezone.utc).isoformat(),
-            "filename": file.filename,
+            "filename": filename,
             "original_blob": blob_name,
             "thumbnail_small": thumbnail_blobs['small'],
             "thumbnail_medium": thumbnail_blobs['medium'],
@@ -105,36 +149,65 @@ class ImagesService:
         search_service.index_document(search_document)
         logger.info("✅ Document indexed successfully")
 
-        # 5. Prepare Response
+        # 5. Prepare Response Data
         thumbnail_urls = {
             size: storage_service.generate_sas_url(blob, 'thumbnails', expiry_hours=24)
             for size, blob in thumbnail_blobs.items()
         }
 
-        logger.info("🏁 Image processing workflow completed successfully")
+        return {
+            "image_id": image_id,
+            "analysis": analysis,
+            "original_url": original_url,
+            "thumbnail_urls": thumbnail_urls,
+            "thumbnail_blobs": thumbnail_blobs # Needed for bulk response if we want to be consistent, but URL is enough
+        }
 
-        return ImageUploadResponse(
-            imageId=image_id,
-            analysis=analysis,
-            originalUrl=original_url,
-            thumbnailUrls=thumbnail_urls,
-            message="Image uploaded and processed successfully"
+    async def process_bulk_image_upload(self, designer_id: str, files: List[FileStorage]):
+        logger.info(f"🚀 Starting bulk upload for {len(files)} images")
+
+        async def process_single_image(file_storage):
+            filename = file_storage.filename or "unknown"
+            try:
+                logger.info(f"   Processing file: {filename}")
+                if not file_storage.content_type.startswith('image/'):
+                    logger.warning(f"❌ Skipped {filename}: Not an image")
+                    return BulkImageUploadResult(filename=filename, status="failed", message=ErrorMessages.INVALID_IMAGE_TYPE)
+
+                file_data = file_storage.read()
+                if len(file_data) > 10 * 1024 * 1024:
+                    logger.warning(f"❌ Skipped {filename}: Size exceeds limit")
+                    return BulkImageUploadResult(filename=filename, status="failed", message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED)
+
+                # Use shared logic
+                result = await self._process_single_image_logic(
+                    file_data=file_data,
+                    filename=filename,
+                    designer_id=designer_id
+                )
+
+                thumbnail_url = result['thumbnail_urls']['medium']
+
+                logger.info(f"✅ Successfully processed {filename}")
+                return BulkImageUploadResult(
+                    filename=filename, image_id=result['image_id'], status="success",
+                    message="Uploaded successfully", thumbnail_url=thumbnail_url
+                )
+            except Exception as e:
+                logger.error(f"❌ Error processing {filename}: {str(e)}", exc_info=True)
+                return BulkImageUploadResult(filename=filename, status="failed", message=str(e))
+
+        # Run Async Tasks
+        tasks = [process_single_image(f) for f in files]
+        results = await asyncio.gather(*tasks)
+
+        successful = sum(1 for r in results if r.status == "success")
+        failed = sum(1 for r in results if r.status != "success")
+
+        logger.info(f"🏁 Bulk upload completed. Total: {len(files)}, Success: {successful}, Failed: {failed}")
+
+        response = BulkUploadResponse(
+            total=len(files), successful=successful, failed=failed,
+            results=results, message=f"Processed {len(files)} images"
         )
-
-    def _validate_file(self, file: FileStorage):
-        """
-        Validate the uploaded file.
-
-        Args:
-            file: The file object to validate.
-
-        Raises:
-            ValidationError: If validation fails.
-        """
-        if file.filename is None or file.filename == '':
-            logger.warning("❌ Validation failed: No filename provided")
-            raise ValidationError(message=ErrorMessages.NO_SELECTED_FILE)
-
-        if file.content_type and not file.content_type.startswith('image/'):
-            logger.warning(f"❌ Validation failed: Invalid content type {file.content_type}")
-            raise ValidationError(message=ErrorMessages.INVALID_IMAGE_TYPE)
+        return response

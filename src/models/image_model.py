@@ -99,3 +99,20 @@ class ImageUploadResponse:
     thumbnailUrls: Dict[str, str]
     analysis: FashionAnalysisResult
     message: str
+
+@dataclass
+class BulkImageUploadResult:
+    filename: str
+    status: str
+    image_id: Optional[str] = None
+    message: Optional[str] = None
+    thumbnail_url: Optional[str] = None
+
+
+@dataclass
+class BulkUploadResponse:
+    total: int
+    successful: int
+    failed: int
+    results: List[BulkImageUploadResult]
+    message: str

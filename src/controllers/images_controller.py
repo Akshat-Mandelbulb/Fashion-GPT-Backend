@@ -3,7 +3,8 @@ import logging
 from flask import jsonify, request
 
 from services.images_service import ImagesService
-from utils.exceptions import ResourceNotFoundError
+from utils.constants import ErrorMessages
+from utils.exceptions import InvalidRequestError, ResourceNotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -36,4 +37,21 @@ class ImagesController:
         response = await service.process_image_upload(file, designer_id)
 
         logger.info("📤 Sending successful response")
+        return jsonify({"success": True, "data": response})
+
+    @staticmethod
+    async def bulk_upload_images():
+        files = request.files.getlist("files")
+        designer_id = request.form.get("designer_id", "Demo Designer")
+
+        logger.info(f"📥 Received bulk image upload request. Files count: {len(files)}")
+
+        if not files:
+            logger.warning("❌ No files provided in bulk upload request")
+            raise InvalidRequestError(message=ErrorMessages.NO_SELECTED_FILE)
+
+        image_service = ImagesService()
+        response = await image_service.process_bulk_image_upload(designer_id, files)
+
+        logger.info("📤 Sending bulk upload response")
         return jsonify({"success": True, "data": response})

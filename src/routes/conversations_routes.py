@@ -1,7 +1,11 @@
+import logging
+
 from flask import Blueprint
 
 from controllers.conversations_controller import ConversationsController
 from controllers.messages_controller import MessagesController
+
+logger = logging.getLogger(__name__)
 
 conversation_bp = Blueprint("conversations", __name__, url_prefix="/conversations")
 
@@ -9,8 +13,12 @@ conversation_bp = Blueprint("conversations", __name__, url_prefix="/conversation
 @conversation_bp.get("")
 def get_conversations():
     """
-    Route to get a list of conversations.
+    Route to get all conversations.
+
+    Returns:
+        List of conversations.
     """
+    logger.info("📡 Endpoint hit: GET /conversations")
     return ConversationsController.get_conversations()
 
 
@@ -18,7 +26,11 @@ def get_conversations():
 def create_conversation():
     """
     Route to create a new conversation.
+
+    Returns:
+        The created conversation.
     """
+    logger.info("📡 Endpoint hit: POST /conversations")
     return ConversationsController.create_conversation()
 
 
@@ -26,7 +38,14 @@ def create_conversation():
 def get_conversation_by_id(id):
     """
     Route to get a specific conversation by ID.
+
+    Args:
+        id: The ID of the conversation to retrieve.
+
+    Returns:
+        The conversation with the specified ID.
     """
+    logger.info(f"📡 Endpoint hit: GET /conversations/{id}")
     return ConversationsController.get_conversation_by_id(id)
 
 
@@ -34,7 +53,14 @@ def get_conversation_by_id(id):
 def delete_conversation(id):
     """
     Route to delete a conversation by ID.
+
+    Args:
+        id: The ID of the conversation to delete.
+
+    Returns:
+        The deleted conversation.
     """
+    logger.info(f"📡 Endpoint hit: DELETE /conversations/{id}")
     return ConversationsController.delete_conversation(id)
 
 
@@ -42,7 +68,14 @@ def delete_conversation(id):
 def get_conversation_messages(conversationId):
     """
     Route to get messages for a specific conversation.
+
+    Args:
+        conversationId: The ID of the conversation to retrieve messages for.
+
+    Returns:
+        List of messages for the specified conversation.
     """
+    logger.info(f"📡 Endpoint hit: GET /conversations/{conversationId}/messages")
     return MessagesController.get_conversation_messages(conversationId)
 
 
@@ -50,7 +83,14 @@ def get_conversation_messages(conversationId):
 def add_conversation_message_chat():
     """
     Route to add a message to a new conversation (chat).
+
+    Expects a JSON request with:
+    - query: The content of the message.
+
+    Returns:
+        The added message.
     """
+    logger.info("📡 Endpoint hit: POST /conversations/chat")
     return MessagesController.add_conversation_message()
 
 
@@ -58,5 +98,15 @@ def add_conversation_message_chat():
 def add_conversation_message(conversationId):
     """
     Route to add a message to an existing conversation.
+
+    Args:
+        conversationId: The ID of the conversation to add the message to.
+
+    Expects a JSON request with:
+    - query: The content of the message.
+
+    Returns:
+        The added message.
     """
+    logger.info(f"📡 Endpoint hit: POST /conversations/{conversationId}/chat")
     return MessagesController.add_conversation_message(conversationId)
