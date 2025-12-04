@@ -8,6 +8,8 @@ from models.message_model import MessageRole
 from services import messages_service
 from tests.test_utils.test_utils_conversations import create_mock_conversation
 from tests.test_utils.test_utils_messages import create_mock_message
+from utils.constants import ErrorCodes, ErrorMessages
+from utils.exceptions import ResourceNotFoundError
 
 ENDPOINT = "/api/conversations/{}/messages"
 
@@ -121,10 +123,10 @@ def test_get_conversation_messages_conversation_not_found(client, monkeypatch):
 
     response = client.get(ENDPOINT.format(conversation_id))
 
-    assert response.status_code == 400
+    assert response.status_code == 404
     json_data = response.get_json()
     assert json_data["success"] is False
-    assert "Conversation not found" in json_data["message"]
+    assert json_data["error"]["code"] == ErrorCodes.RESOURCE_NOT_FOUND
 
 def test_get_conversation_messages_invalid_id_format(client, monkeypatch):
     """
@@ -141,10 +143,11 @@ def test_get_conversation_messages_invalid_id_format(client, monkeypatch):
 
     response = client.get(ENDPOINT.format(conversation_id))
 
-    assert response.status_code == 400
+    assert response.status_code == 500
     json_data = response.get_json()
     assert json_data["success"] is False
-    assert "Invalid ID format" in json_data["message"]
+    assert "Invalid ID format" in json_data["error"]["message"]
+    assert json_data["error"]["code"] == ErrorCodes.INTERNAL_SERVER_ERROR
 
 def test_get_conversation_messages_db_connection_error(client, monkeypatch):
     """
@@ -156,10 +159,10 @@ def test_get_conversation_messages_db_connection_error(client, monkeypatch):
 
     response = client.get(ENDPOINT.format(conversation_id))
 
-    assert response.status_code == 400
+    assert response.status_code == 500
     json_data = response.get_json()
     assert json_data["success"] is False
-    assert "Database connection is not available" in json_data["message"]
+    assert json_data["error"]["code"] == ErrorCodes.INTERNAL_SERVER_ERROR
 
 def test_get_conversation_messages_data_transformation_error(client, monkeypatch):
     """
@@ -174,10 +177,12 @@ def test_get_conversation_messages_data_transformation_error(client, monkeypatch
 
     response = client.get(ENDPOINT.format(conversation_id))
 
-    assert response.status_code == 400
+    assert response.status_code == 500
     json_data = response.get_json()
     assert json_data["success"] is False
     # The exact error message depends on the model validation, but it should fail
+    assert "error" in json_data
+    assert json_data["error"]["code"] == ErrorCodes.INTERNAL_SERVER_ERROR
 
 def test_get_conversation_messages_general_exception(client, monkeypatch):
     """
@@ -190,10 +195,11 @@ def test_get_conversation_messages_general_exception(client, monkeypatch):
 
     response = client.get(ENDPOINT.format(conversation_id))
 
-    assert response.status_code == 400
+    assert response.status_code == 500
     json_data = response.get_json()
     assert json_data["success"] is False
-    assert "Unexpected error" in json_data["message"]
+    assert "Unexpected error" in json_data["error"]["message"]
+    assert json_data["error"]["code"] == ErrorCodes.INTERNAL_SERVER_ERROR
 
 def test_get_conversation_messages_response_structure(client, monkeypatch):
     """

@@ -1,7 +1,10 @@
+import logging
 from io import BytesIO
 from typing import Dict, Tuple
 
 from PIL import Image
+
+logger = logging.getLogger(__name__)
 
 
 class ImageProcessor:
@@ -40,9 +43,11 @@ class ImageProcessor:
                 thumbnail.save(buffer, format='JPEG', quality=85, optimize=True)
                 thumbnails[size_name] = buffer.getvalue()
 
+            logger.info(f"Generated {len(thumbnails)} thumbnails.")
             return thumbnails
 
         except Exception as e:
+            logger.error(f"Failed to generate thumbnails: {str(e)}", exc_info=True)
             raise ValueError(f"Failed to generate thumbnails: {str(e)}")
 
     @staticmethod
@@ -76,7 +81,9 @@ class ImageProcessor:
 
                 quality -= 5
 
+            logger.info(f"Optimized image. Final quality: {quality}")
             return buffer.getvalue()
 
         except Exception as e:
+            logger.error(f"Failed to optimize image: {str(e)}", exc_info=True)
             raise ValueError(f"Failed to optimize image: {str(e)}")

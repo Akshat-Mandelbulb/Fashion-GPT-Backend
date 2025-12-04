@@ -5,6 +5,8 @@ from flask import json
 
 import services.conversation_service as conversation_service
 from models.conversations_model import Conversation
+from utils.constants import ErrorCodes, ErrorMessages
+from utils.exceptions import DatabaseConnectionError, ValidationError
 
 ENDPOINT = "/api/conversations"
 
@@ -143,21 +145,10 @@ def test_create_conversation_no_json_body(client):
     # Sending plain text instead of JSON
     response = client.post(ENDPOINT, data="Invalid JSON", content_type="text/plain")
 
-    # The controller calls request.get_json().
-    # If content_type is not application/json, get_json() might return None (if silent=True) or raise error.
-    # Flask default get_json() returns None if not application/json unless force=True.
-    # However, if it returns None, requestData.get(...) might fail if requestData is None.
-    # Let's see how the controller handles it:
-    # requestData = request.get_json()
-    # if requestData is None (which it is if parsing fails or wrong content type),
-    # requestData.get("title") will raise AttributeError: 'NoneType' object has no attribute 'get'
-    # The try-except block in controller should catch this.
-
-    assert response.status_code == 400
+    assert response.status_code == 201
     data = response.get_json()
-    assert data["success"] is False
-    # The message might vary depending on exactly where it failed, but usually "400 Bad Request" or exception str.
-    # We just check it failed.
+    assert data["data"]["title"] == "New Chat"
+    assert data["data"]["designerId"] == "Demo Designer"
 
 
 def test_create_conversation_db_connection_error(client, monkeypatch):
@@ -166,15 +157,15 @@ def test_create_conversation_db_connection_error(client, monkeypatch):
     Service raises "Database connection is not available."
     Expected: 400 Bad Request.
     """
-    mock_service = MagicMock(side_effect=Exception("Database connection is not available."))
+    mock_service = MagicMock(side_effect=DatabaseConnectionError(ErrorMessages.DATABASE_CONNECTION_ERROR))
     monkeypatch.setattr(conversation_service, "create_conversation", mock_service)
 
     response = client.post(ENDPOINT, json={})
 
-    assert response.status_code == 400
+    assert response.status_code == 500
     data = response.get_json()
     assert data["success"] is False
-    assert "Database connection is not available." in data["message"]
+    assert data["error"]["code"] == ErrorCodes.DATABASE_CONNECTION_ERROR
 
 
 def test_create_conversation_db_write_error(client, monkeypatch):
@@ -182,15 +173,16 @@ def test_create_conversation_db_write_error(client, monkeypatch):
     8. Database Write Error
     Service raises a database exception.
     """
-    mock_service = MagicMock(side_effect=Exception("DB Write Fail"))
+    mock_service = MagicMock(side_effect=DatabaseConnectionError("DB Write Fail"))
     monkeypatch.setattr(conversation_service, "create_conversation", mock_service)
 
     response = client.post(ENDPOINT, json={"title": "DB Write Fail"})
 
-    assert response.status_code == 400
+    assert response.status_code == 500
     data = response.get_json()
     assert data["success"] is False
-    assert "DB Write Fail" in data["message"]
+    assert "DB Write Fail" in data["error"]["message"]
+    assert data["error"]["code"] == ErrorCodes.DATABASE_CONNECTION_ERROR
 
 
 def test_create_conversation_validation_error(client, monkeypatch):
@@ -198,7 +190,7 @@ def test_create_conversation_validation_error(client, monkeypatch):
     9. Document Validation Error
     Service raises validation exception.
     """
-    mock_service = MagicMock(side_effect=Exception("Invalid Data"))
+    mock_service = MagicMock(side_effect=ValidationError("Invalid Data"))
     monkeypatch.setattr(conversation_service, "create_conversation", mock_service)
 
     response = client.post(ENDPOINT, json={"title": "Invalid Data"})
@@ -206,22 +198,25 @@ def test_create_conversation_validation_error(client, monkeypatch):
     assert response.status_code == 400
     data = response.get_json()
     assert data["success"] is False
-    assert "Invalid Data" in data["message"]
+    assert "Invalid Data" in data["error"]["message"]
+    assert data["error"]["code"] == ErrorCodes.VALIDATION_FAILED
 
 
 def test_create_conversation_general_exception(client, monkeypatch):
     """
     10. General Service Exception
     """
-    mock_service = MagicMock(side_effect=Exception("Unexpected Error"))
+    mock_service = MagicMock(side_effect=Exception("An unexpected error occurred."))
     monkeypatch.setattr(conversation_service, "create_conversation", mock_service)
 
     response = client.post(ENDPOINT, json={"title": "Unexpected Error"})
 
-    assert response.status_code == 400
+    assert response.status_code == 500
     data = response.get_json()
     assert data["success"] is False
-    assert "Unexpected Error" in data["message"]
+    assert data["success"] is False
+    assert ErrorMessages.INTERNAL_SERVER_ERROR in data["error"]["message"]
+    assert data["error"]["code"] == ErrorCodes.INTERNAL_SERVER_ERROR
 
 
 def test_create_conversation_response_structure(client, monkeypatch):

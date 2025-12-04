@@ -3,10 +3,12 @@ from unittest.mock import MagicMock
 import pytest
 
 import services.conversation_service as conversation_service
+from utils.constants import ErrorCodes, ErrorMessages, SuccessMessages
+from utils.exceptions import ResourceNotFoundError
 
 ENDPOINT = "/api/conversations"
 
-def mock_delete_service(success: bool, exception=None, monkeypatch=None):
+def mock_delete_service(success: bool, monkeypatch, exception=None):
     """Helper to mock the delete_conversation service method."""
     if exception:
         mock_method = MagicMock(side_effect=exception)
@@ -32,7 +34,7 @@ def test_delete_conversation_success(client, monkeypatch):
     if response.data:
         json_data = response.get_json()
         assert json_data["success"] is True
-        assert json_data["data"] == "Conversation deleted successfully"
+        assert json_data["data"] == SuccessMessages.CONVERSATION_DELETED
 
     mock_service.assert_called_once_with(conversation_id)
 
@@ -42,14 +44,15 @@ def test_delete_conversation_not_found(client, monkeypatch):
     Expected: 400 Bad Request, success: False, message: "No conversation found"
     """
     conversation_id = "non_existent_id"
-    mock_service = mock_delete_service(success=False, exception=Exception("No conversation found"), monkeypatch=monkeypatch)
+    mock_service = mock_delete_service(success=False, exception=ResourceNotFoundError("No conversation found"), monkeypatch=monkeypatch)
 
     response = client.delete(f"{ENDPOINT}/{conversation_id}")
 
-    assert response.status_code == 400
+    assert response.status_code == 404
     json_data = response.get_json()
     assert json_data["success"] is False
-    assert json_data["message"] == "No conversation found"
+    assert json_data["error"]["message"] == "No conversation found"
+    assert json_data["error"]["code"] == ErrorCodes.RESOURCE_NOT_FOUND
 
     mock_service.assert_called_once_with(conversation_id)
 
@@ -66,10 +69,11 @@ def test_delete_conversation_invalid_id(client, monkeypatch):
 
     response = client.delete(f"{ENDPOINT}/{conversation_id}")
 
-    assert response.status_code == 400
+    assert response.status_code == 500
     json_data = response.get_json()
     assert json_data["success"] is False
-    assert error_message in json_data["message"]
+    assert error_message in json_data["error"]["message"]
+    assert json_data["error"]["code"] == ErrorCodes.INTERNAL_SERVER_ERROR
 
     mock_service.assert_called_once_with(conversation_id)
 
@@ -84,10 +88,11 @@ def test_delete_conversation_db_connection_error(client, monkeypatch):
 
     response = client.delete(f"{ENDPOINT}/{conversation_id}")
 
-    assert response.status_code == 400
+    assert response.status_code == 500
     json_data = response.get_json()
     assert json_data["success"] is False
-    assert json_data["message"] == error_message
+    assert json_data["error"]["message"] == error_message
+    assert json_data["error"]["code"] == ErrorCodes.INTERNAL_SERVER_ERROR
 
     mock_service.assert_called_once_with(conversation_id)
 
@@ -102,10 +107,11 @@ def test_delete_conversation_general_exception(client, monkeypatch):
 
     response = client.delete(f"{ENDPOINT}/{conversation_id}")
 
-    assert response.status_code == 400
+    assert response.status_code == 500
     json_data = response.get_json()
     assert json_data["success"] is False
-    assert json_data["message"] == error_message
+    assert json_data["error"]["message"] == error_message
+    assert json_data["error"]["code"] == ErrorCodes.INTERNAL_SERVER_ERROR
 
     mock_service.assert_called_once_with(conversation_id)
 
@@ -126,15 +132,16 @@ def test_delete_conversation_verification(client, monkeypatch):
 
     # 3. Mock GET failure (Not Found)
     # We need to mock get_conversation_by_id to raise an exception
-    mock_get = MagicMock(side_effect=Exception("Conversation not found"))
+    mock_get = MagicMock(side_effect=ResourceNotFoundError("Conversation not found"))
     monkeypatch.setattr(conversation_service, "get_conversation_by_id", mock_get)
 
     # 4. Perform GET
     get_response = client.get(f"{ENDPOINT}/{conversation_id}")
-    assert get_response.status_code == 400
+    assert get_response.status_code == 404
     json_data = get_response.get_json()
     assert json_data["success"] is False
-    assert json_data["message"] == "Conversation not found"
+    assert json_data["error"]["message"] == "Conversation not found"
+    assert json_data["error"]["code"] == ErrorCodes.RESOURCE_NOT_FOUND
 
     # Verify calls
     mock_delete.assert_called_once_with(conversation_id)

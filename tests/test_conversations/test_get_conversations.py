@@ -7,6 +7,7 @@ from flask import Flask, jsonify, request
 import services.conversation_service as conversation_service
 from models.conversations_model import Conversation
 from tests.test_utils.test_utils_conversations import create_mock_conversation
+from utils.constants import ErrorCodes, ErrorMessages
 
 ENDPOINT = "/api/conversations"
 DEFAULT_OFFSET = 0
@@ -182,9 +183,10 @@ def test_get_conversations_negative_limit(client, monkeypatch):
     mock_service_setter(0, [], monkeypatch)
 
     response = client.get(ENDPOINT, query_string={"limit": -10})
-    assert response.status_code is not 200
+    assert response.status_code == 400
     json = response.get_json()
-    assert json["message"] == "Limit and offset parameters must be valid integers."
+    assert json["error"]["message"] == ErrorMessages.VALIDATION_FAILED
+    assert json["error"]["code"] == ErrorCodes.VALIDATION_FAILED
 
 
 def test_get_conversations_0_limit(client, monkeypatch):
@@ -197,9 +199,10 @@ def test_get_conversations_0_limit(client, monkeypatch):
     mock_service_setter(0, [], monkeypatch)
 
     response = client.get(ENDPOINT, query_string={"limit": 0})
-    assert response.status_code is not 200
+    assert response.status_code == 400
     json = response.get_json()
-    assert json["message"] == "Limit and offset parameters must be valid integers."
+    assert json["error"]["message"] == ErrorMessages.VALIDATION_FAILED
+    assert json["error"]["code"] == ErrorCodes.VALIDATION_FAILED
 
 
 def test_get_conversations_negative_offset(client, monkeypatch):
@@ -212,9 +215,10 @@ def test_get_conversations_negative_offset(client, monkeypatch):
     mock_service_setter(0, [], monkeypatch)
 
     response = client.get(ENDPOINT, query_string={"offset": -10})
-    assert response.status_code is not 200
+    assert response.status_code == 400
     json = response.get_json()
-    assert json["message"] == "Limit and offset parameters must be valid integers."
+    assert json["error"]["message"] == ErrorMessages.VALIDATION_FAILED
+    assert json["error"]["code"] == ErrorCodes.VALIDATION_FAILED
 
 
 def test_get_conversations_limit_exceeds_max(client, monkeypatch):
@@ -227,9 +231,10 @@ def test_get_conversations_limit_exceeds_max(client, monkeypatch):
     mock_service_setter(0, [], monkeypatch)
 
     response = client.get(ENDPOINT, query_string={"limit": 51})
-    assert response.status_code is not 200
+    assert response.status_code == 400
     json = response.get_json()
     assert (
-        json["message"]
-        == "Requested limit (51) exceeds the maximum allowed limit of 50."
+        json["error"]["message"]
+        == ErrorMessages.LIMIT_EXCEEDED.format(limit=51, max_limit=50)
     )
+    assert json["error"]["code"] == ErrorCodes.VALIDATION_FAILED

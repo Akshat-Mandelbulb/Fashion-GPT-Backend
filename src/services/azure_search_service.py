@@ -30,11 +30,14 @@ class AzureSearchService:
 
             if index_name in existing_indexes:
                 if Config.AZURE_SEARCH_RECREATE_INDEX and index_name == Config.AZURE_SEARCH_INDEX_NAME:
+                    logger.info(f"Recreating index: {index_name}")
                     self.index_client.delete_index(index_name)
                     self.create_index(index_name)
             else:
+                logger.info(f"Creating index: {index_name}")
                 self.create_index(index_name)
         except Exception as e:
+            logger.error(f"Error ensuring index exists: {str(e)}", exc_info=True)
             raise e
 
     def create_index(self, index_name: str):
@@ -72,14 +75,18 @@ class AzureSearchService:
             index = SearchIndex(name=index_name, fields=fields)
 
             self.index_client.create_index(index)
+            logger.info(f"Index {index_name} created successfully.")
         except Exception as e:
+            logger.error(f"Error creating index {index_name}: {str(e)}", exc_info=True)
             raise e
 
     def index_document(self, document: Dict[Any, Any]):
         """Index a fashion item document"""
         try:
             self.search_client.upload_documents(documents=[document])
+            logger.info(f"Indexed document: {document.get('image_id')}")
         except Exception as e:
+            logger.error(f"Error indexing document: {str(e)}", exc_info=True)
             raise e
 
     def search(self, query_text: str, designer_id: Optional[str] = None, conversation_id: Optional[str] = None, top_k: int = 10) -> List[Dict[str, str]]:
@@ -94,6 +101,8 @@ class AzureSearchService:
                 filters.append(f"conversation_id eq '{conversation_id}'")
 
             search_filter = " and ".join(filters) if filters else None
+
+            logger.info(f"Searching for '{query_text}' with filter: {search_filter}")
 
             results = self.search_client.search(
                 search_text=query_text if query_text else "*",
@@ -131,13 +140,17 @@ class AzureSearchService:
 
                 documents.append(doc)
 
+            logger.info(f"Found {len(documents)} results.")
             return documents
         except Exception as e:
+            logger.error(f"Error searching documents: {str(e)}", exc_info=True)
             raise e
 
     def delete_document(self, image_id: str):
         """Delete a document from the index"""
         try:
             self.search_client.delete_documents(documents=[{"image_id": image_id}])
+            logger.info(f"Deleted document: {image_id}")
         except Exception as e:
+            logger.error(f"Error deleting document {image_id}: {str(e)}", exc_info=True)
             raise e
