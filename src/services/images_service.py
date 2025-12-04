@@ -63,10 +63,10 @@ class ImagesService:
             logger.info("🏁 Image processing workflow completed successfully")
 
             return ImageUploadResponse(
-                imageId=result['image_id'],
+                image_id=result['image_id'],
                 analysis=result['analysis'],
-                originalUrl=result['original_url'],
-                thumbnailUrls=result['thumbnail_urls'],
+                original_url=result['original_url'],
+                thumbnail_urls=result['thumbnail_urls'],
                 message="Image uploaded and processed successfully"
             )
 
@@ -236,7 +236,7 @@ class ImagesService:
                 result = await self._process_single_image_logic(
                     file_data=file_data,
                     filename=filename,
-                    designer_id=conversation.designerId,
+                    designer_id=conversation.designer_id,
                     callback=add_image_to_conversation_images
                 )
 

@@ -8,6 +8,7 @@ import services.conversation_service as conversation_service
 from models.conversations_model import Conversation
 from tests.test_utils.test_utils_conversations import create_mock_conversation
 from utils.constants import ErrorCodes, ErrorMessages
+from utils.helpers import to_camel_case_dict
 
 ENDPOINT = "/api/conversations"
 DEFAULT_OFFSET = 0
@@ -51,7 +52,7 @@ def test_get_conversations_no_query_parameter(client, monkeypatch):
     assert data["offset"] == DEFAULT_OFFSET
     assert data["total"] == len(mock_list)
     assert data["size"] == DEFAULT_LIMIT
-    assert data["results"] == [conv.toDict() for conv in mock_list[:DEFAULT_LIMIT]]
+    assert data["results"] == [to_camel_case_dict(conv.model_to_dict()) for conv in mock_list[:DEFAULT_LIMIT]]
 
     mock_service_method.assert_called_once_with(DEFAULT_LIMIT, DEFAULT_OFFSET)
 
@@ -80,7 +81,7 @@ def test_get_conversations_specific_page(client, monkeypatch):
     assert data["limit"] == LIMIT
     assert data["offset"] == OFFSET
     assert data["total"] == len(mock_list)
-    assert data["results"] == [conv.toDict() for conv in mock_list]
+    assert data["results"] == [to_camel_case_dict(conv.model_to_dict()) for conv in mock_list]
 
 
 def test_get_conversations_offset_beyond_total(client, monkeypatch):
@@ -150,7 +151,7 @@ def test_get_conversations_offset_exceeds_total(client, monkeypatch):
     assert data["offset"] == OFFSET
     assert data["total"] == TOTAL
     assert data["size"] == size
-    assert data["results"] == [conv.toDict() for conv in mock_list[start:end]]
+    assert data["results"] == [to_camel_case_dict(conv.model_to_dict()) for conv in mock_list[start:end]]
 
 
 def test_get_conversations_total_empty_database(client, monkeypatch):

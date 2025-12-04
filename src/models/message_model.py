@@ -20,15 +20,15 @@ class Message(Document):
     """MongoEngine Document for the 'messages' collection."""
 
     _id = StringField(primary_key=True, default=lambda: str(uuid_lib.uuid4()))
-    conversationId = StringField(required=True)
+    conversation_id = StringField(required=True)
     role = EnumField(MessageRole, required=True)
     text = StringField(required=True)
-    createdAt = IntField(default=int(datetime.now().timestamp()))
+    created_at = IntField(default=int(datetime.now().timestamp()))
 
     # Meta settings
     meta = {
         "collection": "messages",
-        "indexes": ["conversationId"],
+        "indexes": ["conversation_id"],
         "auto_create_index": False,
     }
 
@@ -50,8 +50,8 @@ class Message(Document):
 
         return instance
 
-    def toDict(
-        self, ignoreKeys: Optional[List[str]] = [], _idCheck: Optional[bool] = True
+    def model_to_dict(
+        self, ignore_keys: Optional[List[str]] = [], _id_check: Optional[bool] = True
     ) -> Dict[str, Any]:
         """Convert the MongoEngine Document to a dictionary."""
         # 1. Convert the MongoEngine Document instance to a BSON-aware dictionary (SON).
@@ -64,15 +64,15 @@ class Message(Document):
 
         # 3. Add the 'id' field, converting the BSON '_id' to a string.
         #    This is standard practice for APIs.
-        if _idCheck and "_id" in data_dict:
+        if _id_check and "_id" in data_dict:
             if "id" not in data_dict:
                 data_dict["id"] = str(data_dict.pop("_id"))
             else:
                 data_dict.pop("_id")
 
-        # 4. Handle the ignoreKeys list.
-        if ignoreKeys:
-            for key in ignoreKeys:
+        # 4. Handle the ignore_keys list.
+        if ignore_keys:
+            for key in ignore_keys:
                 # We check both the standard field name and the new 'id' field
                 if key in data_dict:
                     del data_dict[key]

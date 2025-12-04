@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional
 
 from .analysis_model import FashionAnalysisResult
@@ -92,13 +92,19 @@ class ImageMetadata:
             score=result.get("@search.score", 0.0)
         )
 
+    def model_to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
 @dataclass
 class ImageUploadResponse:
-    imageId: str
-    originalUrl: str
-    thumbnailUrls: Dict[str, str]
+    image_id: str
+    original_url: str
+    thumbnail_urls: Dict[str, str]
     analysis: FashionAnalysisResult
     message: str
+
+    def model_to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
 
 @dataclass
 class BulkImageUploadResult:
@@ -107,6 +113,9 @@ class BulkImageUploadResult:
     image_id: Optional[str] = None
     message: Optional[str] = None
     thumbnail_url: Optional[str] = None
+
+    def model_to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
 
 
 @dataclass
@@ -117,9 +126,15 @@ class BulkUploadResponse:
     results: List[BulkImageUploadResult]
     message: str
 
+    def model_to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
 @dataclass
 class ConversationImagesUploadRequest:
     conversation_id: str
+
+    def model_to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
 
 @dataclass
 class ConversationImagesUploadResponse:
@@ -129,3 +144,6 @@ class ConversationImagesUploadResponse:
     failed: int
     results: List[BulkImageUploadResult]
     message: str
+
+    def model_to_dict(self) -> Dict[str, Any]:
+        return asdict(self)

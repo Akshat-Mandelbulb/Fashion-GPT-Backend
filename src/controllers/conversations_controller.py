@@ -5,6 +5,7 @@ from flask import jsonify, request
 from services import conversation_service
 from utils.constants import ErrorMessages, SuccessMessages
 from utils.exceptions import ValidationError
+from utils.helpers import to_camel_case_dict
 
 logger = logging.getLogger(__name__)
 
@@ -40,19 +41,22 @@ class ConversationsController:
         # Exceptions will be caught by global error handler
         conversations, total = conversation_service.get_conversations(limit, offset)
         logger.info(f"Successfully retrieved {len(conversations)} conversations.")
+
+        response_data = {
+            "total": total,
+            "size": len(conversations),
+            "limit": limit,
+            "offset": offset,
+            "results": [
+                conversation.model_to_dict() for conversation in conversations
+            ],
+        }
+
         return (
             jsonify(
                 {
                     "success": True,
-                    "data": {
-                        "total": total,
-                        "size": len(conversations),
-                        "limit": limit,
-                        "offset": offset,
-                        "results": [
-                            conversation.toDict() for conversation in conversations
-                        ],
-                    },
+                    "data": to_camel_case_dict(response_data),
                 }
             ),
             200,
@@ -73,7 +77,7 @@ class ConversationsController:
         # Exceptions will be caught by global error handler
         conversation = conversation_service.get_conversation_by_id(id)
         logger.info(f"Successfully retrieved conversation: {id}")
-        return jsonify({"success": True, "data": conversation.toDict()}), 200
+        return jsonify({"success": True, "data": to_camel_case_dict(conversation.model_to_dict())}), 200
 
     @staticmethod
     def create_conversation():
@@ -88,10 +92,10 @@ class ConversationsController:
         requestData = request.get_json(silent=True) or {}
 
         new_conversation = conversation_service.create_conversation(
-            title=requestData.get("title"), designerId=requestData.get("designerId")
+            title=requestData.get("title"), designer_id=requestData.get("designerId")
         )
         logger.info(f"Successfully created conversation: {new_conversation._id}")
-        return jsonify({"success": True, "data": new_conversation.toDict()}), 201
+        return jsonify({"success": True, "data": to_camel_case_dict(new_conversation.model_to_dict())}), 201
 
     @staticmethod
     def delete_conversation(id: str):

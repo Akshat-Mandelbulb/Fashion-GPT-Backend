@@ -5,6 +5,7 @@ from flask import jsonify, request
 from services.images_service import ImagesService
 from utils.constants import ErrorMessages
 from utils.exceptions import InvalidRequestError, ResourceNotFoundError
+from utils.helpers import to_camel_case_dict
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +38,7 @@ class ImagesController:
         response = await service.process_image_upload(file, designer_id)
 
         logger.info("📤 Sending successful response")
-        return jsonify({"success": True, "data": response})
+        return jsonify({"success": True, "data": to_camel_case_dict(response.model_to_dict())})
 
     @staticmethod
     async def bulk_upload_images():
@@ -54,7 +55,7 @@ class ImagesController:
         response = await image_service.process_bulk_image_upload(designer_id, files)
 
         logger.info("📤 Sending bulk upload response")
-        return jsonify({"success": True, "data": response})
+        return jsonify({"success": True, "data": to_camel_case_dict(response.model_to_dict())})
 
     @staticmethod
     async def upload_conversation_images(conversationId: str):
@@ -79,4 +80,4 @@ class ImagesController:
         response = await image_service.upload_conversation_images(conversation_id=conversationId, files=files )
 
         logger.info("📤 Sending successful response")
-        return jsonify({"success": True, "data": response})
+        return jsonify({"success": True, "data": to_camel_case_dict(response.model_to_dict())})

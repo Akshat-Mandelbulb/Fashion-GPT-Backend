@@ -8,6 +8,7 @@ from tests.test_utils.test_utils_conversations import (
 from utils.constants import ErrorCodes, ErrorMessages
 from utils.exceptions import (DatabaseConnectionError, ResourceNotFoundError,
                               ValidationError)
+from utils.helpers import to_camel_case_dict
 
 ENDPOINT = "/api/conversations"
 
@@ -36,7 +37,7 @@ def test_get_conversation_found(client, monkeypatch):
     assert response.status_code == 200
     json_data = response.get_json()
     assert json_data["success"] is True
-    assert json_data["data"] == mock_conversation.toDict()
+    assert json_data["data"] == to_camel_case_dict(mock_conversation.model_to_dict())
 
 
 def test_get_conversation_not_found(client, monkeypatch):

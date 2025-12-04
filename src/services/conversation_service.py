@@ -76,22 +76,22 @@ def get_conversation_by_id(id: str) -> Conversation:
 
 
 def create_conversation(
-    title: Optional[str] = None, designerId: Optional[str] = None
+    title: Optional[str] = None, designer_id: Optional[str] = None
 ) -> Conversation:
     """
     Creates a new conversation.
 
     Args:
         title (Optional[str]): The title of the conversation.
-        designerId (Optional[str]): The ID of the designer associated with the conversation.
+        designer_id (Optional[str]): The ID of the designer associated with the conversation.
 
     Returns:
         Conversation: The created conversation object.
     """
     db = get_db()
     conversation_collection = db["conversations"]
-    new_conversation = Conversation(title=title, designerId=designerId)
-    conversation_collection.insert_one(new_conversation.toDict(_idCheck=False))
+    new_conversation = Conversation(title=title, designer_id=designer_id)
+    conversation_collection.insert_one(new_conversation.model_to_dict(_id_check=False))
     logger.info(f"Created new conversation: {new_conversation._id}")
     return new_conversation
 
@@ -146,6 +146,6 @@ def add_conversation_image(conversation_id: str, image_data: Dict[str, Any]) -> 
 
     conversation_images_collection = db["conversation_images"]
 
-    conversation_images_collection.insert_one(image.toDict(_idCheck=False))
+    conversation_images_collection.insert_one(image.model_to_dict(_id_check=False))
 
     return image

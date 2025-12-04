@@ -1,5 +1,5 @@
-from dataclasses import dataclass, field
-from typing import List, Optional
+from dataclasses import asdict, dataclass, field
+from typing import Any, Dict, List
 
 
 @dataclass
@@ -19,6 +19,9 @@ class FashionAnalysisResult:
     material: str = "unknown"
     brand: str = "unknown"
 
+    def model_to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
 @dataclass
 class FashionMetadata:
     """
@@ -31,3 +34,6 @@ class FashionMetadata:
     occasion: str
     material: str
     brand: str
+
+    def model_to_dict(self) -> Dict[str, Any]:
+        return asdict(self)

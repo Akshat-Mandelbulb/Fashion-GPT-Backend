@@ -44,9 +44,9 @@ def test_get_conversation_messages_found(client, monkeypatch):
     Test Case 1: Messages Found
     """
     conversation_id = "valid_conversation_id"
-    mock_conversation = create_mock_conversation(1, "Test Conversation").toDict()
+    mock_conversation = create_mock_conversation(1, "Test Conversation").model_to_dict()
     mock_messages = [
-        create_mock_message(conversation_id, f"Message {i}").toDict(_idCheck=False)
+        create_mock_message(conversation_id=conversation_id, query=f"Message {i}").model_to_dict(_id_check=False)
         for i in range(5)
     ]
 
@@ -65,7 +65,7 @@ def test_get_conversation_messages_no_messages(client, monkeypatch):
     Test Case 2: Conversation with No Messages
     """
     conversation_id = "valid_conversation_id"
-    mock_conversation = create_mock_conversation(1, "Test Conversation").toDict()
+    mock_conversation = create_mock_conversation(1, "Test Conversation").model_to_dict()
 
     mock_db_setter(mock_conversation, [], monkeypatch)
 
@@ -81,17 +81,17 @@ def test_get_conversation_messages_hardcoded_pagination_sort(client, monkeypatch
     Test Case 3: Hardcoded Pagination/Sort Check
     """
     conversation_id = "valid_conversation_id"
-    mock_conversation = create_mock_conversation(1, "Test Conversation").toDict()
+    mock_conversation = create_mock_conversation(1, "Test Conversation").model_to_dict()
 
     mock_messages_collection, _ = mock_db_setter(mock_conversation, [], monkeypatch)
 
     client.get(ENDPOINT.format(conversation_id))
 
     mock_messages_collection.find.assert_called_with(
-        {"conversationId": conversation_id},
+        {"conversation_id": conversation_id},
         limit=30,
         skip=0,
-        sort=[("createdAt", pymongo.ASCENDING)]
+        sort=[("created_at", pymongo.ASCENDING)]
     )
 
 def test_get_conversation_messages_fewer_than_limit(client, monkeypatch):
@@ -99,9 +99,9 @@ def test_get_conversation_messages_fewer_than_limit(client, monkeypatch):
     Test Case 4: Fewer than Limit
     """
     conversation_id = "valid_conversation_id"
-    mock_conversation = create_mock_conversation(1, "Test Conversation").toDict()
+    mock_conversation = create_mock_conversation(1, "Test Conversation").model_to_dict()
     mock_messages = [
-        create_mock_message(conversation_id, f"Message {i}").toDict(_idCheck=False)
+        create_mock_message(conversation_id, f"Message {i}").model_to_dict(_id_check=False)
         for i in range(15)
     ]
 
@@ -169,7 +169,7 @@ def test_get_conversation_messages_data_transformation_error(client, monkeypatch
     Test Case 8: Data Transformation Error
     """
     conversation_id = "valid_id"
-    mock_conversation = create_mock_conversation(1, "Test Conversation").toDict()
+    mock_conversation = create_mock_conversation(1, "Test Conversation").model_to_dict()
     # Malformed message document that causes transformation error
     mock_messages = [{"invalid_field": "data"}]
 
@@ -206,8 +206,8 @@ def test_get_conversation_messages_response_structure(client, monkeypatch):
     Test Case 10: Correct Response Structure
     """
     conversation_id = "valid_id"
-    mock_conversation = create_mock_conversation(1, "Test Conversation").toDict()
-    mock_messages = [create_mock_message(conversation_id, "Message").toDict(_idCheck=False)]
+    mock_conversation = create_mock_conversation(1, "Test Conversation").model_to_dict()
+    mock_messages = [create_mock_message(conversation_id, query="Message").model_to_dict(_id_check=False)]
 
     mock_db_setter(mock_conversation, mock_messages, monkeypatch)
 

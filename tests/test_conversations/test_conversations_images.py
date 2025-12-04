@@ -90,7 +90,7 @@ def test_upload_conversation_images_success(client, mock_azure_services, mock_co
     Expected: 200 OK.
     """
     conversation_id = "conv_123"
-    mock_conversation = Conversation(title="Test Conv", designerId="designer_123")
+    mock_conversation = Conversation(title="Test Conv", designer_id="designer_123")
     mock_conversation._id = conversation_id
     mock_conversation_service.get_conversation_by_id.return_value = mock_conversation
 
@@ -106,7 +106,7 @@ def test_upload_conversation_images_success(client, mock_azure_services, mock_co
     assert json_data["success"] is True
     assert json_data["data"]["successful"] == 2
     assert json_data["data"]["failed"] == 0
-    assert json_data["data"]["conversation_id"] == conversation_id
+    assert json_data["data"]["conversationId"] == conversation_id
 
 def test_upload_conversation_images_missing_files(client):
     """
@@ -135,7 +135,7 @@ def test_upload_conversation_images_default_designer_id(client, mock_azure_servi
     Expected: 200 OK.
     """
     conversation_id = "conv_123"
-    mock_conversation = Conversation(title="Test Conv", designerId="Demo Designer")
+    mock_conversation = Conversation(title="Test Conv", designer_id="Demo Designer")
     mock_conversation._id = conversation_id
     mock_conversation_service.get_conversation_by_id.return_value = mock_conversation
 
@@ -178,7 +178,7 @@ def test_upload_conversation_images_all_files_success(client, mock_azure_service
     Expected: total: 3, successful: 3, failed: 0.
     """
     conversation_id = "conv_123"
-    mock_conversation = Conversation(title="Test Conv", designerId="designer_123")
+    mock_conversation = Conversation(title="Test Conv", designer_id="designer_123")
     mock_conversation._id = conversation_id
     mock_conversation_service.get_conversation_by_id.return_value = mock_conversation
 
@@ -212,7 +212,7 @@ def test_upload_conversation_images_invalid_image_type(client, mock_azure_servic
     Expected: total: 3, successful: 2, failed: 1.
     """
     conversation_id = "conv_123"
-    mock_conversation = Conversation(title="Test Conv", designerId="designer_123")
+    mock_conversation = Conversation(title="Test Conv", designer_id="designer_123")
     mock_conversation._id = conversation_id
     mock_conversation_service.get_conversation_by_id.return_value = mock_conversation
 
@@ -246,7 +246,7 @@ def test_upload_conversation_images_size_limit_exceeded(client, mock_azure_servi
     Expected: total: 3, successful: 2, failed: 1.
     """
     conversation_id = "conv_123"
-    mock_conversation = Conversation(title="Test Conv", designerId="designer_123")
+    mock_conversation = Conversation(title="Test Conv", designer_id="designer_123")
     mock_conversation._id = conversation_id
     mock_conversation_service.get_conversation_by_id.return_value = mock_conversation
 
@@ -281,7 +281,7 @@ def test_upload_conversation_images_mixed_service_failure(client, mock_azure_ser
     Expected: total: 3, successful: 2, failed: 1.
     """
     conversation_id = "conv_123"
-    mock_conversation = Conversation(title="Test Conv", designerId="designer_123")
+    mock_conversation = Conversation(title="Test Conv", designer_id="designer_123")
     mock_conversation._id = conversation_id
     mock_conversation_service.get_conversation_by_id.return_value = mock_conversation
 
@@ -352,7 +352,7 @@ def test_upload_conversation_images_callback_verification(client, mock_azure_ser
     Verify that the callback (add_image_to_conversation_images) is called exactly once with the final search_document data.
     """
     conversation_id = "conv_123"
-    mock_conversation = Conversation(title="Test Conv", designerId="designer_123")
+    mock_conversation = Conversation(title="Test Conv", designer_id="designer_123")
     mock_conversation._id = conversation_id
     mock_conversation_service.get_conversation_by_id.return_value = mock_conversation
     mock_conversation_service.add_conversation_image = MagicMock()
@@ -380,7 +380,7 @@ def test_upload_conversation_images_filename_fallback(client, mock_azure_service
     The process_single function uses the fallback "unknown" as the filename.
     """
     conversation_id = "conv_123"
-    mock_conversation = Conversation(title="Test Conv", designerId="designer_123")
+    mock_conversation = Conversation(title="Test Conv", designer_id="designer_123")
     mock_conversation._id = conversation_id
     mock_conversation_service.get_conversation_by_id.return_value = mock_conversation
 
@@ -415,7 +415,7 @@ def test_upload_conversation_images_service_data_linkage(client, mock_azure_serv
     """
     conversation_id = "conv_123"
     expected_designer_id = "real_designer_id"
-    mock_conversation = Conversation(title="Test Conv", designerId=expected_designer_id)
+    mock_conversation = Conversation(title="Test Conv", designer_id=expected_designer_id)
     mock_conversation._id = conversation_id
     mock_conversation_service.get_conversation_by_id.return_value = mock_conversation
 
