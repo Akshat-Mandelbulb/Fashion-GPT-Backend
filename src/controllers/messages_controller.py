@@ -4,6 +4,7 @@ from typing import Optional
 from flask import jsonify, request
 
 from services import messages_service
+from utils.exceptions import ValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -21,25 +22,22 @@ class MessagesController:
             Response: JSON response containing the added message data.
         """
         logger.info(f"Received request to add message. Conversation ID: {conversationId}")
-        try:
-            requestData = request.get_json()
-            query = requestData.get("query")
+        # Exceptions will be caught by global error handler
+        requestData = request.get_json()
+        if not requestData:
+            raise ValidationError("Request body is missing or invalid JSON.")
 
-            if not query:
-                logger.warning("Missing 'query' field in request body.")
-                raise ValueError("Missing 'query' field in request body.")
+        query = requestData.get("query")
 
-            new_message = messages_service.add_conversation_message(
-                text=requestData["query"], conversationId=conversationId
-            )
-            logger.info("Successfully added message to conversation.")
-            return jsonify({"success": True, "data": new_message.toDict()})
-        except ValueError as ve:
-            logger.warning(f"Validation error adding message: {str(ve)}")
-            return jsonify({"success": False, "message": str(ve)}), 400
-        except Exception as e:
-            logger.error(f"Error adding message: {str(e)}", exc_info=True)
-            return jsonify({"success": False, "message": str(e)}), 500
+        if not query:
+            logger.warning("Missing 'query' field in request body.")
+            raise ValidationError("Missing 'query' field in request body.")
+
+        new_message = messages_service.add_conversation_message(
+            text=requestData["query"], conversationId=conversationId
+        )
+        logger.info("Successfully added message to conversation.")
+        return jsonify({"success": True, "data": new_message.toDict()})
 
     @staticmethod
     def get_conversation_messages(conversationId: str):
@@ -53,12 +51,9 @@ class MessagesController:
             Response: JSON response containing the list of messages.
         """
         logger.info(f"Received request to get messages for conversation: {conversationId}")
-        try:
-            messages = messages_service.get_conversation_messages(conversationId)
-            logger.info(f"Successfully retrieved {len(messages)} messages.")
-            return jsonify(
-                {"success": True, "data": [message.toDict() for message in messages]}
-            )
-        except Exception as e:
-            logger.error(f"Error retrieving messages for conversation {conversationId}: {str(e)}", exc_info=True)
-            return jsonify({"success": False, "message": str(e)}), 500
+        # Exceptions will be caught by global error handler
+        messages = messages_service.get_conversation_messages(conversationId)
+        logger.info(f"Successfully retrieved {len(messages)} messages.")
+        return jsonify(
+            {"success": True, "data": [message.toDict() for message in messages]}
+        )

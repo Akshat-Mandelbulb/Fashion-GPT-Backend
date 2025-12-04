@@ -5,6 +5,7 @@ from pymongo import MongoClient
 from pymongo.database import Database
 
 from config import Config
+from utils.exceptions import DatabaseConnectionError
 
 logger = logging.getLogger(__name__)
 
@@ -12,7 +13,7 @@ client: Optional[MongoClient] = None
 db: Optional[Database] = None
 
 
-def init_db() -> Database | None:
+def init_db() -> Database:
     """
     Initializes the MongoDB connection and sets the global db object.
 
@@ -33,6 +34,9 @@ def init_db() -> Database | None:
             logger.error(f"Error connecting to MongoDB: {e}", exc_info=True)
             client = None
             db = None
+            raise DatabaseConnectionError(f"Failed to connect to MongoDB: {e}")
+    if(db is None):
+        raise DatabaseConnectionError("Failed to connect to MongoDB")
     return db
 
 
@@ -61,7 +65,7 @@ def close_db(e=None):
     logger.info("MongoDB connection closed.")
 
 
-def get_db() -> Optional[Database]:
+def get_db() -> Database:
     """
     Returns the current MongoDB database object.
 

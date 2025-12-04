@@ -35,6 +35,30 @@ def create_app() -> Flask:
     app.register_blueprint(api_v1)
     logger.info("Blueprints registered.")
 
+    # Register error handlers
+    from flask import jsonify
+
+    from utils.exceptions import AppError
+
+    @app.errorhandler(AppError)
+    def handle_app_error(error):
+        response = jsonify({"success": False, "error": error.to_dict()})
+        response.status_code = error.status_code
+        return response
+
+    @app.errorhandler(Exception)
+    def handle_generic_error(error):
+        logger.error(f"Unhandled exception: {error}", exc_info=True)
+        response = jsonify({
+            "success": False,
+            "error": {
+                "code": "InternalServerError",
+                "message": str(error) if error else "An unexpected error occurred."
+            }
+        })
+        response.status_code = 500
+        return response
+
     return app
 
 

@@ -5,6 +5,7 @@ from pymongo.collection import Collection
 
 from database import get_db
 from models.conversations_model import Conversation
+from utils.exceptions import ConversationNotFoundError, ValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -21,39 +22,32 @@ def get_conversations(limit: int, offset: int) -> Tuple[List[Conversation], int]
         Tuple[List[Conversation], int]: A tuple containing the list of conversations and the total count.
     """
     db = get_db()
-    try:
-        if db is None:
-            logger.error("Database connection is not available.")
-            raise Exception("Database connection is not available.")
+    # db is guaranteed to be not None or raise DatabaseConnectionError from get_db -> init_db
 
-        conversation_collection: Collection = db["conversations"]
+    conversation_collection: Collection = db["conversations"]
 
-        num_of_documents = conversation_collection.count_documents({})
+    num_of_documents = conversation_collection.count_documents({})
 
-        # If there are no documents or offset is greater than the number of documents
-        if num_of_documents == 0:
-            logger.info("No conversations found")
-            return [], 0
+    # If there are no documents
+    if num_of_documents == 0:
+        logger.info("No conversations found")
+        return [], 0
 
-        if(offset > num_of_documents):
-            logger.info("Offset out of range.")
-            return [], 0
+    if offset > num_of_documents:
+        logger.warning(f"Offset {offset} is out of range. Total documents: {num_of_documents}")
+        return [], 0
 
-        # Find conversations with pagination
-        cursor = conversation_collection.find(skip=offset, limit=limit)
+    # Find conversations with pagination
+    cursor = conversation_collection.find(skip=offset, limit=limit)
 
-        conversation_list: List[Conversation] = []
+    conversation_list: List[Conversation] = []
 
-        # Convert cursor to list of Conversation objects
-        for document in cursor:
-            conversation_instance = Conversation.from_document(document)
-            conversation_list.append(conversation_instance)
+    # Convert cursor to list of Conversation objects
+    for document in cursor:
+        conversation_instance = Conversation.from_document(document)
+        conversation_list.append(conversation_instance)
 
-        return conversation_list, num_of_documents
-
-    except Exception as e:
-        logger.error(f"Error in get_conversations: {str(e)}", exc_info=True)
-        raise e
+    return conversation_list, num_of_documents
 
 
 def get_conversation_by_id(id: str) -> Conversation:
@@ -67,23 +61,15 @@ def get_conversation_by_id(id: str) -> Conversation:
         Conversation: The conversation object.
     """
     db = get_db()
-    try:
-        if db is None:
-            logger.error("Database connection is not available.")
-            raise Exception("Database connection is not available.")
+    conversation_collection = db["conversations"]
 
-        conversation_collection = db["conversations"]
+    document = conversation_collection.find_one({"_id": id})
 
-        document = conversation_collection.find_one({"_id": id})
+    if document:
+        return Conversation.from_document(document)
 
-        if document:
-            return Conversation.from_document(document)
-
-        logger.warning(f"Conversation not found: {id}")
-        raise Exception("Conversation not found")
-    except Exception as e:
-        logger.error(f"Error in get_conversation_by_id: {str(e)}", exc_info=True)
-        raise e
+    logger.warning(f"Conversation not found: {id}")
+    raise ConversationNotFoundError(f"Conversation with ID {id} not found.")
 
 
 def create_conversation(
@@ -100,19 +86,11 @@ def create_conversation(
         Conversation: The created conversation object.
     """
     db = get_db()
-    try:
-        if db is None:
-            logger.error("Database connection is not available.")
-            raise Exception("Database connection is not available.")
-
-        conversation_collection = db["conversations"]
-        new_conversation = Conversation(title=title, designerId=designerId)
-        conversation_collection.insert_one(new_conversation.toDict(_idCheck=False))
-        logger.info(f"Created new conversation: {new_conversation._id}")
-        return new_conversation
-    except Exception as e:
-        logger.error(f"Error in create_conversation: {str(e)}", exc_info=True)
-        raise e
+    conversation_collection = db["conversations"]
+    new_conversation = Conversation(title=title, designerId=designerId)
+    conversation_collection.insert_one(new_conversation.toDict(_idCheck=False))
+    logger.info(f"Created new conversation: {new_conversation._id}")
+    return new_conversation
 
 
 def delete_conversation(id: str) -> bool:
@@ -126,23 +104,19 @@ def delete_conversation(id: str) -> bool:
         bool: True if the conversation was deleted, False otherwise.
     """
     db = get_db()
-    try:
-        if db is None:
-            logger.error("Database connection is not available.")
-            raise Exception("Database connection is not available.")
 
-        messages_collection = db["messages"]
-        messages_collection.delete_many({"conversationId": id})
+    # Check if conversation exists first (optional, but good for specific error)
+    # Or rely on delete_one result.
 
-        conversation_collection = db["conversations"]
-        result = conversation_collection.delete_one({"_id": id})
+    messages_collection = db["messages"]
+    messages_collection.delete_many({"conversationId": id})
 
-        if result.deleted_count > 0:
-            logger.info(f"Deleted conversation: {id}")
-            return True
+    conversation_collection = db["conversations"]
+    result = conversation_collection.delete_one({"_id": id})
 
-        logger.warning(f"Conversation not found for deletion: {id}")
-        raise Exception("No conversation found")
-    except Exception as e:
-        logger.error(f"Error in delete_conversation: {str(e)}", exc_info=True)
-        raise e
+    if result.deleted_count > 0:
+        logger.info(f"Deleted conversation: {id}")
+        return True
+
+    logger.warning(f"Conversation not found for deletion: {id}")
+    raise ConversationNotFoundError(f"Conversation with ID {id} not found.")
