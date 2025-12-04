@@ -5,8 +5,9 @@ import pytest
 import services.conversation_service as conversation_service
 from tests.test_utils.test_utils_conversations import (
     ID_PREFIX, create_mock_conversation)
-from utils.exceptions import (ConversationNotFoundError,
-                              DatabaseConnectionError, ValidationError)
+from utils.constants import ErrorCodes, ErrorMessages
+from utils.exceptions import (DatabaseConnectionError, ResourceNotFoundError,
+                              ValidationError)
 
 ENDPOINT = "/api/conversations"
 
@@ -46,14 +47,14 @@ def test_get_conversation_not_found(client, monkeypatch):
     """
     error_message = "Conversation not found"
 
-    mock_service_setter(None, ConversationNotFoundError(error_message), monkeypatch)
+    mock_service_setter(None, ResourceNotFoundError(error_message), monkeypatch)
 
     response = client.get(f"{ENDPOINT}/{ID_PREFIX}non_existent_id")
 
     assert response.status_code == 404
     json_data = response.get_json()
     assert json_data["success"] is False
-    assert json_data["error"]["code"] == "ConversationNotFoundError"
+    assert json_data["error"]["code"] == ErrorCodes.RESOURCE_NOT_FOUND
     assert json_data["error"]["message"] == error_message
 
 
@@ -72,7 +73,7 @@ def test_get_conversation_invalid_id_format(client, monkeypatch):
     assert response.status_code == 400
     json_data = response.get_json()
     assert json_data["success"] is False
-    assert json_data["error"]["code"] == "ValidationError"
+    assert json_data["error"]["code"] == ErrorCodes.VALIDATION_FAILED
     assert json_data["error"]["message"] == error_message
 
 
@@ -91,7 +92,7 @@ def test_get_conversation_database_connection_error(client, monkeypatch):
     assert response.status_code == 500
     json_data = response.get_json()
     assert json_data["success"] is False
-    assert json_data["error"]["code"] == "DatabaseConnectionError"
+    assert json_data["error"]["code"] == ErrorCodes.DATABASE_CONNECTION_ERROR
     assert json_data["error"]["message"] == error_message
 
 

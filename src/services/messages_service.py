@@ -9,7 +9,7 @@ from models.conversations_model import Conversation
 from models.message_model import Message, MessageRole
 from orchestrator.master_orchestrator import MasterOrchestrator
 from services import conversation_service
-from utils.exceptions import ConversationNotFoundError
+from utils.exceptions import ResourceNotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +93,7 @@ def get_conversation_messages(conversationId: str):
 
     if conversation is None:
         logger.warning(f"Conversation not found: {conversationId}")
-        raise ConversationNotFoundError(f"Conversation with ID {conversationId} not found.")
+        raise ResourceNotFoundError(f"Conversation with ID {conversationId} not found.")
 
     messages_collection = db["messages"]
 

@@ -1,0 +1,31 @@
+"""
+This module contains constants for error codes and error messages used throughout the application.
+"""
+
+class ErrorCodes:
+    """
+    Constants for error codes.
+    """
+    RESOURCE_NOT_FOUND = "RESOURCE_NOT_FOUND"
+    VALIDATION_FAILED = "VALIDATION_FAILED"
+    DATABASE_ERROR = "DATABASE_ERROR"
+    DATABASE_CONNECTION_ERROR = "DATABASE_CONNECTION_ERROR"
+    INTERNAL_SERVER_ERROR = "INTERNAL_SERVER_ERROR"
+
+class ErrorMessages:
+    """
+    Constants for error messages.
+    """
+    INVALID_PAGINATION = "Limit and offset parameters must be valid integers."
+    LIMIT_EXCEEDED = "Requested limit ({limit}) exceeds the maximum allowed limit of {max_limit}."
+    RESOURCE_NOT_FOUND = "Resource not found"
+    VALIDATION_FAILED = "Validation failed"
+    DATABASE_ERROR = "Database error occurred"
+    DATABASE_CONNECTION_ERROR = "Database connection failed unexpectedly."
+    INTERNAL_SERVER_ERROR = "An unexpected error occurred."
+
+class SuccessMessages:
+    """
+    Constants for success messages.
+    """
+    CONVERSATION_DELETED = "Conversation deleted successfully"

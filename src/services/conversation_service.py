@@ -5,7 +5,8 @@ from pymongo.collection import Collection
 
 from database import get_db
 from models.conversations_model import Conversation
-from utils.exceptions import ConversationNotFoundError, ValidationError
+from utils.constants import ErrorMessages
+from utils.exceptions import ResourceNotFoundError, ValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +70,9 @@ def get_conversation_by_id(id: str) -> Conversation:
         return Conversation.from_document(document)
 
     logger.warning(f"Conversation not found: {id}")
-    raise ConversationNotFoundError(f"Conversation with ID {id} not found.")
+    raise ResourceNotFoundError(
+        ErrorMessages.RESOURCE_NOT_FOUND.format(id=id)
+    )
 
 
 def create_conversation(
@@ -119,4 +122,6 @@ def delete_conversation(id: str) -> bool:
         return True
 
     logger.warning(f"Conversation not found for deletion: {id}")
-    raise ConversationNotFoundError(f"Conversation with ID {id} not found.")
+    raise ResourceNotFoundError(
+        ErrorMessages.RESOURCE_NOT_FOUND.format(id=id)
+    )

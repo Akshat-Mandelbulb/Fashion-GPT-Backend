@@ -3,6 +3,7 @@ from flask import Blueprint, Flask
 from config import Config
 from database import close_db, init_db
 from routes.conversations_routes import conversation_bp
+from utils.constants import ErrorCodes
 from utils.logger_config import setup_logger
 
 # Setup logger
@@ -52,7 +53,7 @@ def create_app() -> Flask:
         response = jsonify({
             "success": False,
             "error": {
-                "code": "InternalServerError",
+                "code": ErrorCodes.INTERNAL_SERVER_ERROR,
                 "message": str(error) if error else "An unexpected error occurred."
             }
         })

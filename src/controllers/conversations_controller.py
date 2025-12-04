@@ -3,6 +3,7 @@ import logging
 from flask import jsonify, request
 
 from services import conversation_service
+from utils.constants import ErrorMessages, SuccessMessages
 from utils.exceptions import ValidationError
 
 logger = logging.getLogger(__name__)
@@ -25,13 +26,15 @@ class ConversationsController:
         # 1. Check for negative values
         if limit < 1 or offset < 0:
             logger.warning(f"Invalid pagination parameters: limit={limit}, offset={offset}")
-            raise ValidationError("Limit and offset parameters must be valid integers.")
+            raise ValidationError(ErrorMessages.VALIDATION_FAILED)
 
         # 2. Enforce a maximum limit (Security/Performance)
         MAX_LIMIT = 50
         if limit > MAX_LIMIT:
             logger.warning(f"Requested limit {limit} exceeds maximum {MAX_LIMIT}")
-            raise ValidationError(f"Requested limit ({limit}) exceeds the maximum allowed limit of {MAX_LIMIT}.")
+            raise ValidationError(
+                ErrorMessages.LIMIT_EXCEEDED.format(limit=limit, max_limit=MAX_LIMIT)
+            )
 
         # --- Execution ---
         # Exceptions will be caught by global error handler
@@ -106,6 +109,6 @@ class ConversationsController:
         conversation_service.delete_conversation(id)
         logger.info(f"Successfully deleted conversation: {id}")
         return (
-            jsonify({"success": True, "data": "Conversation deleted successfully"}),
+            jsonify({"success": True, "data": SuccessMessages.CONVERSATION_DELETED}),
             204,
         )

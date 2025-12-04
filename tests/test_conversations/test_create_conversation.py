@@ -5,6 +5,7 @@ from flask import json
 
 import services.conversation_service as conversation_service
 from models.conversations_model import Conversation
+from utils.constants import ErrorCodes, ErrorMessages
 from utils.exceptions import DatabaseConnectionError, ValidationError
 
 ENDPOINT = "/api/conversations"
@@ -156,7 +157,7 @@ def test_create_conversation_db_connection_error(client, monkeypatch):
     Service raises "Database connection is not available."
     Expected: 400 Bad Request.
     """
-    mock_service = MagicMock(side_effect=DatabaseConnectionError("Database connection is not available."))
+    mock_service = MagicMock(side_effect=DatabaseConnectionError(ErrorMessages.DATABASE_CONNECTION_ERROR))
     monkeypatch.setattr(conversation_service, "create_conversation", mock_service)
 
     response = client.post(ENDPOINT, json={})
@@ -164,7 +165,7 @@ def test_create_conversation_db_connection_error(client, monkeypatch):
     assert response.status_code == 500
     data = response.get_json()
     assert data["success"] is False
-    assert data["error"]["code"] == "DatabaseConnectionError"
+    assert data["error"]["code"] == ErrorCodes.DATABASE_CONNECTION_ERROR
 
 
 def test_create_conversation_db_write_error(client, monkeypatch):
@@ -181,7 +182,7 @@ def test_create_conversation_db_write_error(client, monkeypatch):
     data = response.get_json()
     assert data["success"] is False
     assert "DB Write Fail" in data["error"]["message"]
-    assert data["error"]["code"] == "DatabaseConnectionError"
+    assert data["error"]["code"] == ErrorCodes.DATABASE_CONNECTION_ERROR
 
 
 def test_create_conversation_validation_error(client, monkeypatch):
@@ -198,7 +199,7 @@ def test_create_conversation_validation_error(client, monkeypatch):
     data = response.get_json()
     assert data["success"] is False
     assert "Invalid Data" in data["error"]["message"]
-    assert data["error"]["code"] == "ValidationError"
+    assert data["error"]["code"] == ErrorCodes.VALIDATION_FAILED
 
 
 def test_create_conversation_general_exception(client, monkeypatch):
@@ -213,8 +214,9 @@ def test_create_conversation_general_exception(client, monkeypatch):
     assert response.status_code == 500
     data = response.get_json()
     assert data["success"] is False
-    assert "An unexpected error occurred." in data["error"]["message"]
-    assert data["error"]["code"] == "InternalServerError"
+    assert data["success"] is False
+    assert ErrorMessages.INTERNAL_SERVER_ERROR in data["error"]["message"]
+    assert data["error"]["code"] == ErrorCodes.INTERNAL_SERVER_ERROR
 
 
 def test_create_conversation_response_structure(client, monkeypatch):
