@@ -16,9 +16,9 @@ class AzureVisionService:
     def __init__(self):
         pass
 
-    async def analyze_fashion_image_async(self, image_url: str) -> FashionAnalysisResult:
+    def analyze_fashion_image(self, image_url: str) -> FashionAnalysisResult:
         """
-        Analyze fashion image using Azure Function (async)
+        Analyze fashion image using Azure Function (sync)
 
         Args:
             image_url: SAS URL to the image in blob storage
@@ -27,12 +27,12 @@ class AzureVisionService:
             FashionAnalysisResult object with detailed analysis results
         """
         try:
-            logger.info(f"🚀 Calling Azure Function for async image analysis...")
+            logger.info(f"🚀 Calling Azure Function for image analysis...")
             logger.info(f"   Image URL: {image_url}")
 
-            # Make async HTTP POST request to Azure Function
-            async with httpx.AsyncClient(timeout=120.0) as client:
-                response = await client.post(
+            # Make sync HTTP POST request to Azure Function
+            with httpx.Client(timeout=120.0) as client:
+                response = client.post(
                     Config.AZURE_FUNCTION_URL,
                     headers={"Content-Type": "application/json"},
                     json={"image_url": image_url}

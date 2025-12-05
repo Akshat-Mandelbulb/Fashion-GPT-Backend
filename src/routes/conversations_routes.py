@@ -113,7 +113,7 @@ def add_conversation_message(conversationId):
     return MessagesController.add_conversation_message(conversationId=conversationId)
 
 @conversation_bp.post("/<string:conversationId>/images")
-async def upload_conversation_images(conversationId):
+def upload_conversation_images(conversationId):
     """
     Route to upload images to a conversation.
 
@@ -124,4 +124,4 @@ async def upload_conversation_images(conversationId):
         The uploaded images.
     """
     logger.info(f"📡 Endpoint hit: POST /conversations/{conversationId}/images")
-    return await ImagesController.upload_conversation_images(conversationId=conversationId)
+    return ImagesController.upload_conversation_images(conversationId=conversationId)

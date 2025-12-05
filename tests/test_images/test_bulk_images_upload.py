@@ -50,7 +50,7 @@ def test_successful_bulk_upload(client, mock_services):
     mock_storage.generate_and_upload_thumbnails.return_value = {"small": "s", "medium": "m", "large": "l"}
     mock_storage.generate_sas_url.return_value = "http://mock.url"
 
-    mock_vision.analyze_fashion_image_async = AsyncMock(return_value=FashionAnalysisResult(
+    mock_vision.analyze_fashion_image = MagicMock(return_value=FashionAnalysisResult(
         description="desc", detailed_description="details", tags=["tag"], colors=["red"]
     ))
     mock_vision.extract_fashion_metadata.return_value = MagicMock()
@@ -82,7 +82,7 @@ def test_designer_id_default_value(client, mock_services):
 
     mock_storage.upload_image.return_value = ("id1", "blob1")
     mock_storage.generate_and_upload_thumbnails.return_value = {"small": "s", "medium": "m", "large": "l"}
-    mock_vision.analyze_fashion_image_async = AsyncMock(return_value=FashionAnalysisResult(
+    mock_vision.analyze_fashion_image = MagicMock(return_value=FashionAnalysisResult(
         description="desc", detailed_description="details", tags=["tag"], colors=["red"]
     ))
     mock_vision.extract_fashion_metadata.return_value = MagicMock()
@@ -152,7 +152,7 @@ def test_all_files_success(client, mock_services):
 
     mock_storage.upload_image.side_effect = [("id1", "b1"), ("id2", "b2"), ("id3", "b3")]
     mock_storage.generate_and_upload_thumbnails.return_value = {"small": "s", "medium": "m", "large": "l"}
-    mock_vision.analyze_fashion_image_async = AsyncMock(return_value=FashionAnalysisResult(
+    mock_vision.analyze_fashion_image = MagicMock(return_value=FashionAnalysisResult(
         description="desc", detailed_description="details", tags=["tag"], colors=["red"]
     ))
     mock_vision.extract_fashion_metadata.return_value = MagicMock()
@@ -196,7 +196,7 @@ def test_all_files_fail_validation(client, mock_services):
     # Setup for the one successful image
     mock_storage.upload_image.return_value = ("id1", "b1")
     mock_storage.generate_and_upload_thumbnails.return_value = {"small": "s", "medium": "m", "large": "l"}
-    mock_vision.analyze_fashion_image_async = AsyncMock(return_value=FashionAnalysisResult(
+    mock_vision.analyze_fashion_image = MagicMock(return_value=FashionAnalysisResult(
         description="desc", detailed_description="details", tags=["tag"], colors=["red"]
     ))
     mock_vision.extract_fashion_metadata.return_value = MagicMock()
@@ -280,7 +280,7 @@ def test_mixed_success_failure(client, mock_services):
         Exception("Service Error 2")  # File 5
     ]
     mock_storage.generate_and_upload_thumbnails.return_value = {"small": "s", "medium": "m", "large": "l"}
-    mock_vision.analyze_fashion_image_async = AsyncMock(return_value=FashionAnalysisResult(
+    mock_vision.analyze_fashion_image = MagicMock(return_value=FashionAnalysisResult(
         description="desc", detailed_description="details", tags=["tag"], colors=["red"]
     ))
     mock_vision.extract_fashion_metadata.return_value = MagicMock()
@@ -323,10 +323,10 @@ def test_single_service_failure_point(client, mock_services):
 
     # Vision analysis called twice. First success, second fail.
     # Vision analysis called twice. First success, second fail.
-    async def success_result(*args, **kwargs):
+    def success_result(*args, **kwargs):
         return FashionAnalysisResult(description="desc", detailed_description="details", tags=["tag"], colors=["red"])
 
-    mock_vision.analyze_fashion_image_async.side_effect = [
+    mock_vision.analyze_fashion_image.side_effect = [
         success_result(),
         Exception("Vision Error")
     ]
