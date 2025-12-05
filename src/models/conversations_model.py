@@ -16,16 +16,16 @@ class Conversation(Document):
     title = StringField(default="New Chat", required=True)
 
     # Store the designer who owns/initiated the chat
-    designerId = StringField(default="Demo Designer", required=True)
+    designer_id = StringField(default="Demo Designer", required=True)
 
-    createdAt = IntField(default=int(datetime.now().timestamp()))
-    updatedAt = IntField(default=int(datetime.now().timestamp()))
+    created_at = IntField(default=int(datetime.now().timestamp()))
+    updated_at = IntField(default=int(datetime.now().timestamp()))
 
     # Meta settings
     meta = {
         "collection": "conversations",
         # Create an index for faster lookup by designer
-        "indexes": ["designerId"],
+        "indexes": ["designer_id"],
         "auto_create_index": False,
     }
 
@@ -47,8 +47,8 @@ class Conversation(Document):
 
         return instance
 
-    def toDict(
-        self, ignoreKeys: Optional[List[str]] = [], _idCheck: Optional[bool] = True
+    def model_to_dict(
+        self, ignore_keys: Optional[List[str]] = [], _id_check: Optional[bool] = True
     ) -> Dict[str, Any]:
         """Convert the MongoEngine Document to a dictionary."""
         # 1. Convert the MongoEngine Document instance to a BSON-aware dictionary (SON).
@@ -61,15 +61,15 @@ class Conversation(Document):
 
         # 3. Add the 'id' field, converting the BSON '_id' to a string.
         #    This is standard practice for APIs.
-        if _idCheck and "_id" in data_dict:
+        if _id_check and "_id" in data_dict:
             if "id" not in data_dict:
                 data_dict["id"] = str(data_dict.pop("_id"))
             else:
                 data_dict.pop("_id")
 
-        # 4. Handle the ignoreKeys list.
-        if ignoreKeys:
-            for key in ignoreKeys:
+        # 4. Handle the ignore_keys list.
+        if ignore_keys:
+            for key in ignore_keys:
                 # We check both the standard field name and the new 'id' field
                 if key in data_dict:
                     del data_dict[key]
@@ -79,8 +79,8 @@ class Conversation(Document):
         return data_dict
 
     def save(self, *args, **kwargs):
-        """Update the updatedAt timestamp on every save."""
-        self.updatedAt = int(datetime.now().timestamp())
+        """Update the updated_at timestamp on every save."""
+        self.updated_at = int(datetime.now().timestamp())
         return super(Conversation, self).save(*args, **kwargs)
 
 
@@ -104,8 +104,8 @@ class ConversationImage(Document):
         "auto_create_index": False,
     }
 
-    def toDict(
-        self, ignoreKeys: Optional[List[str]] = [], _idCheck: Optional[bool] = True
+    def model_to_dict(
+        self, ignore_keys: Optional[List[str]] = [], _id_check: Optional[bool] = True
     ) -> Dict[str, Any]:
         """Convert the MongoEngine Document to a dictionary."""
         # 1. Convert the MongoEngine Document instance to a BSON-aware dictionary (SON).
@@ -118,15 +118,15 @@ class ConversationImage(Document):
 
         # 3. Add the 'id' field, converting the BSON '_id' to a string.
         #    This is standard practice for APIs.
-        if _idCheck and "_id" in data_dict:
+        if _id_check and "_id" in data_dict:
             if "id" not in data_dict:
                 data_dict["id"] = str(data_dict.pop("_id"))
             else:
                 data_dict.pop("_id")
 
-        # 4. Handle the ignoreKeys list.
-        if ignoreKeys:
-            for key in ignoreKeys:
+        # 4. Handle the ignore_keys list.
+        if ignore_keys:
+            for key in ignore_keys:
                 # We check both the standard field name and the new 'id' field
                 if key in data_dict:
                     del data_dict[key]

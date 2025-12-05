@@ -5,6 +5,7 @@ from flask import jsonify, request
 
 from services import messages_service
 from utils.exceptions import ValidationError
+from utils.helpers import to_camel_case_dict
 
 logger = logging.getLogger(__name__)
 
@@ -34,10 +35,10 @@ class MessagesController:
             raise ValidationError("Missing 'query' field in request body.")
 
         new_message = messages_service.add_conversation_message(
-            text=requestData["query"], conversationId=conversationId
+            text=requestData["query"], conversation_id=conversationId
         )
         logger.info("Successfully added message to conversation.")
-        return jsonify({"success": True, "data": new_message.toDict()})
+        return jsonify({"success": True, "data": to_camel_case_dict(new_message.model_to_dict())})
 
     @staticmethod
     def get_conversation_messages(conversationId: str):
@@ -52,8 +53,8 @@ class MessagesController:
         """
         logger.info(f"Received request to get messages for conversation: {conversationId}")
         # Exceptions will be caught by global error handler
-        messages = messages_service.get_conversation_messages(conversationId)
+        messages = messages_service.get_conversation_messages(conversation_id=conversationId)
         logger.info(f"Successfully retrieved {len(messages)} messages.")
         return jsonify(
-            {"success": True, "data": [message.toDict() for message in messages]}
+            {"success": True, "data": [to_camel_case_dict(message.model_to_dict()) for message in messages]}
         )

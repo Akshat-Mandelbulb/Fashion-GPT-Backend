@@ -77,7 +77,7 @@ def get_conversation_messages(conversationId):
         List of messages for the specified conversation.
     """
     logger.info(f"📡 Endpoint hit: GET /conversations/{conversationId}/messages")
-    return MessagesController.get_conversation_messages(conversationId)
+    return MessagesController.get_conversation_messages( conversationId=conversationId)
 
 
 @conversation_bp.post("/chat")
@@ -110,7 +110,7 @@ def add_conversation_message(conversationId):
         The added message.
     """
     logger.info(f"📡 Endpoint hit: POST /conversations/{conversationId}/chat")
-    return MessagesController.add_conversation_message(conversationId)
+    return MessagesController.add_conversation_message(conversationId=conversationId)
 
 @conversation_bp.post("/<string:conversationId>/images")
 async def upload_conversation_images(conversationId):
@@ -124,4 +124,4 @@ async def upload_conversation_images(conversationId):
         The uploaded images.
     """
     logger.info(f"📡 Endpoint hit: POST /conversations/{conversationId}/images")
-    return await ImagesController.upload_conversation_images(conversationId)
+    return await ImagesController.upload_conversation_images(conversationId=conversationId)
