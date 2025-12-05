@@ -1,4 +1,4 @@
-from typing import Dict, Iterable, List, Optional
+from typing import Awaitable, Dict, Iterable, List, Optional
 
 from openai.types.chat import ChatCompletionMessageParam
 
@@ -23,7 +23,7 @@ class MasterOrchestrator(BaseAgent):
             AgentType.FASHION: FashionAgent(openai_service=self.openai_service, conversation_id=conversation_id)
         }
 
-    def classify_query_agent(self, user_query: str) -> AgentType:
+    async def classify_query_agent(self, user_query: str) -> AgentType:
         """
         Master Agent: Classify if query is generic or fashion-related
 
@@ -47,7 +47,7 @@ class MasterOrchestrator(BaseAgent):
                 {"role": "user", "content": classification_prompt}
             ]
 
-            response, _ = self.openai_service.chat_completion_text(messages, max_tokens=10)
+            response, _ = await self.openai_service.chat_completion_text(messages, max_tokens=10)
 
             classification = response.strip().lower()
 
@@ -58,12 +58,12 @@ class MasterOrchestrator(BaseAgent):
         except Exception as e:
             return AgentType.FASHION
 
-    def process_query(self, user_query: str, conversation_history: List[ChatCompletionMessageParam] = []) -> ProcessQueryReturnType:
+    async def process_query(self, user_query: str, conversation_history: List[ChatCompletionMessageParam] = []) -> ProcessQueryReturnType:
         """
         Main orchestration method: classifies the query and delegates execution.
         """
-        query_agent = self.classify_query_agent(user_query=user_query)
+        query_agent = await self.classify_query_agent(user_query=user_query)
 
         agent = self.agents.get(query_agent) or self.agents[AgentType.GENERIC]
 
-        return agent.process_query(user_query, conversation_history)
+        return await agent.process_query(user_query, conversation_history)

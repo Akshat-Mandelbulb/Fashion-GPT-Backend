@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -15,7 +15,7 @@ ENDPOINT = "/api/conversations"
 
 def mock_service_setter(return_value, side_effect, monkeypatch):
     """Set the mock service method"""
-    mock_service_method = MagicMock(return_value=return_value, side_effect=side_effect)
+    mock_service_method = AsyncMock(return_value=return_value, side_effect=side_effect)
     monkeypatch.setattr(
         conversation_service, "get_conversation_by_id", mock_service_method
     )

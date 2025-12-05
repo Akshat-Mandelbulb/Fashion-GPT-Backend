@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 images_bp = Blueprint("images", __name__, url_prefix="/images")
 
 @images_bp.post("/upload")
-def upload_images():
+async def upload_images():
     """
     Route to upload images.
 
@@ -21,10 +21,10 @@ def upload_images():
         JSON response with upload details and analysis results.
     """
     logger.info("📡 Endpoint hit: POST /images/upload")
-    return ImagesController.upload_images()
+    return await ImagesController.upload_images()
 
 @images_bp.post("bulk-upload")
-def bulk_upload_images():
+async def bulk_upload_images():
     """
     Route to bulk upload images.
 
@@ -36,4 +36,4 @@ def bulk_upload_images():
         JSON response with upload details and analysis results.
     """
     logger.info("📡 Endpoint hit: POST /images/bulk-upload")
-    return ImagesController.bulk_upload_images()
+    return await ImagesController.bulk_upload_images()

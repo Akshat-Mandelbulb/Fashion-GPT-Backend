@@ -1,7 +1,7 @@
 import logging
 from typing import Iterable, Tuple
 
-from openai import AzureOpenAI
+from openai import AsyncAzureOpenAI
 from openai.types.chat import ChatCompletionMessageParam
 
 from config import Config
@@ -12,14 +12,14 @@ class AzureOpenAIService:
     """Handle Azure OpenAI operations for chat completions"""
 
     def __init__(self):
-        self.client = AzureOpenAI(
+        self.client = AsyncAzureOpenAI(
             azure_endpoint=Config.AZURE_OPENAI_ENDPOINT,
             api_key=Config.AZURE_OPENAI_KEY,
             api_version=Config.AZURE_OPENAI_API_VERSION
         )
         pass
 
-    def chat_completion_text(self, messages: Iterable[ChatCompletionMessageParam], max_tokens: int = 800) -> Tuple[str,int]:
+    async def chat_completion_text(self, messages: Iterable[ChatCompletionMessageParam], max_tokens: int = 800) -> Tuple[str,int]:
         """
         Generate chat completion using GPT-4 (text only)
 
@@ -31,7 +31,7 @@ class AzureOpenAIService:
             Tuple of (response_text, tokens_used)
         """
         try:
-            response = self.client.chat.completions.create(
+            response = await self.client.chat.completions.create(
                 model=Config.AZURE_OPENAI_DEPLOYMENT_NAME,
                 messages=messages,
                 max_tokens=max_tokens,

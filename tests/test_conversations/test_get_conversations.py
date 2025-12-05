@@ -1,5 +1,5 @@
 from typing import List
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from flask import Flask, jsonify, request
@@ -20,7 +20,7 @@ def mock_service_setter(total: int, conversations: List[Conversation], monkeypat
 
     mock_total = total
     mock_conversations = conversations
-    mock_service_method = MagicMock(return_value=(mock_conversations, mock_total))
+    mock_service_method = AsyncMock(return_value=(mock_conversations, mock_total))
     monkeypatch.setattr(conversation_service, "get_conversations", mock_service_method)
 
     return mock_service_method

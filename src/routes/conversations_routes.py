@@ -12,7 +12,7 @@ conversation_bp = Blueprint("conversations", __name__, url_prefix="/conversation
 
 
 @conversation_bp.get("")
-def get_conversations():
+async def get_conversations():
     """
     Route to get all conversations.
 
@@ -20,11 +20,11 @@ def get_conversations():
         List of conversations.
     """
     logger.info("📡 Endpoint hit: GET /conversations")
-    return ConversationsController.get_conversations()
+    return await ConversationsController.get_conversations()
 
 
 @conversation_bp.post("")
-def create_conversation():
+async def create_conversation():
     """
     Route to create a new conversation.
 
@@ -32,11 +32,11 @@ def create_conversation():
         The created conversation.
     """
     logger.info("📡 Endpoint hit: POST /conversations")
-    return ConversationsController.create_conversation()
+    return await ConversationsController.create_conversation()
 
 
 @conversation_bp.get("/<string:id>")
-def get_conversation_by_id(id):
+async def get_conversation_by_id(id):
     """
     Route to get a specific conversation by ID.
 
@@ -47,11 +47,11 @@ def get_conversation_by_id(id):
         The conversation with the specified ID.
     """
     logger.info(f"📡 Endpoint hit: GET /conversations/{id}")
-    return ConversationsController.get_conversation_by_id(id)
+    return await ConversationsController.get_conversation_by_id(id)
 
 
 @conversation_bp.delete("/<string:id>")
-def delete_conversation(id):
+async def delete_conversation(id: str):
     """
     Route to delete a conversation by ID.
 
@@ -62,11 +62,11 @@ def delete_conversation(id):
         The deleted conversation.
     """
     logger.info(f"📡 Endpoint hit: DELETE /conversations/{id}")
-    return ConversationsController.delete_conversation(id)
+    return await ConversationsController.delete_conversation(id)
 
 
 @conversation_bp.get("/<string:conversationId>/messages")
-def get_conversation_messages(conversationId):
+async def get_conversation_messages(conversationId: str):
     """
     Route to get messages for a specific conversation.
 
@@ -77,11 +77,11 @@ def get_conversation_messages(conversationId):
         List of messages for the specified conversation.
     """
     logger.info(f"📡 Endpoint hit: GET /conversations/{conversationId}/messages")
-    return MessagesController.get_conversation_messages( conversationId=conversationId)
+    return await MessagesController.get_conversation_messages( conversationId=conversationId)
 
 
 @conversation_bp.post("/chat")
-def add_conversation_message_chat():
+async def add_conversation_message_chat():
     """
     Route to add a message to a new conversation (chat).
 
@@ -92,11 +92,11 @@ def add_conversation_message_chat():
         The added message.
     """
     logger.info("📡 Endpoint hit: POST /conversations/chat")
-    return MessagesController.add_conversation_message()
+    return await MessagesController.add_conversation_message()
 
 
 @conversation_bp.post("/<string:conversationId>/chat")
-def add_conversation_message(conversationId):
+async def add_conversation_message(conversationId: str):
     """
     Route to add a message to an existing conversation.
 
@@ -110,10 +110,10 @@ def add_conversation_message(conversationId):
         The added message.
     """
     logger.info(f"📡 Endpoint hit: POST /conversations/{conversationId}/chat")
-    return MessagesController.add_conversation_message(conversationId=conversationId)
+    return await MessagesController.add_conversation_message(conversationId=conversationId)
 
 @conversation_bp.post("/<string:conversationId>/images")
-def upload_conversation_images(conversationId):
+async def upload_conversation_images(conversationId: str):
     """
     Route to upload images to a conversation.
 
@@ -124,4 +124,4 @@ def upload_conversation_images(conversationId):
         The uploaded images.
     """
     logger.info(f"📡 Endpoint hit: POST /conversations/{conversationId}/images")
-    return ImagesController.upload_conversation_images(conversationId=conversationId)
+    return await ImagesController.upload_conversation_images(conversationId=conversationId)

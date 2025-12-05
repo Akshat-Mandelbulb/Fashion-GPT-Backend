@@ -28,7 +28,7 @@ class FashionAgent(BaseAgent):
         self.search_service = AzureSearchService()
         self.storage_service = AzureStorageService()
 
-    def process_query(self, user_query: str, conversation_history: List[ChatCompletionMessageParam] = []) -> ProcessQueryReturnType:
+    async def process_query(self, user_query: str, conversation_history: List[ChatCompletionMessageParam] = []) -> ProcessQueryReturnType:
         """
         Handles the RAG pipeline specific to fashion queries.
 
@@ -43,7 +43,7 @@ class FashionAgent(BaseAgent):
             search_results = self.search_service.search(query_text=user_query, conversation_id=self.conversation_id, top_k=10)
 
             if not search_results or len(search_results) == 0:
-                return self._handle_fashion_without_images(user_query)
+                return await self._handle_fashion_without_images(user_query)
 
             concise_info = self._concise_search_results(search_results, user_query)
 
@@ -73,7 +73,7 @@ class FashionAgent(BaseAgent):
                 }
             ]
 
-            answer, tokens = self.openai_service.chat_completion_text(messages, max_tokens=600)
+            answer, tokens = await self.openai_service.chat_completion_text(messages, max_tokens=600)
 
             images = self._prepare_image_results(search_results[:5])
 
@@ -117,7 +117,7 @@ class FashionAgent(BaseAgent):
 
         return concise
 
-    def _handle_fashion_without_images(self,user_query: str) -> ProcessQueryReturnType:
+    async def _handle_fashion_without_images(self,user_query: str) -> ProcessQueryReturnType:
         """
         Handle fashion queries when no images are uploaded yet.
         (Logic extracted from original orchestrator.)
@@ -135,7 +135,7 @@ class FashionAgent(BaseAgent):
             }
         ]
 
-        answer, tokens = self.openai_service.chat_completion_text(messages, max_tokens=400)
+        answer, tokens = await self.openai_service.chat_completion_text(messages, max_tokens=400)
 
         return {
             "answer": answer,

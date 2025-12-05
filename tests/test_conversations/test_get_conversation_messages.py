@@ -1,5 +1,5 @@
 from typing import Any, Dict, List, Optional
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pymongo
 import pytest
@@ -21,18 +21,30 @@ def mock_db_setter(conversation_data: Optional[Dict[str, Any]], messages_data: L
 
     # Mock conversations collection
     mock_conversations_collection = MagicMock()
-    mock_conversations_collection.find_one.return_value = conversation_data
+    mock_conversations_collection.find_one = AsyncMock(return_value=conversation_data)
 
     # Mock messages collection
     mock_messages_collection = MagicMock()
     mock_cursor = MagicMock()
-    mock_cursor.__iter__.return_value = iter(messages_data)
-    mock_messages_collection.find.return_value = mock_cursor
+    mock_cursor.sort.return_value = mock_cursor
+    mock_cursor.skip.return_value = mock_cursor
+    mock_cursor.limit.return_value = mock_cursor
 
-    mock_db.__getitem__.side_effect = lambda name: {
-        "conversations": mock_conversations_collection,
-        "messages": mock_messages_collection
-    }[name]
+    # Mock async iteration
+    mock_cursor.__aiter__.return_value = messages_data
+
+    mock_messages_collection.find.return_value = mock_cursor
+    mock_messages_collection.insert_many = AsyncMock()
+
+    def get_collection_side_effect(name):
+        if name == "conversations":
+            return mock_conversations_collection
+        if name == "messages":
+            return mock_messages_collection
+        return MagicMock()
+
+    mock_db.get_collection.side_effect = get_collection_side_effect
+    mock_db.__getitem__.side_effect = get_collection_side_effect
 
     # Mock get_db
     monkeypatch.setattr(messages_service, "get_db", MagicMock(return_value=mock_db))
@@ -137,8 +149,16 @@ def test_get_conversation_messages_invalid_id_format(client, monkeypatch):
     # Mock DB to raise exception on find_one
     mock_db = MagicMock()
     mock_conversations_collection = MagicMock()
-    mock_conversations_collection.find_one.side_effect = Exception("Invalid ID format")
-    mock_db.__getitem__.return_value = mock_conversations_collection
+    mock_conversations_collection.find_one = AsyncMock(side_effect=Exception("Invalid ID format"))
+
+    def get_collection_side_effect(name):
+        if name == "conversations":
+            return mock_conversations_collection
+        return MagicMock()
+
+    mock_db.get_collection.side_effect = get_collection_side_effect
+    mock_db.__getitem__.side_effect = get_collection_side_effect
+
     monkeypatch.setattr(messages_service, "get_db", MagicMock(return_value=mock_db))
 
     response = client.get(ENDPOINT.format(conversation_id))
@@ -176,7 +196,7 @@ def test_get_conversation_messages_data_transformation_error(client, monkeypatch
     mock_db_setter(mock_conversation, mock_messages, monkeypatch)
 
     response = client.get(ENDPOINT.format(conversation_id))
-
+    print ("JSON: ", response.get_json())
     assert response.status_code == 500
     json_data = response.get_json()
     assert json_data["success"] is False

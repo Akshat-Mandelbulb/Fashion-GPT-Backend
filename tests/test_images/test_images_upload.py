@@ -1,5 +1,5 @@
 from io import BytesIO
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -39,9 +39,9 @@ def test_upload_success(client, mock_services):
         tags=["tag1", "tag2"],
         colors=["red", "blue"]
     )
-    mock_vision.analyze_fashion_image = MagicMock(return_value=mock_analysis)
+    mock_vision.analyze_fashion_image = AsyncMock(return_value=mock_analysis)
 
-    mock_metadata = MagicMock()
+    mock_metadata = AsyncMock()
     mock_metadata.item_type = "dress"
     mock_metadata.category = "apparel"
     mock_metadata.style = "casual"
@@ -151,8 +151,8 @@ def test_azure_search_failure(client, mock_services):
         tags=[],
         colors=[]
     )
-    mock_vision.analyze_fashion_image = MagicMock(return_value=mock_analysis)
-    mock_vision.extract_fashion_metadata.return_value = MagicMock()
+    mock_vision.analyze_fashion_image = AsyncMock(return_value=mock_analysis)
+    mock_vision.extract_fashion_metadata.return_value = AsyncMock()
 
     mock_search.index_document.side_effect = Exception("Search Error")
 
@@ -168,13 +168,13 @@ def test_designer_id_default(client, mock_services):
     mock_storage.generate_and_upload_thumbnails.return_value = {'small': 's', 'medium': 'm', 'large': 'l'}
     mock_storage.generate_sas_url.return_value = "url"
 
-    mock_vision.analyze_fashion_image = MagicMock(return_value=FashionAnalysisResult(
+    mock_vision.analyze_fashion_image = AsyncMock(return_value=FashionAnalysisResult(
         description="desc",
         detailed_description="desc",
         tags=[],
         colors=[]
     ))
-    mock_vision.extract_fashion_metadata.return_value = MagicMock()
+    mock_vision.extract_fashion_metadata.return_value = AsyncMock()
 
     data = {
         'file': (BytesIO(b"image"), 'test.jpg')
@@ -203,9 +203,9 @@ def test_minimal_metadata(client, mock_services):
     # ImagesController: colors_str = ', '.join(analysis.colors) if analysis.colors else 'unknown'
     # If analysis.colors is [], it is truthy? No, empty list is falsy in Python.
     # So if analysis.colors = [], colors_str = 'unknown'. Correct.
-    mock_vision.analyze_fashion_image = MagicMock(return_value=mock_analysis)
+    mock_vision.analyze_fashion_image = AsyncMock(return_value=mock_analysis)
 
-    mock_metadata = MagicMock()
+    mock_metadata = AsyncMock()
     mock_metadata.item_type = None
     mock_metadata.category = None
     mock_metadata.style = None

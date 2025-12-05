@@ -1,7 +1,8 @@
+import asyncio
 import concurrent.futures
 import logging
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from werkzeug.datastructures import FileStorage
 
@@ -25,7 +26,7 @@ class ImagesService:
     def __init__(self):
         pass
 
-    def process_image_upload(self, file: FileStorage, designer_id: str) -> ImageUploadResponse:
+    async def process_image_upload(self, file: FileStorage, designer_id: str) -> ImageUploadResponse:
         """
         Process the image upload: upload to storage, analyze content, and index metadata.
 
@@ -54,7 +55,7 @@ class ImagesService:
 
         try:
             # Use shared logic
-            result = self._process_single_image_logic(
+            result = await self._process_single_image_logic(
                 file_data=file_data,
                 filename=filename,
                 designer_id=designer_id
@@ -92,7 +93,7 @@ class ImagesService:
             logger.warning(f"❌ Validation failed: Invalid content type {file.content_type}")
             raise ValidationError(message=ErrorMessages.INVALID_IMAGE_TYPE)
 
-    def _process_single_image_logic(self, file_data: bytes, filename: str, designer_id: str, callback: Optional[Callable[[Dict[str,Any]], None]] = None):
+    async def _process_single_image_logic(self, file_data: bytes, filename: str, designer_id: str, callback: Optional[Callable[[Dict[str,Any]], Awaitable[None]]] = None):
         """
         Shared logic for processing a single image.
         """
@@ -103,7 +104,11 @@ class ImagesService:
         logger.info(f"✅ Image uploaded successfully. Image ID: {image_id}, Blob: {blob_name}")
 
         logger.info("   Generating and uploading thumbnails...")
-        thumbnail_blobs = storage_service.generate_and_upload_thumbnails(file_data, image_id)
+        thumbnail_blobs = await asyncio.to_thread(
+            storage_service.generate_and_upload_thumbnails,
+            file_data,
+            image_id
+        )
         logger.info(f"✅ Thumbnails generated: {list(thumbnail_blobs.keys())}")
 
         # 3. Analyze with Azure Vision
@@ -111,7 +116,7 @@ class ImagesService:
         sas_url = storage_service.generate_sas_url(blob_name, 'images', expiry_hours=2)
 
         logger.info("   Starting Azure Vision analysis...")
-        analysis = vision_service.analyze_fashion_image(sas_url)
+        analysis = await vision_service.analyze_fashion_image(sas_url)
         logger.info("✅ Azure Vision analysis completed")
 
         metadata = vision_service.extract_fashion_metadata(analysis, filename)
@@ -158,7 +163,10 @@ class ImagesService:
         }
 
         if callback is not None:
-            callback(search_document.copy())
+            if asyncio.iscoroutinefunction(callback):
+                await callback(search_document.copy())
+            else:
+                callback(search_document.copy())
 
         return {
             "image_id": image_id,
@@ -168,10 +176,10 @@ class ImagesService:
             "thumbnail_blobs": thumbnail_blobs # Needed for bulk response if we want to be consistent, but URL is enough
         }
 
-    def process_bulk_image_upload(self, designer_id: str, files: List[FileStorage]):
+    async def process_bulk_image_upload(self, designer_id: str, files: List[FileStorage]):
         logger.info(f"🚀 Starting bulk upload for {len(files)} images")
 
-        def process_single_image(file_storage):
+        async def process_single_image(file_storage):
             filename = file_storage.filename or "unknown"
             try:
                 logger.info(f"   Processing file: {filename}")
@@ -185,7 +193,7 @@ class ImagesService:
                     return BulkImageUploadResult(filename=filename, status="failed", message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED)
 
                 # Use shared logic
-                result = self._process_single_image_logic(
+                result = await self._process_single_image_logic(
                     file_data=file_data,
                     filename=filename,
                     designer_id=designer_id
@@ -202,10 +210,8 @@ class ImagesService:
                 logger.error(f"❌ Error processing {filename}: {str(e)}", exc_info=True)
                 return BulkImageUploadResult(filename=filename, status="failed", message=str(e))
 
-        # Run Tasks in ThreadPool
-        results = []
-        with concurrent.futures.ThreadPoolExecutor() as executor:
-            results = list(executor.map(process_single_image, files))
+        tasks = [process_single_image(f) for f in files]
+        results = await asyncio.gather(*tasks)
 
         successful = sum(1 for r in results if r.status == "success")
         failed = sum(1 for r in results if r.status != "success")
@@ -218,13 +224,13 @@ class ImagesService:
         )
         return response
 
-    def upload_conversation_images(self, conversation_id: str, files: List[FileStorage]):
-        conversation = conversation_service.get_conversation_by_id(conversation_id)
+    async def upload_conversation_images(self, conversation_id: str, files: List[FileStorage]):
+        conversation = await conversation_service.get_conversation_by_id(conversation_id)
 
-        def add_image_to_conversation_images(search_document: Dict[str,Any]):
-            conversation_service.add_conversation_image(conversation_id=conversation._id, image_data=search_document)
+        async def add_image_to_conversation_images(search_document: Dict[str,Any]):
+            await conversation_service.add_conversation_image(conversation_id=conversation._id, image_data=search_document)
 
-        def process_single(file_storage: FileStorage):
+        async def process_single(file_storage: FileStorage):
             filename = file_storage.filename or "unknown"
             try:
                 if file_storage.content_type is None or not file_storage.content_type.startswith('image/'):
@@ -234,7 +240,7 @@ class ImagesService:
                 if len(file_data) > 10 * 1024 * 1024:
                     return BulkImageUploadResult(filename=filename, status="failed", message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED)
 
-                result = self._process_single_image_logic(
+                result = await self._process_single_image_logic(
                     file_data=file_data,
                     filename=filename,
                     designer_id=conversation.designer_id,
@@ -252,10 +258,8 @@ class ImagesService:
                 logger.error(f"❌ Error processing {filename}: {str(e)}", exc_info=True)
                 return BulkImageUploadResult(filename=filename, status="failed", message=str(e))
 
-        # Run Tasks in ThreadPool
-        results = []
-        with concurrent.futures.ThreadPoolExecutor() as executor:
-            results = list(executor.map(process_single, files))
+        tasks = [process_single(f) for f in files]
+        results = await asyncio.gather(*tasks)
 
         successful = sum(1 for r in results if r.status == "success")
         failed = sum(1 for r in results if r.status != "success")

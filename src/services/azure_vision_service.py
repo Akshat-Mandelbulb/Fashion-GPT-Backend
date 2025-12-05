@@ -16,7 +16,7 @@ class AzureVisionService:
     def __init__(self):
         pass
 
-    def analyze_fashion_image(self, image_url: str) -> FashionAnalysisResult:
+    async def analyze_fashion_image(self, image_url: str) -> FashionAnalysisResult:
         """
         Analyze fashion image using Azure Function (sync)
 
@@ -31,8 +31,8 @@ class AzureVisionService:
             logger.info(f"   Image URL: {image_url}")
 
             # Make sync HTTP POST request to Azure Function
-            with httpx.Client(timeout=120.0) as client:
-                response = client.post(
+            async with httpx.AsyncClient(timeout=120.0) as client:
+                response = await client.post(
                     Config.AZURE_FUNCTION_URL,
                     headers={"Content-Type": "application/json"},
                     json={"image_url": image_url}

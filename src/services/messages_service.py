@@ -2,6 +2,7 @@ import logging
 from typing import Dict, List, Optional, cast
 
 import pymongo
+from motor.motor_asyncio import AsyncIOMotorCollection
 from openai.types.chat import ChatCompletionMessageParam
 
 from database import get_db
@@ -14,7 +15,7 @@ from utils.exceptions import ResourceNotFoundError
 logger = logging.getLogger(__name__)
 
 
-def add_conversation_message(text: str, conversation_id: Optional[str] = None) -> Message:
+async def add_conversation_message(text: str, conversation_id: Optional[str] = None) -> Message:
     """
     Adds a message to a conversation and generates a response.
 
@@ -26,7 +27,7 @@ def add_conversation_message(text: str, conversation_id: Optional[str] = None) -
         Message: The assistant's response message.
     """
     db = get_db()
-    conversation_collection = db["conversations"]
+    conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
 
     # 1. Initialize conversation to None (or a sentinel value)
     conversation = None
@@ -34,7 +35,7 @@ def add_conversation_message(text: str, conversation_id: Optional[str] = None) -
 
     if conversation_id is not None:
         # 2. Attempt to find the existing conversation
-        conversation_dict = conversation_collection.find_one(filter={"_id": conversation_id})
+        conversation_dict = await conversation_collection.find_one(filter={"_id": conversation_id})
 
         if conversation_dict is not None:
             # 3. If found, load it
@@ -44,7 +45,7 @@ def add_conversation_message(text: str, conversation_id: Optional[str] = None) -
     if conversation is None:
         # 5. Create a new conversation
         logger.info("Creating new conversation for message.")
-        conversation = conversation_service.create_conversation()
+        conversation = await conversation_service.create_conversation()
         conversation_id = conversation._id
         isNewCollection = True
 
@@ -54,10 +55,10 @@ def add_conversation_message(text: str, conversation_id: Optional[str] = None) -
         conversation_id=conversation_id, role=MessageRole.USER.value, text=text
     )
 
-    previous_messages = []
+    previous_messages: List[Message] = []
 
     if not isNewCollection:
-        previous_messages = get_conversation_messages(conversation_id or "")
+        previous_messages = await get_conversation_messages(conversation_id or "")
 
     conversation_history: List[ChatCompletionMessageParam] = [
         cast(ChatCompletionMessageParam, {"role": message.role, "content": message.text})
@@ -65,18 +66,18 @@ def add_conversation_message(text: str, conversation_id: Optional[str] = None) -
     ]
 
     logger.info(f"Processing query for conversation: {conversation_id}")
-    response = orchestrator.process_query(text, conversation_history)
+    response = await orchestrator.process_query(text, conversation_history)
 
     response_message = Message(conversation_id=conversation_id, role=MessageRole.ASSISTANT.value, text=response["answer"])
 
-    messages_collection = db["messages"]
-    messages_collection.insert_many(message.model_to_dict(_id_check=False) for message in [new_message, response_message])
+    messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
+    await messages_collection.insert_many(message.model_to_dict(_id_check=False) for message in [new_message, response_message])
     logger.info("Messages saved to database.")
 
     return response_message
 
 
-def get_conversation_messages(conversation_id: str):
+async def get_conversation_messages(conversation_id: str) -> List[Message]:
     """
     Retrieves messages for a specific conversation.
 
@@ -87,15 +88,15 @@ def get_conversation_messages(conversation_id: str):
         List[Message]: A list of message objects.
     """
     db = get_db()
-    conversation_collection = db["conversations"]
+    conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
 
-    conversation = conversation_collection.find_one(filter={"_id": conversation_id})
+    conversation = await conversation_collection.find_one(filter={"_id": conversation_id})
 
     if conversation is None:
         logger.warning(f"Conversation not found: {conversation_id}")
         raise ResourceNotFoundError(f"Conversation with ID {conversation_id} not found.")
 
-    messages_collection = db["messages"]
+    messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
 
     cursor = messages_collection.find(
         {"conversation_id": conversation_id},
@@ -106,7 +107,7 @@ def get_conversation_messages(conversation_id: str):
 
     message_list: List[Message] = []
 
-    for document in cursor:
+    async for document in cursor:
         message = Message.from_document(document)
         message_list.append(message)
 

@@ -1,19 +1,18 @@
 import logging
 from typing import Optional
 
-from pymongo import MongoClient
-from pymongo.database import Database
+from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 
 from config import Config
 from utils.exceptions import DatabaseConnectionError
 
 logger = logging.getLogger(__name__)
 
-client: Optional[MongoClient] = None
-db: Optional[Database] = None
+client: Optional[AsyncIOMotorClient] = None
+db: Optional[AsyncIOMotorDatabase] = None
 
 
-def init_db() -> Database:
+def init_db() -> AsyncIOMotorDatabase:
     """
     Initializes the MongoDB connection and sets the global db object.
 
@@ -26,7 +25,7 @@ def init_db() -> Database:
     if client is None:
         try:
             # Connect to MongoDB using the URI
-            client = MongoClient(Config.MONGO_URI)
+            client = AsyncIOMotorClient(Config.MONGO_URI)
             # Assign the specific database
             db = client.get_database()
             logger.info("MongoDB connection successful.")
@@ -51,13 +50,13 @@ def close_db(e=None):
     global db
 
     # Close the client if it's open
-    # if isinstance(client, MongoClient):
-    #     try:
-    #         # 2. Call the client's close method
-    #         client.close()
-    #     except Exception:
-    #         # Ignore exceptions during close, as the main goal is to free the socket.
-    #         pass
+    if isinstance(client, AsyncIOMotorClient):
+        try:
+            # 2. Call the client's close method
+            client.close()
+        except Exception:
+            # Ignore exceptions during close, as the main goal is to free the socket.
+            pass
 
     # Clear both client and db references
     client = None
@@ -65,7 +64,7 @@ def close_db(e=None):
     logger.info("MongoDB connection closed.")
 
 
-def get_db() -> Database:
+def get_db()-> AsyncIOMotorDatabase:
     """
     Returns the current MongoDB database object.
 

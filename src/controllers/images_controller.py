@@ -16,7 +16,7 @@ class ImagesController:
     """
 
     @staticmethod
-    def upload_images():
+    async def upload_images():
         """
         Handle image upload request.
 
@@ -34,14 +34,14 @@ class ImagesController:
 
         logger.info(f"   Designer ID: {designer_id}")
 
-        service = ImagesService()
-        response = service.process_image_upload(file, designer_id)
+        image_service = ImagesService()
+        response = await image_service.process_image_upload(file, designer_id)
 
         logger.info("📤 Sending successful response")
         return jsonify({"success": True, "data": to_camel_case_dict(response.model_to_dict())})
 
     @staticmethod
-    def bulk_upload_images():
+    async def bulk_upload_images():
         files = request.files.getlist("files")
         designer_id = request.form.get("designer_id", "Demo Designer")
 
@@ -52,13 +52,13 @@ class ImagesController:
             raise InvalidRequestError(message=ErrorMessages.NO_SELECTED_FILE)
 
         image_service = ImagesService()
-        response = image_service.process_bulk_image_upload(designer_id, files)
+        response = await image_service.process_bulk_image_upload(designer_id, files)
 
         logger.info("📤 Sending bulk upload response")
         return jsonify({"success": True, "data": to_camel_case_dict(response.model_to_dict())})
 
     @staticmethod
-    def upload_conversation_images(conversationId: str):
+    async def upload_conversation_images(conversationId: str):
         """
         Handle image upload request.
 
@@ -77,7 +77,7 @@ class ImagesController:
         logger.info(f"   Designer ID: {designer_id}")
 
         image_service = ImagesService()
-        response = image_service.upload_conversation_images(conversation_id=conversationId, files=files )
+        response = await image_service.upload_conversation_images(conversation_id=conversationId, files=files )
 
         logger.info("📤 Sending successful response")
         return jsonify({"success": True, "data": to_camel_case_dict(response.model_to_dict())})

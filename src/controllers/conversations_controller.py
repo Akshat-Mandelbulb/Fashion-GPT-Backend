@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 class ConversationsController:
     @staticmethod
-    def get_conversations():
+    async def get_conversations():
         """
         Retrieves a list of conversations with pagination.
 
@@ -39,7 +39,7 @@ class ConversationsController:
 
         # --- Execution ---
         # Exceptions will be caught by global error handler
-        conversations, total = conversation_service.get_conversations(limit, offset)
+        conversations, total = await conversation_service.get_conversations(limit, offset)
         logger.info(f"Successfully retrieved {len(conversations)} conversations.")
 
         response_data = {
@@ -63,7 +63,7 @@ class ConversationsController:
         )
 
     @staticmethod
-    def get_conversation_by_id(id: str):
+    async def get_conversation_by_id(id: str):
         """
         Retrieves a specific conversation by its ID.
 
@@ -75,12 +75,12 @@ class ConversationsController:
         """
         logger.info(f"Received request to get conversation by ID: {id}")
         # Exceptions will be caught by global error handler
-        conversation = conversation_service.get_conversation_by_id(id)
+        conversation = await conversation_service.get_conversation_by_id(id)
         logger.info(f"Successfully retrieved conversation: {id}")
         return jsonify({"success": True, "data": to_camel_case_dict(conversation.model_to_dict())}), 200
 
     @staticmethod
-    def create_conversation():
+    async def create_conversation():
         """
         Creates a new conversation.
 
@@ -91,14 +91,14 @@ class ConversationsController:
 
         requestData = request.get_json(silent=True) or {}
 
-        new_conversation = conversation_service.create_conversation(
+        new_conversation = await conversation_service.create_conversation(
             title=requestData.get("title"), designer_id=requestData.get("designerId")
         )
         logger.info(f"Successfully created conversation: {new_conversation._id}")
         return jsonify({"success": True, "data": to_camel_case_dict(new_conversation.model_to_dict())}), 201
 
     @staticmethod
-    def delete_conversation(id: str):
+    async def delete_conversation(id: str):
         """
         Deletes a conversation by its ID.
 
@@ -110,7 +110,7 @@ class ConversationsController:
         """
         logger.info(f"Received request to delete conversation: {id}")
         # Exceptions will be caught by global error handler
-        conversation_service.delete_conversation(id)
+        await conversation_service.delete_conversation(id)
         logger.info(f"Successfully deleted conversation: {id}")
         return (
             jsonify({"success": True, "data": SuccessMessages.CONVERSATION_DELETED}),

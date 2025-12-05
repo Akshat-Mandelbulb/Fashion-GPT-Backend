@@ -23,7 +23,7 @@ class BaseAgent(ABC):
     """Abstract Base Class for all specialized agents."""
 
     @abstractmethod
-    def process_query(self, user_query: str, conversation_history: List[ChatCompletionMessageParam] = []) -> ProcessQueryReturnType:
+    async def process_query(self, user_query: str, conversation_history: List[ChatCompletionMessageParam] = []) -> ProcessQueryReturnType:
         """
         Processes a query and returns a structured response.
 

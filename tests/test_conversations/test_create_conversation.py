@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from flask import json
@@ -31,7 +31,7 @@ def mock_create_conversation_service(title, designer_id, monkeypatch):
 
     # If we need to simulate timestamps being set (which they are in __init__), they are already there.
 
-    mock_service = MagicMock(return_value=mock_conversation)
+    mock_service = AsyncMock(return_value=mock_conversation)
     monkeypatch.setattr(conversation_service, "create_conversation", mock_service)
     return mock_service
 
@@ -157,7 +157,7 @@ def test_create_conversation_db_connection_error(client, monkeypatch):
     Service raises "Database connection is not available."
     Expected: 400 Bad Request.
     """
-    mock_service = MagicMock(side_effect=DatabaseConnectionError())
+    mock_service = AsyncMock(side_effect=DatabaseConnectionError())
     monkeypatch.setattr(conversation_service, "create_conversation", mock_service)
 
     response = client.post(ENDPOINT, json={})
@@ -173,7 +173,7 @@ def test_create_conversation_db_write_error(client, monkeypatch):
     8. Database Write Error
     Service raises a database exception.
     """
-    mock_service = MagicMock(side_effect=DatabaseConnectionError("DB Write Fail"))
+    mock_service = AsyncMock(side_effect=DatabaseConnectionError("DB Write Fail"))
     monkeypatch.setattr(conversation_service, "create_conversation", mock_service)
 
     response = client.post(ENDPOINT, json={"title": "DB Write Fail"})
@@ -190,7 +190,7 @@ def test_create_conversation_validation_error(client, monkeypatch):
     9. Document Validation Error
     Service raises validation exception.
     """
-    mock_service = MagicMock(side_effect=ValidationError("Invalid Data"))
+    mock_service = AsyncMock(side_effect=ValidationError("Invalid Data"))
     monkeypatch.setattr(conversation_service, "create_conversation", mock_service)
 
     response = client.post(ENDPOINT, json={"title": "Invalid Data"})
@@ -206,7 +206,7 @@ def test_create_conversation_general_exception(client, monkeypatch):
     """
     10. General Service Exception
     """
-    mock_service = MagicMock(side_effect=Exception("An unexpected error occurred."))
+    mock_service = AsyncMock(side_effect=Exception("An unexpected error occurred."))
     monkeypatch.setattr(conversation_service, "create_conversation", mock_service)
 
     response = client.post(ENDPOINT, json={"title": "Unexpected Error"})

@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 class MessagesController:
     @staticmethod
-    def add_conversation_message(conversationId: Optional[str] = None):
+    async def add_conversation_message(conversationId: Optional[str] = None):
         """
         Adds a message to a conversation.
 
@@ -34,14 +34,14 @@ class MessagesController:
             logger.warning("Missing 'query' field in request body.")
             raise ValidationError("Missing 'query' field in request body.")
 
-        new_message = messages_service.add_conversation_message(
+        new_message = await messages_service.add_conversation_message(
             text=requestData["query"], conversation_id=conversationId
         )
         logger.info("Successfully added message to conversation.")
         return jsonify({"success": True, "data": to_camel_case_dict(new_message.model_to_dict())})
 
     @staticmethod
-    def get_conversation_messages(conversationId: str):
+    async def get_conversation_messages(conversationId: str):
         """
         Retrieves messages for a specific conversation.
 
@@ -53,7 +53,7 @@ class MessagesController:
         """
         logger.info(f"Received request to get messages for conversation: {conversationId}")
         # Exceptions will be caught by global error handler
-        messages = messages_service.get_conversation_messages(conversation_id=conversationId)
+        messages = await messages_service.get_conversation_messages(conversation_id=conversationId)
         logger.info(f"Successfully retrieved {len(messages)} messages.")
         return jsonify(
             {"success": True, "data": [to_camel_case_dict(message.model_to_dict()) for message in messages]}

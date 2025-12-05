@@ -42,7 +42,7 @@ def mock_azure_services(monkeypatch):
     mock_analysis.colors = ["red", "blue"]
     mock_analysis.tags = ["fashion", "test"]
     # Make analyze_fashion_image a mock
-    mock_vision_instance.analyze_fashion_image = MagicMock(return_value=mock_analysis)
+    mock_vision_instance.analyze_fashion_image = AsyncMock(return_value=mock_analysis)
 
     mock_metadata = MagicMock()
     mock_metadata.item_type = "dress"
@@ -73,7 +73,7 @@ def mock_conversation_service(monkeypatch):
     """
     Mock conversation_service.
     """
-    mock_service = MagicMock()
+    mock_service = AsyncMock()
     monkeypatch.setattr("services.images_service.conversation_service", mock_service)
     return mock_service
 
@@ -183,7 +183,7 @@ def test_upload_conversation_images_all_files_success(client, mock_azure_service
     mock_conversation_service.get_conversation_by_id.return_value = mock_conversation
 
     # Mock add_conversation_image to verify it's called
-    mock_conversation_service.add_conversation_image = MagicMock()
+    mock_conversation_service.add_conversation_image = AsyncMock()
 
     data = {
         "files": [
@@ -287,12 +287,12 @@ def test_upload_conversation_images_mixed_service_failure(client, mock_azure_ser
 
     # Setup Vision service to fail for the second call
     # We need to control the side_effect of analyze_fashion_image
-    # It's a MagicMock (sync), so side_effect can be an iterable of return values or exceptions
+    # It's a AsyncMock (sync), so side_effect can be an iterable of return values or exceptions
 
     mock_vision = mock_azure_services["vision"]
 
     # Create a success result
-    success_analysis = MagicMock()
+    success_analysis = AsyncMock()
     success_analysis.description = "Success"
     success_analysis.colors = []
     success_analysis.tags = []
@@ -349,7 +349,7 @@ def test_upload_conversation_images_callback_verification(client, mock_azure_ser
     mock_conversation = Conversation(title="Test Conv", designer_id="designer_123")
     mock_conversation._id = conversation_id
     mock_conversation_service.get_conversation_by_id.return_value = mock_conversation
-    mock_conversation_service.add_conversation_image = MagicMock()
+    mock_conversation_service.add_conversation_image = AsyncMock()
 
     data = {
         "files": [create_file_storage("img1.jpg")]
