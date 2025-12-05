@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from typing import Dict, List, Optional, cast
 
@@ -71,7 +72,14 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
     response_message = Message(conversation_id=conversation_id, role=MessageRole.ASSISTANT.value, text=response["answer"])
 
     messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
-    await messages_collection.insert_many(message.model_to_dict(_id_check=False) for message in [new_message, response_message])
+    await asyncio.gather(
+        messages_collection.insert_many(message.model_to_dict(_id_check=False) for message in [new_message, response_message]),
+        # Update conversation message count in db
+        conversation_collection.update_one(
+            {"_id": conversation_id},
+            {"$inc": {"message_count": 2}}
+        )
+    )
     logger.info("Messages saved to database.")
 
     return response_message

@@ -21,6 +21,9 @@ class Conversation(Document):
     created_at = IntField(default=int(datetime.now().timestamp()))
     updated_at = IntField(default=int(datetime.now().timestamp()))
 
+    message_count = IntField(default=0)
+    image_count = IntField(default=0)
+
     # Meta settings
     meta = {
         "collection": "conversations",

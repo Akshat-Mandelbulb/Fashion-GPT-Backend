@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -23,7 +24,6 @@ async def get_conversations(limit: int, offset: int) -> Tuple[List[Conversation]
         Tuple[List[Conversation], int]: A tuple containing the list of conversations and the total count.
     """
     db = get_db()
-    # db is guaranteed to be not None or raise DatabaseConnectionError from get_db -> init_db
 
     conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
 
@@ -39,7 +39,7 @@ async def get_conversations(limit: int, offset: int) -> Tuple[List[Conversation]
         return [], 0
 
     # Find conversations with pagination
-    cursor = conversation_collection.find(skip=offset, limit=limit)
+    cursor = conversation_collection.find(skip=offset, limit=limit).sort("updated_at", -1)
 
     conversation_list: List[Conversation] = []
 
@@ -115,10 +115,13 @@ async def delete_conversation(id: str) -> bool:
     # Or rely on delete_one result.
 
     messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
-    await messages_collection.delete_many({"conversationId": id})
-
     conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
-    result = await conversation_collection.delete_one({"_id": id})
+
+    # Execute deletions in parallel
+    _, result = await asyncio.gather(
+        messages_collection.delete_many({"conversation_id": id}),
+        conversation_collection.delete_one({"_id": id})
+    )
 
     if result.deleted_count > 0:
         logger.info(f"Deleted conversation: {id}")
@@ -138,7 +141,7 @@ async def add_conversation_image(conversation_id: str, image_data: Dict[str, Any
         conversation_id=conversation_id,
         image_id=image_data['image_id'],
         filename=image_data['filename'],
-        original_url=image_data['original_url'],
+        original_url=image_data['image_url'],
         thumbnail_small_url=image_data.get('thumbnail_small_url'),
         thumbnail_medium_url=image_data.get('thumbnail_medium_url'),
         thumbnail_large_url=image_data.get('thumbnail_large_url'),
@@ -148,7 +151,11 @@ async def add_conversation_image(conversation_id: str, image_data: Dict[str, Any
     )
 
     conversation_images_collection: AsyncIOMotorCollection = db.get_collection("conversation_images")
+    conversations_collection: AsyncIOMotorCollection = db.get_collection("conversations")
 
-    await conversation_images_collection.insert_one(image.model_to_dict(_id_check=False))
+    await asyncio.gather(
+        conversation_images_collection.insert_one(image.model_to_dict(_id_check=False)),
+        conversations_collection.update_one({"_id": conversation_id}, {"$inc": {"image_count": 1}})
+    )
 
     return image
