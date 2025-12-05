@@ -28,7 +28,10 @@ class Message(Document):
     # Meta settings
     meta = {
         "collection": "messages",
-        "indexes": ["conversation_id"],
+        "indexes": [
+            "conversation_id",
+            [("conversation_id", 1), ("created_at", 1)]
+        ],
         "auto_create_index": False,
     }
 

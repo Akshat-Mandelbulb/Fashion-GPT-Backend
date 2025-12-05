@@ -28,7 +28,10 @@ class Conversation(Document):
     meta = {
         "collection": "conversations",
         # Create an index for faster lookup by designer
-        "indexes": ["designer_id"],
+        "indexes": [
+            "designer_id",
+            "-updated_at"
+        ],
         "auto_create_index": False,
     }
 
@@ -103,7 +106,11 @@ class ConversationImage(Document):
 
     meta = {
         "collection": "conversation_images",
-        "indexes": ["conversation_id", "image_id"],
+        "indexes": [
+            "conversation_id",
+            "image_id",
+            [("conversation_id", 1), ("uploaded_at", -1)]
+        ],
         "auto_create_index": False,
     }
 
