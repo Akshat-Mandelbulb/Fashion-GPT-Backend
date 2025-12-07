@@ -18,8 +18,8 @@ class Conversation(Document):
     # Store the designer who owns/initiated the chat
     designer_id = StringField(default="Demo Designer", required=True)
 
-    created_at = IntField(default=int(datetime.now().timestamp()))
-    updated_at = IntField(default=int(datetime.now().timestamp()))
+    created_at = IntField(default=lambda: int(datetime.now().timestamp() * 1000))
+    updated_at = IntField(default=lambda: int(datetime.now().timestamp() * 1000))
 
     message_count = IntField(default=0)
     image_count = IntField(default=0)
@@ -86,7 +86,7 @@ class Conversation(Document):
 
     def save(self, *args, **kwargs):
         """Update the updated_at timestamp on every save."""
-        self.updated_at = int(datetime.now().timestamp())
+        self.updated_at = int(datetime.now().timestamp() * 1000)
         return super(Conversation, self).save(*args, **kwargs)
 
 
@@ -102,7 +102,7 @@ class ConversationImage(Document):
     description = StringField(default="")
     tags = ListField(default=[])
     colors = ListField(default=[])
-    uploaded_at = IntField(default=int(datetime.now().timestamp()))
+    uploaded_at = IntField(default=lambda: int(datetime.now().timestamp()) * 1000)
 
     meta = {
         "collection": "conversation_images",

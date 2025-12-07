@@ -23,7 +23,7 @@ class Message(Document):
     conversation_id = StringField(required=True)
     role = EnumField(MessageRole, required=True)
     text = StringField(required=True)
-    created_at = IntField(default=int(datetime.now().timestamp()))
+    created_at = IntField(default=lambda: int(datetime.now().timestamp() * 1000))
 
     # Meta settings
     meta = {
