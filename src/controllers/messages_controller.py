@@ -3,7 +3,9 @@ from typing import Optional
 
 from flask import jsonify, request
 
+from models.message_model import MessageRole
 from services import messages_service
+from utils.constants import ErrorMessages
 from utils.exceptions import ValidationError
 from utils.helpers import to_camel_case_dict
 
@@ -34,11 +36,11 @@ class MessagesController:
             logger.warning("Missing 'query' field in request body.")
             raise ValidationError("Missing 'query' field in request body.")
 
-        new_message = await messages_service.add_conversation_message(
+        user_message, assistant_message = await messages_service.add_conversation_message(
             text=requestData["query"], conversation_id=conversationId
         )
         logger.info("Successfully added message to conversation.")
-        return jsonify({"success": True, "data": to_camel_case_dict(new_message.model_to_dict())})
+        return jsonify({"success": True, "data": to_camel_case_dict({MessageRole.USER.value: user_message.model_to_dict(), MessageRole.ASSISTANT.value: assistant_message.model_to_dict()})})
 
     @staticmethod
     async def get_conversation_messages(conversationId: str):
@@ -47,14 +49,44 @@ class MessagesController:
 
         Args:
             conversationId (str): The ID of the conversation.
+            limit (int): The number of messages to retrieve.
+            offset (int): The offset for pagination.
 
         Returns:
             Response: JSON response containing the list of messages.
         """
         logger.info(f"Received request to get messages for conversation: {conversationId}")
-        # Exceptions will be caught by global error handler
-        messages = await messages_service.get_conversation_messages(conversation_id=conversationId)
+        limit = request.args.get("limit", default=20, type=int)
+        offset = request.args.get("offset", default=0, type=int)
+
+        # --- Validation ---
+        # 1. Check for negative values
+        if limit < 1 or offset < 0:
+            logger.warning(f"Invalid pagination parameters: limit={limit}, offset={offset}")
+            raise ValidationError()
+
+        # 2. Enforce a maximum limit (Security/Performance)
+        MAX_LIMIT = 50
+        if limit > MAX_LIMIT:
+            logger.warning(f"Requested limit {limit} exceeds maximum {MAX_LIMIT}")
+            raise ValidationError(
+                ErrorMessages.LIMIT_EXCEEDED.format(limit=limit, max_limit=MAX_LIMIT)
+            )
+
+
+        messages, total = await messages_service.get_conversation_messages(conversationId, limit, offset)
         logger.info(f"Successfully retrieved {len(messages)} messages.")
+
+        response_data = {
+            "total": total,
+            "size": len(messages),
+            "limit": limit,
+            "offset": offset,
+            "results": [
+                message.model_to_dict() for message in messages
+            ],
+        }
+
         return jsonify(
-            {"success": True, "data": [to_camel_case_dict(message.model_to_dict()) for message in messages]}
+            {"success": True, "data": to_camel_case_dict(response_data)}
         )

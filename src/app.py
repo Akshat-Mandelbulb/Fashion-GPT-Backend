@@ -1,4 +1,5 @@
 from flask import Blueprint, Flask
+from flask_cors import CORS
 
 from config import Config
 from database import close_db, init_db
@@ -29,6 +30,8 @@ def create_app() -> Flask:
     # Load config from config.py
     app.config.from_object(Config)
     logger.info("Configuration loaded.")
+
+    CORS(app)
 
     api_v1 = Blueprint("api", __name__, url_prefix="/api")
 

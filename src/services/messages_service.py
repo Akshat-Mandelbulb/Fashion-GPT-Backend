@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from typing import Dict, List, Optional, cast
+from typing import Dict, List, Optional, Tuple, cast
 
 import pymongo
 from motor.motor_asyncio import AsyncIOMotorCollection
@@ -16,7 +16,7 @@ from utils.exceptions import ResourceNotFoundError
 logger = logging.getLogger(__name__)
 
 
-async def add_conversation_message(text: str, conversation_id: Optional[str] = None) -> Message:
+async def add_conversation_message(text: str, conversation_id: Optional[str] = None) -> Tuple[Message, Message]:
     """
     Adds a message to a conversation and generates a response.
 
@@ -50,8 +50,6 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
         conversation_id = conversation._id
         isNewCollection = True
 
-    orchestrator = MasterOrchestrator(conversation_id)
-
     new_message = Message(
         conversation_id=conversation_id, role=MessageRole.USER.value, text=text
     )
@@ -59,14 +57,17 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
     previous_messages: List[Message] = []
 
     if not isNewCollection:
-        previous_messages = await get_conversation_messages(conversation_id or "")
+        previous_messages, _ = await get_conversation_messages(conversation_id or "")
 
     conversation_history: List[ChatCompletionMessageParam] = [
-        cast(ChatCompletionMessageParam, {"role": message.role, "content": message.text})
+        cast(ChatCompletionMessageParam, {"role": message.role.value, "content": message.text})
         for message in previous_messages[-10:]
     ]
 
+    orchestrator = MasterOrchestrator(conversation_id)
+
     logger.info(f"Processing query for conversation: {conversation_id}")
+
     response = await orchestrator.process_query(text, conversation_history)
 
     response_message = Message(conversation_id=conversation_id, role=MessageRole.ASSISTANT.value, text=response["answer"])
@@ -82,18 +83,20 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
     )
     logger.info("Messages saved to database.")
 
-    return response_message
+    return new_message, response_message
 
 
-async def get_conversation_messages(conversation_id: str) -> List[Message]:
+async def get_conversation_messages(conversation_id: str, limit: int = 30, offset: int = 0) -> Tuple[List[Message], int]:
     """
     Retrieves messages for a specific conversation.
 
     Args:
         conversation_id (str): The ID of the conversation.
+        limit (int): The number of messages to retrieve.
+        offset (int): The offset for pagination.
 
     Returns:
-        List[Message]: A list of message objects.
+        Tuple[List[Message], int]: A tuple containing a list of message objects and the total count of messages.
     """
     db = get_db()
     conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
@@ -108,10 +111,12 @@ async def get_conversation_messages(conversation_id: str) -> List[Message]:
 
     cursor = messages_collection.find(
         {"conversation_id": conversation_id},
-        limit=30,
-        skip=0,
+        limit=limit,
+        skip=offset,
         sort=[("created_at", pymongo.ASCENDING)],
     )
+
+    total_messages = await messages_collection.count_documents({"conversation_id": conversation_id})
 
     message_list: List[Message] = []
 
@@ -119,4 +124,4 @@ async def get_conversation_messages(conversation_id: str) -> List[Message]:
         message = Message.from_document(document)
         message_list.append(message)
 
-    return message_list
+    return message_list, total_messages

@@ -1,3 +1,4 @@
+from logging import getLogger
 from typing import Coroutine, Dict, Iterable, List
 
 from openai.types.chat import ChatCompletionMessageParam
@@ -5,6 +6,8 @@ from openai.types.chat import ChatCompletionMessageParam
 from services.azure_openai_service import AzureOpenAIService
 
 from .base_agent import AgentType, BaseAgent, ProcessQueryReturnType
+
+logger = getLogger(__name__)
 
 
 class GenericAgent(BaseAgent):
@@ -40,4 +43,5 @@ class GenericAgent(BaseAgent):
                 "tokens_used": tokens
             }
         except Exception as e:
+            logger.error(f"Error processing query: {e}")
             raise e

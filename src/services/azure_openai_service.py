@@ -45,7 +45,7 @@ class AzureOpenAIService:
                 tokens_used = response.usage.total_tokens
                 pass
 
-            logger.info(f"GPT-4 text completion: {tokens_used} tokens used")
+            logger.info(f"GPT-4 text completion Tokens Used: {tokens_used}")
 
             return answer, tokens_used
         except Exception as e:

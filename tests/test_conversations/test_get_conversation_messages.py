@@ -35,6 +35,7 @@ def mock_db_setter(conversation_data: Optional[Dict[str, Any]], messages_data: L
 
     mock_messages_collection.find.return_value = mock_cursor
     mock_messages_collection.insert_many = AsyncMock()
+    mock_messages_collection.count_documents = AsyncMock(return_value=len(messages_data))
 
     def get_collection_side_effect(name):
         if name == "conversations":
@@ -69,8 +70,9 @@ def test_get_conversation_messages_found(client, monkeypatch):
     assert response.status_code == 200
     json_data = response.get_json()
     assert json_data["success"] is True
-    assert len(json_data["data"]) == 5
-    assert json_data["data"][0]["text"] == "Message 0"
+    assert len(json_data["data"]["results"]) == 5
+    assert json_data["data"]["total"] == 5
+    assert json_data["data"]["results"][0]["text"] == "Message 0"
 
 def test_get_conversation_messages_no_messages(client, monkeypatch):
     """
@@ -86,7 +88,8 @@ def test_get_conversation_messages_no_messages(client, monkeypatch):
     assert response.status_code == 200
     json_data = response.get_json()
     assert json_data["success"] is True
-    assert json_data["data"] == []
+    assert json_data["data"]["results"] == []
+    assert json_data["data"]["total"] == 0
 
 def test_get_conversation_messages_hardcoded_pagination_sort(client, monkeypatch):
     """
@@ -101,7 +104,7 @@ def test_get_conversation_messages_hardcoded_pagination_sort(client, monkeypatch
 
     mock_messages_collection.find.assert_called_with(
         {"conversation_id": conversation_id},
-        limit=30,
+        limit=20,
         skip=0,
         sort=[("created_at", pymongo.ASCENDING)]
     )
@@ -123,7 +126,8 @@ def test_get_conversation_messages_fewer_than_limit(client, monkeypatch):
 
     assert response.status_code == 200
     json_data = response.get_json()
-    assert len(json_data["data"]) == 15
+    assert len(json_data["data"]["results"]) == 15
+    assert json_data["data"]["total"] == 15
 
 def test_get_conversation_messages_conversation_not_found(client, monkeypatch):
     """
@@ -237,6 +241,6 @@ def test_get_conversation_messages_response_structure(client, monkeypatch):
     json_data = response.get_json()
     assert "success" in json_data
     assert "data" in json_data
-    assert isinstance(json_data["data"], list)
-    assert len(json_data["data"]) > 0
-    assert "text" in json_data["data"][0]
+    assert isinstance(json_data["data"]["results"], list)
+    assert len(json_data["data"]["results"]) > 0
+    assert "text" in json_data["data"]["results"][0]
