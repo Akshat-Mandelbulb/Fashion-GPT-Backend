@@ -5,34 +5,38 @@ from typing import Dict, List, Optional, Tuple, cast
 import pymongo
 from motor.motor_asyncio import AsyncIOMotorCollection
 from openai.types.chat import ChatCompletionMessageParam
+from werkzeug.datastructures import FileStorage
 
 from database import get_db
 from models.conversations_model import Conversation
+from models.image_model import BulkImageUploadResult
 from models.message_model import Message, MessageRole
 from orchestrator.master_orchestrator import MasterOrchestrator
 from services import conversation_service
+from services.images_service import ImagesService
 from utils.exceptions import ResourceNotFoundError
 
 logger = logging.getLogger(__name__)
 
 
-async def add_conversation_message(text: str, conversation_id: Optional[str] = None) -> Tuple[Message, Message]:
+async def add_conversation_message(text: str, conversation_id: Optional[str] = None, files: Optional[List[FileStorage]] = None) -> Tuple[Message, Message]:
     """
     Adds a message to a conversation and generates a response.
 
     Args:
         text (str): The user's message text.
         conversation_id (Optional[str]): The ID of the conversation. If None, a new conversation is created.
+        files (Optional[List[FileStorage]]): List of files to be uploaded.
 
     Returns:
-        Message: The assistant's response message.
+        Tuple[Message, Message]: The user's message and the assistant's response message.
     """
     db = get_db()
     conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
 
     # 1. Initialize conversation to None (or a sentinel value)
     conversation = None
-    isNewCollection = False
+    isNewConversation = False
 
     if conversation_id is not None:
         # 2. Attempt to find the existing conversation
@@ -48,7 +52,16 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
         logger.info("Creating new conversation for message.")
         conversation = await conversation_service.create_conversation()
         conversation_id = conversation._id
-        isNewCollection = True
+        isNewConversation = True
+
+    image_service = ImagesService()
+
+    images: List[BulkImageUploadResult] = []
+
+    if files is not None:
+        assert conversation_id is not None
+        upload_response = await image_service.upload_conversation_images(conversation_id, files)
+        images = [result for result in upload_response.results if result.status == "success"]
 
     new_message = Message(
         conversation_id=conversation_id, role=MessageRole.USER.value, text=text
@@ -56,7 +69,7 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
 
     previous_messages: List[Message] = []
 
-    if not isNewCollection:
+    if not isNewConversation:
         previous_messages = await get_conversation_messages(conversation_id or "")
 
     conversation_history: List[ChatCompletionMessageParam] = [
@@ -68,7 +81,7 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
 
     logger.info(f"Processing query for conversation: {conversation_id}")
 
-    response = await orchestrator.process_query(text, conversation_history)
+    response = await orchestrator.process_query(text, conversation_history, images=images)
 
     response_message = Message(conversation_id=conversation_id, role=MessageRole.ASSISTANT.value, text=response["answer"])
 

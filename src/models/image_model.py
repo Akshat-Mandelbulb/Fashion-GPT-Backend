@@ -1,5 +1,5 @@
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from .analysis_model import FashionAnalysisResult
 
@@ -109,7 +109,7 @@ class ImageUploadResponse:
 @dataclass
 class BulkImageUploadResult:
     filename: str
-    status: str
+    status: Literal["success", "failed"]
     image_id: Optional[str] = None
     message: Optional[str] = None
     thumbnail_url: Optional[str] = None

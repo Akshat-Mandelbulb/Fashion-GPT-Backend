@@ -27,18 +27,20 @@ class MessagesController:
         """
         logger.info(f"Received request to add message. Conversation ID: {conversationId}")
         # Exceptions will be caught by global error handler
-        requestData = await request.get_json()
-        if not requestData:
+        form = await request.form
+        files = await request.files
+        uploaded_files = files.getlist("files")
+        if not form:
             raise ValidationError("Request body is missing or invalid JSON.")
 
-        query = requestData.get("query")
+        query = form.get("query")
 
         if not query:
             logger.warning("Missing 'query' field in request body.")
             raise ValidationError("Missing 'query' field in request body.")
 
         user_message, assistant_message = await messages_service.add_conversation_message(
-            text=requestData["query"], conversation_id=conversationId
+            text=query, conversation_id=conversationId, files=uploaded_files
         )
         logger.info("Successfully added message to conversation.")
         return jsonify({"success": True, "data": to_camel_case_dict({MessageRole.USER.value: user_message.model_to_dict(), MessageRole.ASSISTANT.value: assistant_message.model_to_dict()})})

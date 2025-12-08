@@ -237,7 +237,7 @@ class ImagesService:
         )
         return response
 
-    async def upload_conversation_images(self, conversation_id: str, files: List[FileStorage]):
+    async def upload_conversation_images(self, conversation_id: str, files: List[FileStorage]) -> ConversationImagesUploadResponse:
         logger.info(f"🚀 Starting conversation image upload. Conversation ID: {conversation_id}, Files count: {len(files)}")
 
         conversation = await conversation_service.get_conversation_by_id(conversation_id)

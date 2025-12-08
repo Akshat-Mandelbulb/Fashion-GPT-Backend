@@ -1,9 +1,10 @@
 from typing import Dict, Iterable, List, Optional
 
-from openai.types.chat import ChatCompletionMessageParam
+from openai.types.chat import (ChatCompletionContentPartParam,
+                               ChatCompletionMessageParam)
 
 from agents.base_agent import ProcessQueryReturnType
-from models.image_model import ImageMetadata
+from models.image_model import BulkImageUploadResult, ImageMetadata
 from services.azure_openai_service import AzureOpenAIService
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
@@ -28,7 +29,7 @@ class FashionAgent(BaseAgent):
         self.search_service = AzureSearchService()
         self.storage_service = AzureStorageService()
 
-    async def process_query(self, user_query: str, conversation_history: List[ChatCompletionMessageParam] = []) -> ProcessQueryReturnType:
+    async def process_query(self, user_query: str, conversation_history: List[ChatCompletionMessageParam] = [], images: Optional[List[BulkImageUploadResult]] = None) -> ProcessQueryReturnType:
         """
         Handles the RAG pipeline specific to fashion queries.
 
@@ -42,45 +43,62 @@ class FashionAgent(BaseAgent):
         try:
             search_results = self.search_service.search(query_text=user_query, conversation_id=self.conversation_id, top_k=10)
 
-            if not search_results or len(search_results) == 0:
+            if (not search_results or len(search_results) == 0) and (not images or len(images) == 0):
                 return await self._handle_fashion_without_images(user_query)
 
-            concise_info = self._concise_search_results(search_results, user_query)
+            concise_info = ""
+            if search_results:
+                concise_info = self._concise_search_results(search_results, user_query)
+            else:
+                concise_info = "No specific items found in the catalog matching this query."
+
+            user_content_parts: List[ChatCompletionContentPartParam] = []
+            prompt_text = f"""User Question: {user_query}
+
+            Fashion Sub-Agent Report:
+            {concise_info}
+
+            Please provide a personalized fashion response.
+            If specific images were found by the Sub-Agent, reference them.
+            If the user uploaded an image, provide advice based on that image.
+            """
+            user_content_parts.append({"type": "text", "text": prompt_text})
+
+            # 2. Image Part (User Uploaded Images)
+            if images:
+                for image in images:
+                    if image.thumbnail_url:
+                        user_content_parts.append({"type": "image_url", "image_url": {"url": image.thumbnail_url}})
 
             messages: Iterable[ChatCompletionMessageParam] = [
                 {
                     "role": "system",
                     "content": """You are FashNova AI, an expert fashion designer and stylist.
-                    Your Fashion Sub-Agent has searched the user's uploaded fashion images and found relevant items.
-                    You will receive concised information about the images.
+                    You have access to the user's uploaded images (if any) and a report of similar items found in the catalog (if any).
 
                     Your role as Master Agent:
                     - Provide personalized, elegant fashion advice
-                    - Reference specific images found by your Sub-Agent
+                    - Analyze the user's uploaded image if present
+                    - Reference specific catalog images found by your Sub-Agent if relevant
                     - Be creative with outfit suggestions and styling tips
                     - Mention colors, styles, and occasions
                     - Keep responses conversational and helpful"""
-                                    },
-                                    {
-                                        "role": "user",
-                                        "content": f"""User Question: {user_query}
-
-                    Fashion Sub-Agent Report:
-                    {concise_info}
-
-                    Please provide a personalized fashion response based on the Sub-Agent's findings. Reference specific images and their attributes.
-                    """
+                },
+                {
+                    "role": "user",
+                    "content": user_content_parts
                 }
             ]
 
             answer, tokens = await self.openai_service.chat_completion_text(messages, max_tokens=600)
 
-            images = self._prepare_image_results(search_results[:5])
+            # Prepare results from search_results (if any)
+            image_results = self._prepare_image_results(search_results[:5]) if search_results else []
 
             return {
                 "answer": answer,
                 "tokens_used": tokens,
-                "images": images,
+                "images": image_results,
                 "agent_type": AgentType.FASHION
             }
 
