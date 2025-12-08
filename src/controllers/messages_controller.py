@@ -50,50 +50,15 @@ class MessagesController:
 
         Args:
             conversationId (str): The ID of the conversation.
-            limit (int): The number of messages to retrieve.
-            offset (int): The offset for pagination.
 
         Returns:
             Response: JSON response containing the list of messages.
         """
         logger.info(f"Received request to get messages for conversation: {conversationId}")
-        path = request.path
-        limit = request.args.get("limit", default=20, type=int)
-        offset = request.args.get("offset", default=0, type=int)
 
-        # --- Validation ---
-        # 1. Check for negative values
-        if limit < 1 or offset < 0:
-            logger.warning(f"Invalid pagination parameters: limit={limit}, offset={offset}")
-            raise ValidationError()
-
-        # 2. Enforce a maximum limit (Security/Performance)
-        MAX_LIMIT = 50
-        if limit > MAX_LIMIT:
-            logger.warning(f"Requested limit {limit} exceeds maximum {MAX_LIMIT}")
-            raise ValidationError(
-                ErrorMessages.LIMIT_EXCEEDED.format(limit=limit, max_limit=MAX_LIMIT)
-            )
-
-
-        messages, total = await messages_service.get_conversation_messages(conversationId, limit, offset)
+        messages = await messages_service.get_conversation_messages(conversationId)
         logger.info(f"Successfully retrieved {len(messages)} messages.")
 
-        previousPage = None if offset == 0 else f"{Config.BASE_URL}{path}?limit={limit}&offset={offset - limit}"
-        nextPage = None if offset + limit >= total else f"{Config.BASE_URL}{path}?limit={limit}&offset={offset + limit}"
-
-        response_data = {
-            "total": total,
-            "size": len(messages),
-            "limit": limit,
-            "offset": offset,
-            "previous": previousPage,
-            "next": nextPage,
-            "results": [
-                message.model_to_dict() for message in messages
-            ],
-        }
-
         return jsonify(
-            {"success": True, "data": to_camel_case_dict(response_data)}
+            {"success": True, "data": [to_camel_case_dict(message.model_to_dict()) for message in messages]}
         )

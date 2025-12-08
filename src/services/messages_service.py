@@ -57,7 +57,7 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
     previous_messages: List[Message] = []
 
     if not isNewCollection:
-        previous_messages, _ = await get_conversation_messages(conversation_id or "")
+        previous_messages = await get_conversation_messages(conversation_id or "")
 
     conversation_history: List[ChatCompletionMessageParam] = [
         cast(ChatCompletionMessageParam, {"role": message.role.value, "content": message.text})
@@ -86,7 +86,7 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
     return new_message, response_message
 
 
-async def get_conversation_messages(conversation_id: str, limit: int = 30, offset: int = 0) -> Tuple[List[Message], int]:
+async def get_conversation_messages(conversation_id: str) -> List[Message]:
     """
     Retrieves messages for a specific conversation.
 
@@ -111,12 +111,8 @@ async def get_conversation_messages(conversation_id: str, limit: int = 30, offse
 
     cursor = messages_collection.find(
         {"conversation_id": conversation_id},
-        limit=limit,
-        skip=offset,
         sort=[("created_at", pymongo.ASCENDING)],
     )
-
-    total_messages = await messages_collection.count_documents({"conversation_id": conversation_id})
 
     message_list: List[Message] = []
 
@@ -124,4 +120,4 @@ async def get_conversation_messages(conversation_id: str, limit: int = 30, offse
         message = Message.from_document(document)
         message_list.append(message)
 
-    return message_list, total_messages
+    return message_list
