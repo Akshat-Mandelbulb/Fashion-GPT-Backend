@@ -2,7 +2,7 @@ from typing import List
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from flask import Flask, jsonify, request
+from quart import jsonify, request
 
 import services.conversation_service as conversation_service
 from models.conversations_model import Conversation
@@ -26,7 +26,7 @@ def mock_service_setter(total: int, conversations: List[Conversation], monkeypat
     return mock_service_method
 
 
-def test_get_conversations_no_query_parameter(client, monkeypatch):
+async def test_get_conversations_no_query_parameter(client, monkeypatch):
     """
     Test: User hits the endpoint with no query parameters.
     Params: limit=20, offset=0 (from defaults)
@@ -42,10 +42,10 @@ def test_get_conversations_no_query_parameter(client, monkeypatch):
         len(mock_list), mock_list[:DEFAULT_LIMIT], monkeypatch
     )
 
-    response = client.get(ENDPOINT)
+    response = await client.get(ENDPOINT)
     assert response.status_code == 200
 
-    json = response.get_json()
+    json = await response.get_json()
     data = json["data"]
 
     assert data["limit"] == DEFAULT_LIMIT
@@ -57,7 +57,7 @@ def test_get_conversations_no_query_parameter(client, monkeypatch):
     mock_service_method.assert_called_once_with(DEFAULT_LIMIT, DEFAULT_OFFSET)
 
 
-def test_get_conversations_specific_page(client, monkeypatch):
+async def test_get_conversations_specific_page(client, monkeypatch):
     """
     Test: User requests a specific page
     Params: limit=10, offset=30
@@ -74,9 +74,9 @@ def test_get_conversations_specific_page(client, monkeypatch):
 
     mock_service_setter(len(mock_list), mock_list, monkeypatch)
 
-    response = client.get(ENDPOINT, query_string={"limit": LIMIT, "offset": OFFSET})
+    response = await client.get(ENDPOINT, query_string={"limit": LIMIT, "offset": OFFSET})
     assert response.status_code == 200
-    json = response.get_json()
+    json = await response.get_json()
     data = json["data"]
     assert data["limit"] == LIMIT
     assert data["offset"] == OFFSET
@@ -84,7 +84,7 @@ def test_get_conversations_specific_page(client, monkeypatch):
     assert data["results"] == [to_camel_case_dict(conv.model_to_dict()) for conv in mock_list]
 
 
-def test_get_conversations_offset_beyond_total(client, monkeypatch):
+async def test_get_conversations_offset_beyond_total(client, monkeypatch):
     """
     Test: The database has conversations (total=100), but offset (100) is beyond the total count, resulting in an empty list.
     Params: limit=10, offset=100
@@ -94,7 +94,7 @@ def test_get_conversations_offset_beyond_total(client, monkeypatch):
     mock_total = 100
     mock_service_method = mock_service_setter(mock_total, [], monkeypatch)
 
-    response = client.get(ENDPOINT, query_string={"limit": 10, "offset": 100})
+    response = await client.get(ENDPOINT, query_string={"limit": 10, "offset": 100})
 
     mock_service_method.assert_called_once_with(10, 100)
 
@@ -102,7 +102,7 @@ def test_get_conversations_offset_beyond_total(client, monkeypatch):
     assert response.status_code == 200
 
     # 3. Check the JSON response content
-    json_data = response.get_json()
+    json_data = await response.get_json()
     assert json_data["success"] is True
 
     # Check that the data reflects the query parameters and the service results
@@ -115,7 +115,7 @@ def test_get_conversations_offset_beyond_total(client, monkeypatch):
     assert json_data["data"]["results"] == []  # The results array is empty
 
 
-def test_get_conversations_offset_exceeds_total(client, monkeypatch):
+async def test_get_conversations_offset_exceeds_total(client, monkeypatch):
     """
     Test: The last page has fewer conversations than the limit.
     Params: limit=20, offset=80 (where total is 90)
@@ -136,13 +136,13 @@ def test_get_conversations_offset_exceeds_total(client, monkeypatch):
 
     mock_service_method = mock_service_setter(TOTAL, mock_list[start:end], monkeypatch)
 
-    response = client.get(ENDPOINT, query_string={"limit": LIMIT, "offset": OFFSET})
+    response = await client.get(ENDPOINT, query_string={"limit": LIMIT, "offset": OFFSET})
 
     mock_service_method.assert_called_once_with(LIMIT, OFFSET)
 
     assert response.status_code == 200
 
-    json = response.get_json()
+    json = await response.get_json()
     assert json["success"] is True
 
     data = json["data"]
@@ -154,7 +154,7 @@ def test_get_conversations_offset_exceeds_total(client, monkeypatch):
     assert data["results"] == [to_camel_case_dict(conv.model_to_dict()) for conv in mock_list[start:end]]
 
 
-def test_get_conversations_total_empty_database(client, monkeypatch):
+async def test_get_conversations_total_empty_database(client, monkeypatch):
     """
     Test: The database is empty.
     Params: limit=20, offset=0
@@ -163,9 +163,9 @@ def test_get_conversations_total_empty_database(client, monkeypatch):
 
     mock_service_setter(0, [], monkeypatch)
 
-    response = client.get(ENDPOINT)
+    response = await client.get(ENDPOINT)
     assert response.status_code == 200
-    json = response.get_json()
+    json = await response.get_json()
     data = json["data"]
     assert data["limit"] == DEFAULT_LIMIT
     assert data["offset"] == DEFAULT_OFFSET
@@ -174,7 +174,7 @@ def test_get_conversations_total_empty_database(client, monkeypatch):
     assert data["results"] == []
 
 
-def test_get_conversations_negative_limit(client, monkeypatch):
+async def test_get_conversations_negative_limit(client, monkeypatch):
     """
     Test: The user provides a negative value for limit.
     Params: limit=-5, offset=0
@@ -183,14 +183,14 @@ def test_get_conversations_negative_limit(client, monkeypatch):
 
     mock_service_setter(0, [], monkeypatch)
 
-    response = client.get(ENDPOINT, query_string={"limit": -10})
+    response = await client.get(ENDPOINT, query_string={"limit": -10})
     assert response.status_code == 400
-    json = response.get_json()
+    json = await response.get_json()
     assert json["error"]["message"] == ErrorMessages.VALIDATION_FAILED
     assert json["error"]["code"] == ErrorCodes.VALIDATION_FAILED
 
 
-def test_get_conversations_0_limit(client, monkeypatch):
+async def test_get_conversations_0_limit(client, monkeypatch):
     """
     Test: The user provides a limit of 0.
     Params: limit=0, offset=0
@@ -199,14 +199,14 @@ def test_get_conversations_0_limit(client, monkeypatch):
 
     mock_service_setter(0, [], monkeypatch)
 
-    response = client.get(ENDPOINT, query_string={"limit": 0})
+    response = await client.get(ENDPOINT, query_string={"limit": 0})
     assert response.status_code == 400
-    json = response.get_json()
+    json = await response.get_json()
     assert json["error"]["message"] == ErrorMessages.VALIDATION_FAILED
     assert json["error"]["code"] == ErrorCodes.VALIDATION_FAILED
 
 
-def test_get_conversations_negative_offset(client, monkeypatch):
+async def test_get_conversations_negative_offset(client, monkeypatch):
     """
     Test: The user provides a negative value for offset.
     Params: limit=20, offset=-10
@@ -215,14 +215,14 @@ def test_get_conversations_negative_offset(client, monkeypatch):
 
     mock_service_setter(0, [], monkeypatch)
 
-    response = client.get(ENDPOINT, query_string={"offset": -10})
+    response = await client.get(ENDPOINT, query_string={"offset": -10})
     assert response.status_code == 400
-    json = response.get_json()
+    json = await response.get_json()
     assert json["error"]["message"] == ErrorMessages.VALIDATION_FAILED
     assert json["error"]["code"] == ErrorCodes.VALIDATION_FAILED
 
 
-def test_get_conversations_limit_exceeds_max(client, monkeypatch):
+async def test_get_conversations_limit_exceeds_max(client, monkeypatch):
     """
     Test: The user provides a limit greater than MAX_LIMIT (50).
     Params: limit=51, offset=0
@@ -231,9 +231,9 @@ def test_get_conversations_limit_exceeds_max(client, monkeypatch):
 
     mock_service_setter(0, [], monkeypatch)
 
-    response = client.get(ENDPOINT, query_string={"limit": 51})
+    response = await client.get(ENDPOINT, query_string={"limit": 51})
     assert response.status_code == 400
-    json = response.get_json()
+    json = await response.get_json()
     assert (
         json["error"]["message"]
         == ErrorMessages.LIMIT_EXCEEDED.format(limit=51, max_limit=50)

@@ -1,6 +1,6 @@
 import logging
 
-from flask import Blueprint
+from quart import Blueprint
 
 from controllers.conversations_controller import ConversationsController
 from controllers.images_controller import ImagesController

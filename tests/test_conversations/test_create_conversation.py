@@ -1,7 +1,7 @@
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from flask import json
+from quart import json
 
 import services.conversation_service as conversation_service
 from models.conversations_model import Conversation
@@ -36,7 +36,7 @@ def mock_create_conversation_service(title, designer_id, monkeypatch):
     return mock_service
 
 
-def test_create_conversation_all_fields(client, monkeypatch):
+async def test_create_conversation_all_fields(client, monkeypatch):
     """
     1. All Fields Provided
     Request: { "title": "My New Project", "designerId": "user123" }
@@ -46,10 +46,10 @@ def test_create_conversation_all_fields(client, monkeypatch):
 
     mock_service = mock_create_conversation_service(title=payload["title"], designer_id=payload["designerId"], monkeypatch=monkeypatch)
 
-    response = client.post(ENDPOINT, json=payload)
+    response = await client.post(ENDPOINT, json=payload)
 
     assert response.status_code == 201
-    data = response.get_json()
+    data = await response.get_json()
     assert data["success"] is True
     assert data["data"]["title"] == payload["title"]
     assert data["data"]["designerId"] == payload["designerId"]
@@ -58,7 +58,7 @@ def test_create_conversation_all_fields(client, monkeypatch):
     mock_service.assert_called_once_with(title=payload["title"], designer_id=payload["designerId"])
 
 
-def test_create_conversation_minimum_fields(client, monkeypatch):
+async def test_create_conversation_minimum_fields(client, monkeypatch):
     """
     2. Minimum Fields Provided
     Request: {}
@@ -68,17 +68,17 @@ def test_create_conversation_minimum_fields(client, monkeypatch):
     # Service receives None for both
     mock_service = mock_create_conversation_service(None, None, monkeypatch)
 
-    response = client.post(ENDPOINT, json={})
+    response = await client.post(ENDPOINT, json={})
 
     # assert response.status_code == 201
-    data = response.get_json()
+    data = await response.get_json()
     assert data["data"]["title"] == "New Chat"
     assert data["data"]["designerId"] == "Demo Designer"
 
     mock_service.assert_called_once_with(title=None, designer_id=None)
 
 
-def test_create_conversation_title_only(client, monkeypatch):
+async def test_create_conversation_title_only(client, monkeypatch):
     """
     3. Title Only Provided
     Request: { "title": "Chat with Support" }
@@ -88,17 +88,17 @@ def test_create_conversation_title_only(client, monkeypatch):
 
     mock_service = mock_create_conversation_service(payload["title"], None, monkeypatch)
 
-    response = client.post(ENDPOINT, json=payload)
+    response = await client.post(ENDPOINT, json=payload)
 
     assert response.status_code == 201
-    data = response.get_json()
+    data = await response.get_json()
     assert data["data"]["title"] == payload["title"]
     assert data["data"]["designerId"] == "Demo Designer"
 
     mock_service.assert_called_once_with(title=payload["title"], designer_id=None)
 
 
-def test_create_conversation_designer_id_only(client, monkeypatch):
+async def test_create_conversation_designer_id_only(client, monkeypatch):
     """
     4. Designer ID Only Provided
     Request: { "designerId": "admin456" }
@@ -108,17 +108,17 @@ def test_create_conversation_designer_id_only(client, monkeypatch):
 
     mock_service = mock_create_conversation_service(None, payload["designerId"], monkeypatch)
 
-    response = client.post(ENDPOINT, json=payload)
+    response = await client.post(ENDPOINT, json=payload)
 
     assert response.status_code == 201
-    data = response.get_json()
+    data = await response.get_json()
     assert data["data"]["title"] == "New Chat"
     assert data["data"]["designerId"] == payload["designerId"]
 
     mock_service.assert_called_once_with(title=None, designer_id=payload["designerId"])
 
 
-def test_create_conversation_timestamps(client, monkeypatch):
+async def test_create_conversation_timestamps(client, monkeypatch):
     """
     5. Correct Timestamps
     Verify createdAt and updatedAt are present.
@@ -126,32 +126,32 @@ def test_create_conversation_timestamps(client, monkeypatch):
     payload = {"title": "Time Check"}
     mock_create_conversation_service(payload["title"], None, monkeypatch)
 
-    response = client.post(ENDPOINT, json=payload)
+    response = await client.post(ENDPOINT, json=payload)
 
     assert response.status_code == 201
-    data = response.get_json()["data"]
-    assert "createdAt" in data
-    assert "updatedAt" in data
-    assert isinstance(data["createdAt"], int)
-    assert isinstance(data["updatedAt"], int)
+    json = await response.get_json()
+    assert "createdAt" in json["data"]
+    assert "updatedAt" in json["data"]
+    assert isinstance(json["data"]["createdAt"], int)
+    assert isinstance(json["data"]["updatedAt"], int)
 
 
-def test_create_conversation_no_json_body(client):
+async def test_create_conversation_no_json_body(client):
     """
     6. No JSON Body
     Request without Content-Type application/json or invalid JSON.
     Expected: 400 Bad Request.
     """
     # Sending plain text instead of JSON
-    response = client.post(ENDPOINT, data="Invalid JSON", content_type="text/plain")
+    response = await client.post(ENDPOINT, data="Invalid JSON")
 
     assert response.status_code == 201
-    data = response.get_json()
+    data = await response.get_json()
     assert data["data"]["title"] == "New Chat"
     assert data["data"]["designerId"] == "Demo Designer"
 
 
-def test_create_conversation_db_connection_error(client, monkeypatch):
+async def test_create_conversation_db_connection_error(client, monkeypatch):
     """
     7. Database Connection Error
     Service raises "Database connection is not available."
@@ -160,15 +160,15 @@ def test_create_conversation_db_connection_error(client, monkeypatch):
     mock_service = AsyncMock(side_effect=DatabaseConnectionError())
     monkeypatch.setattr(conversation_service, "create_conversation", mock_service)
 
-    response = client.post(ENDPOINT, json={})
+    response = await client.post(ENDPOINT, json={})
 
     assert response.status_code == 500
-    data = response.get_json()
+    data = await response.get_json()
     assert data["success"] is False
     assert data["error"]["code"] == ErrorCodes.DATABASE_CONNECTION_ERROR
 
 
-def test_create_conversation_db_write_error(client, monkeypatch):
+async def test_create_conversation_db_write_error(client, monkeypatch):
     """
     8. Database Write Error
     Service raises a database exception.
@@ -176,16 +176,16 @@ def test_create_conversation_db_write_error(client, monkeypatch):
     mock_service = AsyncMock(side_effect=DatabaseConnectionError("DB Write Fail"))
     monkeypatch.setattr(conversation_service, "create_conversation", mock_service)
 
-    response = client.post(ENDPOINT, json={"title": "DB Write Fail"})
+    response = await client.post(ENDPOINT, json={"title": "DB Write Fail"})
 
     assert response.status_code == 500
-    data = response.get_json()
+    data = await response.get_json()
     assert data["success"] is False
     assert "DB Write Fail" in data["error"]["message"]
     assert data["error"]["code"] == ErrorCodes.DATABASE_CONNECTION_ERROR
 
 
-def test_create_conversation_validation_error(client, monkeypatch):
+async def test_create_conversation_validation_error(client, monkeypatch):
     """
     9. Document Validation Error
     Service raises validation exception.
@@ -193,58 +193,58 @@ def test_create_conversation_validation_error(client, monkeypatch):
     mock_service = AsyncMock(side_effect=ValidationError("Invalid Data"))
     monkeypatch.setattr(conversation_service, "create_conversation", mock_service)
 
-    response = client.post(ENDPOINT, json={"title": "Invalid Data"})
+    response = await client.post(ENDPOINT, json={"title": "Invalid Data"})
 
     assert response.status_code == 400
-    data = response.get_json()
+    data = await response.get_json()
     assert data["success"] is False
     assert "Invalid Data" in data["error"]["message"]
     assert data["error"]["code"] == ErrorCodes.VALIDATION_FAILED
 
 
-def test_create_conversation_general_exception(client, monkeypatch):
+async def test_create_conversation_general_exception(client, monkeypatch):
     """
     10. General Service Exception
     """
     mock_service = AsyncMock(side_effect=Exception("An unexpected error occurred."))
     monkeypatch.setattr(conversation_service, "create_conversation", mock_service)
 
-    response = client.post(ENDPOINT, json={"title": "Unexpected Error"})
+    response = await client.post(ENDPOINT, json={"title": "Unexpected Error"})
 
     assert response.status_code == 500
-    data = response.get_json()
+    data = await response.get_json()
     assert data["success"] is False
     assert data["success"] is False
     assert ErrorMessages.INTERNAL_SERVER_ERROR in data["error"]["message"]
     assert data["error"]["code"] == ErrorCodes.INTERNAL_SERVER_ERROR
 
 
-def test_create_conversation_response_structure(client, monkeypatch):
+async def test_create_conversation_response_structure(client, monkeypatch):
     """
     11. Correct Response Structure
     Verify success and data keys.
     """
     mock_create_conversation_service("Structure Check", None, monkeypatch)
 
-    response = client.post(ENDPOINT, json={"title": "Structure Check"})
+    response = await client.post(ENDPOINT, json={"title": "Structure Check"})
 
     assert response.status_code == 201
-    data = response.get_json()
+    data = await response.get_json()
     assert "success" in data
     assert "data" in data
     assert data["success"] is True
 
 
-def test_create_conversation_model_to_dict_check(client, monkeypatch):
+async def test_create_conversation_model_to_dict_check(client, monkeypatch):
     """
     12. model_to_dict Output Check
     Verify id is present and _id is not.
     """
     mock_create_conversation_service("Dict Check", None, monkeypatch)
 
-    response = client.post(ENDPOINT, json={"title": "Dict Check"})
+    response = await client.post(ENDPOINT, json={"title": "Dict Check"})
 
     assert response.status_code == 201
-    data = response.get_json()["data"]
-    assert "id" in data
-    assert "_id" not in data
+    json = await response.get_json()
+    assert "id" in json["data"]
+    assert "_id" not in json["data"]

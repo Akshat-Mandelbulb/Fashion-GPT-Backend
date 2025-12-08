@@ -1,6 +1,6 @@
 import logging
 
-from flask import jsonify, request
+from quart import jsonify, request
 
 from services import conversation_service
 from utils.constants import ErrorMessages, SuccessMessages
@@ -89,7 +89,7 @@ class ConversationsController:
         """
         logger.info("Received request to create a new conversation.")
 
-        requestData = request.get_json(silent=True) or {}
+        requestData = await request.get_json(silent=True) or {}
 
         new_conversation = await conversation_service.create_conversation(
             title=requestData.get("title"), designer_id=requestData.get("designerId")

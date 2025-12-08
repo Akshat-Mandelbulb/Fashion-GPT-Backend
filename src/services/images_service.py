@@ -85,6 +85,8 @@ class ImagesService:
         Raises:
             ValidationError: If validation fails.
         """
+        logger.debug(f"Validating file: {file.filename}, content_type: {file.content_type}")
+
         if file.filename is None or file.filename == '':
             logger.warning("❌ Validation failed: No filename provided")
             raise ValidationError(message=ErrorMessages.NO_SELECTED_FILE)
@@ -93,10 +95,14 @@ class ImagesService:
             logger.warning(f"❌ Validation failed: Invalid content type {file.content_type}")
             raise ValidationError(message=ErrorMessages.INVALID_IMAGE_TYPE)
 
+        logger.debug(f"✅ File validation passed for: {file.filename}")
+
     async def _process_single_image_logic(self, file_data: bytes, filename: str, designer_id: str, callback: Optional[Callable[[Dict[str,Any]], Awaitable[None]]] = None):
         """
         Shared logic for processing a single image.
         """
+        logger.info(f"🔧 Processing single image logic for: {filename}, designer_id: {designer_id}, file_size: {len(file_data)} bytes")
+
         # 2. Upload to Azure Storage
         storage_service = AzureStorageService()
         logger.info(f"   Uploading image {filename} to Azure Storage...")
@@ -120,6 +126,7 @@ class ImagesService:
         logger.info("✅ Azure Vision analysis completed")
 
         metadata = vision_service.extract_fashion_metadata(analysis, filename)
+        logger.debug(f"Extracted metadata - Type: {metadata.item_type}, Category: {metadata.category}, Style: {metadata.style}")
 
         # 4. Index in Azure Search
         search_service = AzureSearchService()
@@ -127,7 +134,10 @@ class ImagesService:
         colors_str = ', '.join(analysis.colors) if analysis.colors else 'unknown'
         tags_str = ', '.join(analysis.tags) if analysis.tags else ''
         detailed_description = f"{analysis.description}. Tags: {tags_str}. Colors: {colors_str}"
+        logger.debug(f"Detailed description: {detailed_description[:100]}...")
+
         original_url = storage_service.generate_sas_url(blob_name, 'images', expiry_hours=24)
+        logger.debug(f"Generated SAS URL for image with 24h expiry")
 
         search_document = {
             "image_id": image_id,
@@ -163,11 +173,14 @@ class ImagesService:
         }
 
         if callback is not None:
+            logger.debug(f"Executing callback for image_id: {image_id}")
             if asyncio.iscoroutinefunction(callback):
                 await callback(search_document.copy())
             else:
                 callback(search_document.copy())
+            logger.debug("Callback execution completed")
 
+        logger.info(f"✅ Single image processing logic completed for: {filename}")
         return {
             "image_id": image_id,
             "analysis": analysis,
@@ -225,7 +238,10 @@ class ImagesService:
         return response
 
     async def upload_conversation_images(self, conversation_id: str, files: List[FileStorage]):
+        logger.info(f"🚀 Starting conversation image upload. Conversation ID: {conversation_id}, Files count: {len(files)}")
+
         conversation = await conversation_service.get_conversation_by_id(conversation_id)
+        logger.debug(f"Retrieved conversation for designer_id: {conversation.designer_id}")
 
         async def add_image_to_conversation_images(search_document: Dict[str,Any]):
             await conversation_service.add_conversation_image(conversation_id=conversation._id, image_data=search_document)
@@ -233,11 +249,17 @@ class ImagesService:
         async def process_single(file_storage: FileStorage):
             filename = file_storage.filename or "unknown"
             try:
+                logger.debug(f"Processing conversation image: {filename}")
+
                 if file_storage.content_type is None or not file_storage.content_type.startswith('image/'):
+                    logger.warning(f"❌ Skipped {filename}: Invalid content type {file_storage.content_type}")
                     return BulkImageUploadResult(filename=filename, status="failed", message=ErrorMessages.INVALID_IMAGE_TYPE)
 
                 file_data = file_storage.read()
+                logger.debug(f"Read {len(file_data)} bytes from {filename}")
+
                 if len(file_data) > 10 * 1024 * 1024:
+                    logger.warning(f"❌ Skipped {filename}: File size {len(file_data)} exceeds 10MB limit")
                     return BulkImageUploadResult(filename=filename, status="failed", message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED)
 
                 result = await self._process_single_image_logic(
@@ -246,6 +268,8 @@ class ImagesService:
                     designer_id=conversation.designer_id,
                     callback=add_image_to_conversation_images
                 )
+
+                logger.info(f"✅ Successfully processed conversation image: {filename}, image_id: {result['image_id']}")
 
                 return BulkImageUploadResult(
                     filename=filename,
@@ -259,10 +283,15 @@ class ImagesService:
                 return BulkImageUploadResult(filename=filename, status="failed", message=str(e))
 
         tasks = [process_single(f) for f in files]
+        logger.debug(f"Created {len(tasks)} tasks for conversation image processing")
+
         results = await asyncio.gather(*tasks)
+        logger.debug("All conversation image tasks completed")
 
         successful = sum(1 for r in results if r.status == "success")
         failed = sum(1 for r in results if r.status != "success")
+
+        logger.info(f"🏁 Conversation image upload completed. Conversation: {conversation_id}, Total: {len(files)}, Success: {successful}, Failed: {failed}")
 
         response = ConversationImagesUploadResponse(
             conversation_id=conversation_id, total=len(files), successful=successful,

@@ -1,59 +1,61 @@
-from flask import Blueprint, Flask
-from flask_cors import CORS
+from quart import Blueprint, Quart, jsonify
+from quart_cors import cors
 
 from config import Config
 from database import close_db, init_db
 from routes.conversations_routes import conversation_bp
 from routes.images_routes import images_bp
 from utils.constants import ErrorCodes
+from utils.exceptions import AppError
 from utils.logger_config import setup_logger
 
 # Setup logger
 logger = setup_logger()
 
-
-def create_app() -> Flask:
+def create_app() -> Quart:
     """
-    Creates and configures the Flask application.
-
-    Returns:
-        Flask: The configured Flask application instance.
+    Creates and configures the Quart application.
     """
-    app = Flask(__name__)
+    app = Quart(__name__)
 
-    # Initialize the DB connection when the app starts
-    init_db()
-    logger.info("Database initialized.")
 
-    app.teardown_appcontext(close_db)
+    @app.before_serving
+    async def startup():
+        init_db()
+        logger.info("Database initialized.")
 
-    # Load config from config.py
+    @app.after_serving
+    async def shutdown():
+        # Clean up connection
+        close_db()
+        logger.info("Database connection closed.")
+
+    # Load config
     app.config.from_object(Config)
     logger.info("Configuration loaded.")
 
-    CORS(app)
+    # Quart CORS setup (slightly different than Flask-CORS)
+    cors(app)
 
+    # Register Blueprints
     api_v1 = Blueprint("api", __name__, url_prefix="/api")
 
+    # NOTE: Ensure your blueprints are also imported from 'quart' inside those files
     api_v1.register_blueprint(conversation_bp)
     api_v1.register_blueprint(images_bp)
 
     app.register_blueprint(api_v1)
     logger.info("Blueprints registered.")
 
-    # Register error handlers
-    from flask import jsonify
-
-    from utils.exceptions import AppError
-
+    # --- Error Handlers ---
     @app.errorhandler(AppError)
-    def handle_app_error(error):
+    async def handle_app_error(error):
         response = jsonify({"success": False, "error": error.to_dict()})
         response.status_code = error.status_code
         return response
 
     @app.errorhandler(Exception)
-    def handle_generic_error(error):
+    async def handle_generic_error(error):
         logger.error(f"Unhandled exception: {error}", exc_info=True)
         response = jsonify({
             "success": False,
@@ -67,8 +69,10 @@ def create_app() -> Flask:
 
     return app
 
+# --- FIX FOR "APP NOT FOUND" ---
+# Create the app instance globally so Uvicorn can find 'src.app:app'
+app = create_app()
 
 if __name__ == "__main__":
-    app = create_app()
-    logger.info(f"Starting application on port {Config.PORT}")
-    app.run(host="0.0.0.0", port=Config.PORT, debug=True)
+    # For debugging directly
+    app.run(port=Config.PORT, debug=True)

@@ -1,8 +1,9 @@
 import logging
 from typing import Optional
 
-from flask import jsonify, request
+from quart import jsonify, request
 
+from config import Config
 from models.message_model import MessageRole
 from services import messages_service
 from utils.constants import ErrorMessages
@@ -26,7 +27,7 @@ class MessagesController:
         """
         logger.info(f"Received request to add message. Conversation ID: {conversationId}")
         # Exceptions will be caught by global error handler
-        requestData = request.get_json()
+        requestData = await request.get_json()
         if not requestData:
             raise ValidationError("Request body is missing or invalid JSON.")
 
@@ -56,6 +57,7 @@ class MessagesController:
             Response: JSON response containing the list of messages.
         """
         logger.info(f"Received request to get messages for conversation: {conversationId}")
+        path = request.path
         limit = request.args.get("limit", default=20, type=int)
         offset = request.args.get("offset", default=0, type=int)
 
@@ -77,11 +79,16 @@ class MessagesController:
         messages, total = await messages_service.get_conversation_messages(conversationId, limit, offset)
         logger.info(f"Successfully retrieved {len(messages)} messages.")
 
+        previousPage = None if offset == 0 else f"{Config.BASE_URL}{path}?limit={limit}&offset={offset - limit}"
+        nextPage = None if offset + limit >= total else f"{Config.BASE_URL}{path}?limit={limit}&offset={offset + limit}"
+
         response_data = {
             "total": total,
             "size": len(messages),
             "limit": limit,
             "offset": offset,
+            "previous": previousPage,
+            "next": nextPage,
             "results": [
                 message.model_to_dict() for message in messages
             ],
