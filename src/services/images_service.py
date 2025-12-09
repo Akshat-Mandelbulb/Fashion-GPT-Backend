@@ -15,6 +15,7 @@ from services.azure_storage_service import AzureStorageService
 from services.azure_vision_service import AzureVisionService
 from utils.constants import ErrorMessages
 from utils.exceptions import ValidationError
+from utils.image_processing import ImageProcessor
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +69,8 @@ class ImagesService:
                 analysis=result['analysis'],
                 original_url=result['original_url'],
                 thumbnail_urls=result['thumbnail_urls'],
-                message="Image uploaded and processed successfully"
+                message="Image uploaded and processed successfully",
+                aspect_ratio=result['aspect_ratio']
             )
 
         except Exception as e:
@@ -102,6 +104,10 @@ class ImagesService:
         Shared logic for processing a single image.
         """
         logger.info(f"🔧 Processing single image logic for: {filename}, designer_id: {designer_id}, file_size: {len(file_data)} bytes")
+
+        # 1.5 Calculate Aspect Ratio
+        aspect_ratio = ImageProcessor.get_aspect_ratio(file_data)
+        logger.info(f"   Image Aspect Ratio: {aspect_ratio}")
 
         # 2. Upload to Azure Storage
         storage_service = AzureStorageService()
@@ -159,6 +165,8 @@ class ImagesService:
             "original_blob": blob_name,
             "thumbnail_small": thumbnail_blobs['small'],
             "thumbnail_medium": thumbnail_blobs['medium'],
+            "thumbnail_small": thumbnail_blobs['small'],
+            "thumbnail_medium": thumbnail_blobs['medium'],
             "thumbnail_large": thumbnail_blobs['large']
         }
 
@@ -186,7 +194,10 @@ class ImagesService:
             "analysis": analysis,
             "original_url": original_url,
             "thumbnail_urls": thumbnail_urls,
-            "thumbnail_blobs": thumbnail_blobs # Needed for bulk response if we want to be consistent, but URL is enough
+            "original_url": original_url,
+            "thumbnail_urls": thumbnail_urls,
+            "thumbnail_blobs": thumbnail_blobs, # Needed for bulk response if we want to be consistent, but URL is enough
+            "aspect_ratio": aspect_ratio
         }
 
     async def process_bulk_image_upload(self, designer_id: str, files: List[FileStorage]):
@@ -217,11 +228,11 @@ class ImagesService:
                 logger.info(f"✅ Successfully processed {filename}")
                 return BulkImageUploadResult(
                     filename=filename, image_id=result['image_id'], status="success",
-                    message="Uploaded successfully", thumbnail_url=thumbnail_url
+                    message="Uploaded successfully", thumbnail_url=thumbnail_url, aspect_ratio=result['aspect_ratio']
                 )
             except Exception as e:
                 logger.error(f"❌ Error processing {filename}: {str(e)}", exc_info=True)
-                return BulkImageUploadResult(filename=filename, status="failed", message=str(e))
+                return BulkImageUploadResult(filename=filename, status="failed", message=str(e), aspect_ratio=None)
 
         tasks = [process_single_image(f) for f in files]
         results = await asyncio.gather(*tasks)
@@ -276,7 +287,8 @@ class ImagesService:
                     image_id=result['image_id'],
                     status="success",
                     message="Uploaded successfully",
-                    thumbnail_url=result['thumbnail_urls']['medium']
+                    thumbnail_url=result['thumbnail_urls']['medium'],
+                    aspect_ratio=result['aspect_ratio']
                 )
             except Exception as e:
                 logger.error(f"❌ Error processing {filename}: {str(e)}", exc_info=True)

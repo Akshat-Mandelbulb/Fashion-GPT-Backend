@@ -102,6 +102,7 @@ class ImageUploadResponse:
     thumbnail_urls: Dict[str, str]
     analysis: FashionAnalysisResult
     message: str
+    aspect_ratio: Optional[float]
 
     def model_to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -113,9 +114,18 @@ class BulkImageUploadResult:
     image_id: Optional[str] = None
     message: Optional[str] = None
     thumbnail_url: Optional[str] = None
+    aspect_ratio: Optional[float] = None
 
     def model_to_dict(self) -> Dict[str, Any]:
         return asdict(self)
+
+    def model_to_dict_for_response(self) -> Dict[str, Any]:
+        return {
+            "filename": self.filename,
+            "image_id": self.image_id,
+            "thumbnail_url": self.thumbnail_url,
+            "aspect_ratio": self.aspect_ratio
+        }
 
 
 @dataclass

@@ -162,12 +162,12 @@ class FashionAgent(BaseAgent):
             "agent_type": AgentType.FASHION_NO_IMAGES
         }
 
-    def _prepare_image_results(self, items: List[Dict[str, str]]) -> List[ImageMetadata]:
+    def _prepare_image_results(self, items: List[Dict[str, str]]) -> List[BulkImageUploadResult]:
         """
         Prepare image results with SAS URLs for frontend display.
         (Logic derived from fashion_gpt.py)
         """
-        results: List[ImageMetadata] = []
+        results: List[BulkImageUploadResult] = []
         for item in items:
             try:
                 thumbnail_blob_name = item.get('thumbnail_large')
@@ -177,9 +177,7 @@ class FashionAgent(BaseAgent):
 
                 thumbnail_url = self.storage_service.generate_sas_url(blob_name=thumbnail_blob_name, container="thumbnails", expiry_hours=24)
 
-                image = ImageMetadata.from_result_dict(item)
-
-                image.url = thumbnail_url
+                image = BulkImageUploadResult(filename=item.get("filename", ""), status="success", message="Image uploaded and processed successfully", thumbnail_url=thumbnail_url)
 
                 results.append(image)
             except Exception as e:

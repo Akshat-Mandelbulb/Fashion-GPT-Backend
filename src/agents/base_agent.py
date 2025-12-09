@@ -4,7 +4,7 @@ from typing import Dict, List, Optional, TypedDict, final
 
 from openai.types.chat import ChatCompletionMessageParam
 
-from models.image_model import BulkImageUploadResult, ImageMetadata
+from models.image_model import BulkImageUploadResult
 
 
 @final
@@ -16,7 +16,7 @@ class AgentType(Enum):
 class ProcessQueryReturnType(TypedDict):
     answer: str
     tokens_used: int
-    images: List[ImageMetadata]
+    images: List[BulkImageUploadResult]
     agent_type: AgentType
 
 class BaseAgent(ABC):

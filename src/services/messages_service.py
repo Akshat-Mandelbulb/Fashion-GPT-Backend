@@ -64,7 +64,7 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
         images = [result for result in upload_response.results if result.status == "success"]
 
     new_message = Message(
-        conversation_id=conversation_id, role=MessageRole.USER.value, text=text
+        conversation_id=conversation_id, role=MessageRole.USER.value, text=text, images=[img.model_to_dict_for_response() for img in images]
     )
 
     previous_messages: List[Message] = []
@@ -83,7 +83,7 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
 
     response = await orchestrator.process_query(text, conversation_history, images=images)
 
-    response_message = Message(conversation_id=conversation_id, role=MessageRole.ASSISTANT.value, text=response["answer"])
+    response_message = Message(conversation_id=conversation_id, role=MessageRole.ASSISTANT.value, text=response["answer"], images=[img.model_to_dict_for_response() for img in images])
 
     messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
     await asyncio.gather(
@@ -94,7 +94,7 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
             {"$inc": {"message_count": 2}}
         )
     )
-    logger.info("Messages saved to database.")
+    logger.info("Messages saved to database: ", response_message.model_to_dict())
 
     return new_message, response_message
 

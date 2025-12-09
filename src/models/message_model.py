@@ -4,8 +4,11 @@ from enum import Enum
 from typing import Any, Dict, List, Optional, Type, final
 
 from mongoengine import Document
-from mongoengine.fields import EnumField, IntField, StringField
+from mongoengine.fields import (DictField, EnumField, IntField, ListField,
+                                StringField)
 from typing_extensions import Self
+
+from .image_model import BulkImageUploadResult
 
 
 @final
@@ -23,6 +26,7 @@ class Message(Document):
     conversation_id = StringField(required=True)
     role = EnumField(MessageRole, required=True)
     text = StringField(required=True)
+    images = ListField(DictField())
     created_at = IntField(default=lambda: int(datetime.now().timestamp() * 1000))
 
     # Meta settings
