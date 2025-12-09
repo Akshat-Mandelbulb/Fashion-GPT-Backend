@@ -1,12 +1,13 @@
 import asyncio
 import logging
-from typing import Dict, List, Optional, Tuple, cast
+from typing import Any, Dict, List, Optional, Tuple, cast
 
 import pymongo
 from motor.motor_asyncio import AsyncIOMotorCollection
 from openai.types.chat import ChatCompletionMessageParam
 from werkzeug.datastructures import FileStorage
 
+from agents.summarizer_agent import SummarizerAgent
 from database import get_db
 from models.conversations_model import Conversation
 from models.image_model import BulkImageUploadResult
@@ -85,13 +86,22 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
 
     response_message = Message(conversation_id=conversation_id, role=MessageRole.ASSISTANT.value, text=response["answer"], images=[img.model_to_dict_for_response() for img in images])
 
+    update_conversation_ops: Dict[str, Dict[str, int | str]] = {
+        "$inc": {"message_count": 2}
+    }
+
+    if isNewConversation:
+        summarizer = SummarizerAgent()
+        summary = await summarizer.process_query(text, response["answer"], images=images)
+        update_conversation_ops["$set"] = {"title": summary}
+
     messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
     await asyncio.gather(
         messages_collection.insert_many(message.model_to_dict(_id_check=False) for message in [new_message, response_message]),
         # Update conversation message count in db
         conversation_collection.update_one(
             {"_id": conversation_id},
-            {"$inc": {"message_count": 2}}
+            update_conversation_ops
         )
     )
     logger.info("Messages saved to database: ", response_message.model_to_dict())
