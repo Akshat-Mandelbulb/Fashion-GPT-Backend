@@ -36,10 +36,10 @@ class ImageMetadata:
     filename: str = field(default="")
 
     # Image Binary Data (or pointers/blobs)
-    original_blob: Optional[bytes] = field(default=None) # Assuming blob is raw bytes
-    thumbnail_small: Optional[bytes] = field(default=None)
-    thumbnail_medium: Optional[bytes] = field(default=None)
-    thumbnail_large: Optional[bytes] = field(default=None)
+    original_blob: Optional[str] = field(default=None)
+    thumbnail_small: Optional[str] = field(default=None)
+    thumbnail_medium: Optional[str] = field(default=None)
+    thumbnail_large: Optional[str] = field(default=None)
 
     # Search Score
     score: float = field(default=0.0)

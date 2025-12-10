@@ -8,7 +8,7 @@ from werkzeug.datastructures import FileStorage
 
 from models.image_model import (BulkImageUploadResult, BulkUploadResponse,
                                 ConversationImagesUploadResponse,
-                                ImageUploadResponse)
+                                ImageMetadata, ImageUploadResponse)
 from services import conversation_service
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
@@ -99,7 +99,7 @@ class ImagesService:
 
         logger.debug(f"✅ File validation passed for: {file.filename}")
 
-    async def _process_single_image_logic(self, file_data: bytes, filename: str, designer_id: str, callback: Optional[Callable[[Dict[str,Any]], Awaitable[None]]] = None):
+    async def _process_single_image_logic(self, file_data: bytes, filename: str, designer_id: str, callback: Optional[Callable[[ImageMetadata], Awaitable[None]]] = None):
         """
         Shared logic for processing a single image.
         """
@@ -145,30 +145,28 @@ class ImagesService:
         original_url = storage_service.generate_sas_url(blob_name, 'images', expiry_hours=24)
         logger.debug(f"Generated SAS URL for image with 24h expiry")
 
-        search_document = {
-            "image_id": image_id,
-            "image_url": original_url,
-            "description": analysis.description,
-            "detailed_description": detailed_description,
-            "item_type": metadata.item_type,
-            "category": metadata.category,
-            "colors": colors_str,
-            "style": metadata.style,
-            "season": metadata.season,
-            "occasion": metadata.occasion,
-            "material": metadata.material,
-            "brand": metadata.brand,
-            "tags": tags_str,
-            "designer_id": designer_id,
-            "upload_timestamp": datetime.now(timezone.utc).isoformat(),
-            "filename": filename,
-            "original_blob": blob_name,
-            "thumbnail_small": thumbnail_blobs['small'],
-            "thumbnail_medium": thumbnail_blobs['medium'],
-            "thumbnail_small": thumbnail_blobs['small'],
-            "thumbnail_medium": thumbnail_blobs['medium'],
-            "thumbnail_large": thumbnail_blobs['large']
-        }
+        search_document = ImageMetadata(
+            image_id=image_id,
+            image_url=original_url,
+            description=analysis.description,
+            detailed_description=detailed_description,
+            item_type=metadata.item_type,
+            category=metadata.category,
+            tags=analysis.tags,
+            colors=analysis.colors,
+            style=metadata.style,
+            season=metadata.season,
+            occasion=metadata.occasion,
+            material=metadata.material,
+            brand=metadata.brand,
+            designer_id=designer_id,
+            upload_timestamp=datetime.now(timezone.utc).isoformat(),
+            filename=filename,
+            original_blob=blob_name,
+            thumbnail_small=thumbnail_blobs['small'],
+            thumbnail_medium=thumbnail_blobs['medium'],
+            thumbnail_large=thumbnail_blobs['large']
+        )
 
         logger.info("   Indexing document in Azure Search...")
         search_service.index_document(search_document)
@@ -183,22 +181,20 @@ class ImagesService:
         if callback is not None:
             logger.debug(f"Executing callback for image_id: {image_id}")
             if asyncio.iscoroutinefunction(callback):
-                await callback(search_document.copy())
+                await callback(search_document)
             else:
-                callback(search_document.copy())
+                callback(search_document)
             logger.debug("Callback execution completed")
 
         logger.info(f"✅ Single image processing logic completed for: {filename}")
-        return {
-            "image_id": image_id,
-            "analysis": analysis,
-            "original_url": original_url,
-            "thumbnail_urls": thumbnail_urls,
-            "original_url": original_url,
-            "thumbnail_urls": thumbnail_urls,
-            "thumbnail_blobs": thumbnail_blobs, # Needed for bulk response if we want to be consistent, but URL is enough
-            "aspect_ratio": aspect_ratio
-        }
+        return ImageUploadResponse(
+            image_id=image_id,
+            analysis=analysis,
+            original_url=original_url,
+            thumbnail_urls=thumbnail_urls,
+            aspect_ratio=aspect_ratio,
+            message="Image processed successfully"
+        )
 
     async def process_bulk_image_upload(self, designer_id: str, files: List[FileStorage]):
         logger.info(f"🚀 Starting bulk upload for {len(files)} images")
@@ -254,7 +250,7 @@ class ImagesService:
         conversation = await conversation_service.get_conversation_by_id(conversation_id)
         logger.debug(f"Retrieved conversation for designer_id: {conversation.designer_id}")
 
-        async def add_image_to_conversation_images(search_document: Dict[str,Any]):
+        async def add_image_to_conversation_images(search_document: ImageMetadata):
             await conversation_service.add_conversation_image(conversation_id=conversation._id, image_data=search_document)
 
         async def process_single(file_storage: FileStorage):
