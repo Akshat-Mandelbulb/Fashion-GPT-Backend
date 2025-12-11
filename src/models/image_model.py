@@ -126,7 +126,7 @@ class BulkImageUploadResult:
             "filename": self.filename,
             "image_id": self.image_id,
             "thumbnail_url": self.thumbnail_url,
-            "extra_metadata": self.extra_metadata
+            "extra_metadata": asdict(self.extra_metadata) if self.extra_metadata is not None else None
         }
 
 

@@ -282,6 +282,7 @@ class ImagesService:
                     status="success",
                     message="Uploaded successfully",
                     thumbnail_url=result.thumbnail_urls["medium"],
+                    extra_metadata=result.extra_metadata
                 )
             except Exception as e:
                 logger.error(f"❌ Error processing {filename}: {str(e)}", exc_info=True)

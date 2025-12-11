@@ -84,7 +84,7 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
 
     response = await orchestrator.process_query(text, conversation_history, images=images)
 
-    response_message = Message(conversation_id=conversation_id, role=MessageRole.ASSISTANT.value, text=response["answer"], images=[img.model_to_dict_for_response() for img in images])
+    response_message = Message(conversation_id=conversation_id, role=MessageRole.ASSISTANT.value, text=response["answer"], images=[img.model_to_dict_for_response() for img in response["images"]])
 
     update_conversation_ops: Dict[str, Dict[str, int | str]] = {
         "$inc": {"message_count": 2}
