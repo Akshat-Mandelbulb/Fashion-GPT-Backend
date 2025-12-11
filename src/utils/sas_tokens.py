@@ -38,7 +38,7 @@ class SASTokenGenerator:
 
             blob_url = f"https://{Config.AZURE_STORAGE_ACCOUNT_NAME}.blob.core.windows.net/{container_name}/{blob_name}?{sas_token}"
             logger.info(f"Generated SAS URL for blob: {blob_name} with expiry: {expiry}")
-            expiry_epoch = int(expiry.timestamp())
+            expiry_epoch = int(expiry.timestamp()*1000)
             return blob_url, expiry_epoch
 
         except Exception as e:
