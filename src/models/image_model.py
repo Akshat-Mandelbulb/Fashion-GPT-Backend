@@ -122,12 +122,16 @@ class BulkImageUploadResult:
         return asdict(self)
 
     def model_to_dict_for_response(self) -> Dict[str, Any]:
-        return {
+        response = {
             "filename": self.filename,
             "image_id": self.image_id,
             "thumbnail_url": self.thumbnail_url,
-            "extra_metadata": asdict(self.extra_metadata) if self.extra_metadata is not None else None
         }
+
+        if self.extra_metadata is not None:
+            response.update(asdict(self.extra_metadata))
+
+        return response
 
 
 @dataclass
