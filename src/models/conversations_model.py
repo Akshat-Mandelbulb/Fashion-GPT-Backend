@@ -96,6 +96,7 @@ class ConversationImage(Document):
     image_id = StringField(unique=True, required=True)
     filename = StringField(required=True)
     original_url = StringField(required=True)
+    expiry = IntField(default=None)
     thumbnail_small_url = StringField(default="")
     thumbnail_medium_url = StringField(default="")
     thumbnail_large_url = StringField(default="")

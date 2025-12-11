@@ -9,8 +9,8 @@ from werkzeug.datastructures import FileStorage
 from database import get_db
 from models.image_model import (BulkImageUploadResult, BulkUploadResponse,
                                 ConversationImagesUploadResponse,
-                                ImageMetadata, ImageResponse,
-                                ImageUploadResponse)
+                                ExtraImageMetadata, ImageMetadata,
+                                ImageResponse, ImageUploadResponse)
 from services import conversation_service
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
@@ -58,24 +58,12 @@ class ImagesService:
             raise ValidationError(message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED)
 
         try:
-            # Use shared logic
-            result = await self._process_single_image_logic(
+            result =  await self._process_single_image_logic(
                 file_data=file_data,
                 filename=filename,
                 designer_id=designer_id
             )
-
-            logger.info("🏁 Image processing workflow completed successfully")
-
-            return ImageUploadResponse(
-                image_id=result['image_id'],
-                analysis=result['analysis'],
-                original_url=result['original_url'],
-                thumbnail_urls=result['thumbnail_urls'],
-                message="Image uploaded and processed successfully",
-                aspect_ratio=result['aspect_ratio']
-            )
-
+            return result
         except Exception as e:
             logger.error(f"❌ Error processing image upload: {str(e)}", exc_info=True)
             raise e
@@ -102,7 +90,7 @@ class ImagesService:
 
         logger.debug(f"✅ File validation passed for: {file.filename}")
 
-    async def _process_single_image_logic(self, file_data: bytes, filename: str, designer_id: str, callback: Optional[Callable[[ImageMetadata], Awaitable[None]]] = None):
+    async def _process_single_image_logic(self, file_data: bytes, filename: str, designer_id: str, callback: Optional[Callable[[ImageMetadata, ExtraImageMetadata], Awaitable[None]]] = None) -> ImageUploadResponse:
         """
         Shared logic for processing a single image.
         """
@@ -128,7 +116,7 @@ class ImagesService:
 
         # 3. Analyze with Azure Vision
         vision_service = AzureVisionService()
-        sas_url = storage_service.generate_sas_url(blob_name, 'images', expiry_hours=2)
+        sas_url, _ = storage_service.generate_sas_url(blob_name, 'images', expiry_hours=2)
 
         logger.info("   Starting Azure Vision analysis...")
         analysis = await vision_service.analyze_fashion_image(sas_url)
@@ -145,7 +133,7 @@ class ImagesService:
         detailed_description = f"{analysis.description}. Tags: {tags_str}. Colors: {colors_str}"
         logger.debug(f"Detailed description: {detailed_description[:100]}...")
 
-        original_url = storage_service.generate_sas_url(blob_name, 'images', expiry_hours=24)
+        original_url, original_expiry = storage_service.generate_sas_url(blob_name, 'images', expiry_hours=24)
         logger.debug(f"Generated SAS URL for image with 24h expiry")
 
         search_document = ImageMetadata(
@@ -169,7 +157,11 @@ class ImagesService:
             thumbnail_small=thumbnail_blobs['small'],
             thumbnail_medium=thumbnail_blobs['medium'],
             thumbnail_large=thumbnail_blobs['large'],
-            aspect_ratio=aspect_ratio
+        )
+
+        extra_metadata = ExtraImageMetadata(
+            aspect_ratio=aspect_ratio,
+            expiry=original_expiry
         )
 
         logger.info("   Indexing document in Azure Search...")
@@ -178,16 +170,16 @@ class ImagesService:
 
         # 5. Prepare Response Data
         thumbnail_urls = {
-            size: storage_service.generate_sas_url(blob, 'thumbnails', expiry_hours=24)
+            size: storage_service.generate_sas_url(blob, 'thumbnails', expiry_hours=24)[0]
             for size, blob in thumbnail_blobs.items()
         }
 
         if callback is not None:
             logger.debug(f"Executing callback for image_id: {image_id}")
             if asyncio.iscoroutinefunction(callback):
-                await callback(search_document)
+                await callback(search_document, extra_metadata)
             else:
-                callback(search_document)
+                callback(search_document, extra_metadata)
             logger.debug("Callback execution completed")
 
         logger.info(f"✅ Single image processing logic completed for: {filename}")
@@ -196,7 +188,7 @@ class ImagesService:
             analysis=analysis,
             original_url=original_url,
             thumbnail_urls=thumbnail_urls,
-            aspect_ratio=aspect_ratio,
+            extra_metadata=extra_metadata,
             message="Image processed successfully"
         )
 
@@ -223,16 +215,18 @@ class ImagesService:
                     designer_id=designer_id
                 )
 
-                thumbnail_url = result['thumbnail_urls']['medium']
+                logger.info(f"Result process_single_image_logic: {result}")
+
+                thumbnail_url = result.thumbnail_urls['medium']
 
                 logger.info(f"✅ Successfully processed {filename}")
                 return BulkImageUploadResult(
-                    filename=filename, image_id=result['image_id'], status="success",
-                    message="Uploaded successfully", thumbnail_url=thumbnail_url, aspect_ratio=result['aspect_ratio']
+                    filename=filename, image_id=result.image_id, status="success",
+                    message="Uploaded successfully", thumbnail_url=thumbnail_url
                 )
             except Exception as e:
                 logger.error(f"❌ Error processing {filename}: {str(e)}", exc_info=True)
-                return BulkImageUploadResult(filename=filename, status="failed", message=str(e), aspect_ratio=None)
+                return BulkImageUploadResult(filename=filename, status="failed", message=str(e))
 
         tasks = [process_single_image(f) for f in files]
         results = await asyncio.gather(*tasks)
@@ -254,8 +248,8 @@ class ImagesService:
         conversation = await conversation_service.get_conversation_by_id(conversation_id)
         logger.debug(f"Retrieved conversation for designer_id: {conversation.designer_id}")
 
-        async def add_image_to_conversation_images(search_document: ImageMetadata):
-            await conversation_service.add_conversation_image(conversation_id=conversation._id, image_data=search_document)
+        async def add_image_to_conversation_images(search_document: ImageMetadata, extra_metadata: ExtraImageMetadata):
+            await conversation_service.add_conversation_image(conversation_id=conversation._id, image_data=search_document, extra_metadata=extra_metadata)
 
         async def process_single(file_storage: FileStorage):
             filename = file_storage.filename or "unknown"
@@ -280,15 +274,14 @@ class ImagesService:
                     callback=add_image_to_conversation_images
                 )
 
-                logger.info(f"✅ Successfully processed conversation image: {filename}, image_id: {result['image_id']}")
+                logger.info(f"✅ Successfully processed conversation image: {filename}, image_id: {result.image_id}")
 
                 return BulkImageUploadResult(
                     filename=filename,
-                    image_id=result['image_id'],
+                    image_id=result.image_id,
                     status="success",
                     message="Uploaded successfully",
-                    thumbnail_url=result['thumbnail_urls']['medium'],
-                    aspect_ratio=result['aspect_ratio']
+                    thumbnail_url=result.thumbnail_urls["meduim"],
                 )
             except Exception as e:
                 logger.error(f"❌ Error processing {filename}: {str(e)}", exc_info=True)
@@ -332,8 +325,22 @@ class ImagesService:
         if image is None:
             raise ResourceNotFoundError(message="Image not found")
 
+        expiry = image.get("expiry")
+        if expiry is not None and expiry > datetime.now().timestamp():
+            return ImageResponse(
+                image_id=image_id,
+                url=image["original_url"],
+                expiry=expiry,
+                aspect_ratio=image.get("aspect_ratio")
+            )
+
         blob_name = image_id + "." + image["filename"].split(".")[-1]
-        image_url = SASTokenGenerator.generate_sas_url(blob_name, "images")
+        image_url, expiry = SASTokenGenerator.generate_sas_url(blob_name, "images")
+
+        update_image_operation: Dict[str, str | int | float] = {
+            "original_url": image_url,
+            "expiry": expiry
+        }
 
         aspect_ratio = image.get("aspect_ratio")
 
@@ -342,12 +349,11 @@ class ImagesService:
             try:
                 aspect_ratio = ImageProcessor.get_aspect_ratio(image_url)
                 if aspect_ratio:
-                    await conversation_images_collection.update_one(
-                        {"image_id": image_id},
-                        {"$set": {"aspect_ratio": aspect_ratio}}
-                    )
+                    update_image_operation["aspect_ratio"] = aspect_ratio
             except Exception as e:
                 logger.error(f"Failed to calculate aspect ratio for image {image_id}: {e}")
                 aspect_ratio = None
 
-        return ImageResponse(image_id=image_id, url=image_url, aspect_ratio=aspect_ratio)
+        await conversation_images_collection.update_one({"image_id": image_id}, {"$set": update_image_operation})
+
+        return ImageResponse(image_id=image_id, url=image_url, aspect_ratio=aspect_ratio, expiry=expiry)

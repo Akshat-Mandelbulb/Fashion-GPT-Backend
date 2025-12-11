@@ -12,7 +12,6 @@ class ImageMetadata:
     # Core Identifiers and URLs
     image_id: Optional[str] = field(default=None)
     image_url: str = field(default="")
-    url: str = field(default="")
 
     # Descriptions and Categorization
     description: Optional[str] = field(default=None)
@@ -40,12 +39,6 @@ class ImageMetadata:
     thumbnail_small: Optional[str] = field(default=None)
     thumbnail_medium: Optional[str] = field(default=None)
     thumbnail_large: Optional[str] = field(default=None)
-
-    # Image Dimensions
-    aspect_ratio: Optional[float] = field(default=None)
-
-    # Search Score
-    score: float = field(default=0.0)
 
     # --- Utility Method to Create Instance from Raw Dictionary ---
 
@@ -90,15 +83,19 @@ class ImageMetadata:
             thumbnail_small=result.get("thumbnail_small"),
             thumbnail_medium=result.get("thumbnail_medium"),
             thumbnail_large=result.get("thumbnail_large"),
-
-            aspect_ratio=result.get("aspect_ratio"),
-
-            # Note: "@search.score" is renamed to "score" in the class
-            score=result.get("@search.score", 0.0)
         )
 
     def model_to_dict(self) -> Dict[str, Any]:
-        return asdict(self)
+        d = asdict(self)
+        # Convert lists to comma-separated strings for Azure Search
+        d["tags"] = ",".join(self.tags) if self.tags else ""
+        d["colors"] = ",".join(self.colors) if self.colors else ""
+        return d
+
+@dataclass
+class ExtraImageMetadata:
+    aspect_ratio: Optional[float] = field(default=None)
+    expiry: Optional[int] = field(default=None)
 
 @dataclass
 class ImageUploadResponse:
@@ -107,7 +104,7 @@ class ImageUploadResponse:
     thumbnail_urls: Dict[str, str]
     analysis: FashionAnalysisResult
     message: str
-    aspect_ratio: Optional[float]
+    extra_metadata: Optional[ExtraImageMetadata] = None
 
     def model_to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -119,7 +116,7 @@ class BulkImageUploadResult:
     image_id: Optional[str] = None
     message: Optional[str] = None
     thumbnail_url: Optional[str] = None
-    aspect_ratio: Optional[float] = None
+    extra_metadata: Optional[ExtraImageMetadata] = None
 
     def model_to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -129,7 +126,7 @@ class BulkImageUploadResult:
             "filename": self.filename,
             "image_id": self.image_id,
             "thumbnail_url": self.thumbnail_url,
-            "aspect_ratio": self.aspect_ratio
+            "extra_metadata": self.extra_metadata
         }
 
 
@@ -167,6 +164,7 @@ class ConversationImagesUploadResponse:
 class ImageResponse:
     image_id: str
     url: str
+    expiry: int
     aspect_ratio: Optional[float]
 
     def model_to_dict(self) -> Dict[str, Any]:

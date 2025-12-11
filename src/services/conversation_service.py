@@ -6,7 +6,7 @@ from motor.motor_asyncio import AsyncIOMotorCollection
 
 from database import get_db
 from models.conversations_model import Conversation, ConversationImage
-from models.image_model import ImageMetadata
+from models.image_model import ExtraImageMetadata, ImageMetadata
 from utils.constants import ErrorMessages
 from utils.exceptions import ResourceNotFoundError, ValidationError
 
@@ -134,7 +134,7 @@ async def delete_conversation(id: str) -> bool:
     )
 
 
-async def add_conversation_image(conversation_id: str, image_data: ImageMetadata) -> ConversationImage:
+async def add_conversation_image(conversation_id: str, image_data: ImageMetadata, extra_metadata: ExtraImageMetadata) -> ConversationImage:
     """Add an image to a conversation"""
     db = get_db()
 
@@ -143,13 +143,14 @@ async def add_conversation_image(conversation_id: str, image_data: ImageMetadata
         image_id=image_data.image_id,
         filename=image_data.filename,
         original_url=image_data.image_url,
+        expiry=extra_metadata.expiry,
         thumbnail_small_url=image_data.thumbnail_small,
         thumbnail_medium_url=image_data.thumbnail_medium,
         thumbnail_large_url=image_data.thumbnail_large,
         description=image_data.description,
         tags=image_data.tags,
         colors=image_data.colors,
-        aspect_ratio=image_data.aspect_ratio
+        aspect_ratio=extra_metadata.aspect_ratio
     )
 
     conversation_images_collection: AsyncIOMotorCollection = db.get_collection("conversation_images")

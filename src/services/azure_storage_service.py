@@ -104,7 +104,7 @@ class AzureStorageService:
             logger.error(f"Failed to generate thumbnails: {str(e)}", exc_info=True)
             raise Exception(f"Failed to generate thumbnails: {str(e)}")
 
-    def generate_sas_url(self, blob_name: str, container: str, expiry_hours: int = 1) -> str:
+    def generate_sas_url(self, blob_name: str, container: str, expiry_hours: int = 1):
         """Generate SAS URL for a blob"""
         return SASTokenGenerator.generate_sas_url(blob_name, container, expiry_hours)
 
