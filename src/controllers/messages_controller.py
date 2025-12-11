@@ -39,11 +39,18 @@ class MessagesController:
             logger.warning("Missing 'query' field in request body.")
             raise ValidationError("Missing 'query' field in request body.")
 
-        user_message, assistant_message = await messages_service.add_conversation_message(
+        user_message, assistant_message, new_conversation = await messages_service.add_conversation_message(
             text=query, conversation_id=conversationId, files=uploaded_files
         )
         logger.info("Successfully added message to conversation.")
-        return jsonify({"success": True, "data": to_camel_case_dict({MessageRole.USER.value: user_message.model_to_dict(), MessageRole.ASSISTANT.value: assistant_message.model_to_dict()})})
+        return jsonify({
+            "success": True,
+            "data": to_camel_case_dict({
+                MessageRole.USER.value: user_message.model_to_dict(),
+                MessageRole.ASSISTANT.value: assistant_message.model_to_dict(),
+                "newConversation": new_conversation.model_to_dict() if new_conversation else None
+            })
+        })
 
     @staticmethod
     async def get_conversation_messages(conversationId: str):

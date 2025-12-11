@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple, cast
 
 import pymongo
@@ -20,7 +21,7 @@ from utils.exceptions import ResourceNotFoundError
 logger = logging.getLogger(__name__)
 
 
-async def add_conversation_message(text: str, conversation_id: Optional[str] = None, files: Optional[List[FileStorage]] = None) -> Tuple[Message, Message]:
+async def add_conversation_message(text: str, conversation_id: Optional[str] = None, files: Optional[List[FileStorage]] = None) -> Tuple[Message, Message, Optional[Conversation]]:
     """
     Adds a message to a conversation and generates a response.
 
@@ -82,18 +83,28 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
 
     logger.info(f"Processing query for conversation: {conversation_id}")
 
-    response = await orchestrator.process_query(text, conversation_history, images=images)
+    processed_query = await orchestrator.process_query(text, conversation_history, images=images)
 
-    response_message = Message(conversation_id=conversation_id, role=MessageRole.ASSISTANT.value, text=response["answer"], images=[img.model_to_dict_for_response() for img in response["images"]])
+    response_message = Message(conversation_id=conversation_id, role=MessageRole.ASSISTANT.value, text=processed_query["answer"], images=[img.model_to_dict_for_response() for img in processed_query["images"]])
+
+    # Calculate current timestamp for updated_at
+    current_time = int(datetime.now().timestamp() * 1000)
 
     update_conversation_ops: Dict[str, Dict[str, int | str]] = {
-        "$inc": {"message_count": 2}
+        "$inc": {"message_count": 2, "image_count": len(images) + len(processed_query["images"])},
+        "$set": {"updated_at": current_time}
     }
+
+    # Update local conversation object to reflect DB changes and ensure returned object is up-to-date
+    conversation.message_count += 2
+    conversation.image_count += len(images)
+    conversation.updated_at = current_time
 
     if isNewConversation:
         summarizer = SummarizerAgent()
-        summary = await summarizer.process_query(text, response["answer"], images=images)
-        update_conversation_ops["$set"] = {"title": summary}
+        summary = await summarizer.process_query(text, processed_query["answer"], images=images)
+        conversation.title = summary
+        update_conversation_ops["$set"]["title"] = summary
 
     messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
     await asyncio.gather(
@@ -106,7 +117,9 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
     )
     logger.info("Messages saved to database: ", response_message.model_to_dict())
 
-    return new_message, response_message
+    response: Tuple[Message, Message, Optional[Conversation]] = (new_message, response_message, conversation if isNewConversation else None)
+
+    return response
 
 
 async def get_conversation_messages(conversation_id: str) -> List[Message]:

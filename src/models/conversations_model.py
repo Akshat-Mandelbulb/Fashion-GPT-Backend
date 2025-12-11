@@ -84,12 +84,6 @@ class Conversation(Document):
 
         return data_dict
 
-    def save(self, *args, **kwargs):
-        """Update the updated_at timestamp on every save."""
-        self.updated_at = int(datetime.now().timestamp() * 1000)
-        return super(Conversation, self).save(*args, **kwargs)
-
-
 class ConversationImage(Document):
     _id = StringField(primary_key=True, default=lambda: str(uuid_lib.uuid4()))
     conversation_id = StringField(required=True)
