@@ -148,7 +148,8 @@ async def add_conversation_image(conversation_id: str, image_data: ImageMetadata
         thumbnail_large_url=image_data.thumbnail_large,
         description=image_data.description,
         tags=image_data.tags,
-        colors=image_data.colors
+        colors=image_data.colors,
+        aspect_ratio=image_data.aspect_ratio
     )
 
     conversation_images_collection: AsyncIOMotorCollection = db.get_collection("conversation_images")

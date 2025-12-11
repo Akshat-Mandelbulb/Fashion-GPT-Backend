@@ -41,6 +41,9 @@ class ImageMetadata:
     thumbnail_medium: Optional[str] = field(default=None)
     thumbnail_large: Optional[str] = field(default=None)
 
+    # Image Dimensions
+    aspect_ratio: Optional[float] = field(default=None)
+
     # Search Score
     score: float = field(default=0.0)
 
@@ -87,6 +90,8 @@ class ImageMetadata:
             thumbnail_small=result.get("thumbnail_small"),
             thumbnail_medium=result.get("thumbnail_medium"),
             thumbnail_large=result.get("thumbnail_large"),
+
+            aspect_ratio=result.get("aspect_ratio"),
 
             # Note: "@search.score" is renamed to "score" in the class
             score=result.get("@search.score", 0.0)
@@ -154,6 +159,15 @@ class ConversationImagesUploadResponse:
     failed: int
     results: List[BulkImageUploadResult]
     message: str
+
+    def model_to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+@dataclass
+class ImageResponse:
+    image_id: str
+    url: str
+    aspect_ratio: Optional[float]
 
     def model_to_dict(self) -> Dict[str, Any]:
         return asdict(self)

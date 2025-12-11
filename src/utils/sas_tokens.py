@@ -31,7 +31,7 @@ class SASTokenGenerator:
                 container_name=container_name,
                 blob_name=blob_name,
                 permission=BlobSasPermissions(read=True),
-                expiry=datetime.utcnow() + timedelta(hours=expiry_hours)
+                expiry=datetime.utcnow() + timedelta(minutes=1)
             )
 
             blob_url = f"https://{Config.AZURE_STORAGE_ACCOUNT_NAME}.blob.core.windows.net/{container_name}/{blob_name}?{sas_token}"

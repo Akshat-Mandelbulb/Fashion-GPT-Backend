@@ -6,16 +6,19 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from werkzeug.datastructures import FileStorage
 
+from database import get_db
 from models.image_model import (BulkImageUploadResult, BulkUploadResponse,
                                 ConversationImagesUploadResponse,
-                                ImageMetadata, ImageUploadResponse)
+                                ImageMetadata, ImageResponse,
+                                ImageUploadResponse)
 from services import conversation_service
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
 from services.azure_vision_service import AzureVisionService
 from utils.constants import ErrorMessages
-from utils.exceptions import ValidationError
+from utils.exceptions import ResourceNotFoundError, ValidationError
 from utils.image_processing import ImageProcessor
+from utils.sas_tokens import SASTokenGenerator
 
 logger = logging.getLogger(__name__)
 
@@ -165,7 +168,8 @@ class ImagesService:
             original_blob=blob_name,
             thumbnail_small=thumbnail_blobs['small'],
             thumbnail_medium=thumbnail_blobs['medium'],
-            thumbnail_large=thumbnail_blobs['large']
+            thumbnail_large=thumbnail_blobs['large'],
+            aspect_ratio=aspect_ratio
         )
 
         logger.info("   Indexing document in Azure Search...")
@@ -308,3 +312,42 @@ class ImagesService:
         )
 
         return response
+
+    async def get_image_by_id(self, image_id: str):
+        """
+        Get an image by its ID.
+
+        Args:
+            image_id: The ID of the image to retrieve.
+
+        Returns:
+            ImageMetadata: The image metadata.
+        """
+        logger.info(f"Getting image by ID: {image_id}")
+        db = get_db()
+
+        conversation_images_collection = db["conversation_images"]
+        image = await conversation_images_collection.find_one({"image_id": image_id})
+
+        if image is None:
+            raise ResourceNotFoundError(message="Image not found")
+
+        blob_name = image_id + "." + image["filename"].split(".")[-1]
+        image_url = SASTokenGenerator.generate_sas_url(blob_name, "images")
+
+        aspect_ratio = image.get("aspect_ratio")
+
+        if aspect_ratio is None:
+            logger.info(f"Aspect ratio missing for image {image_id}. Calculating and updating DB.")
+            try:
+                aspect_ratio = ImageProcessor.get_aspect_ratio(image_url)
+                if aspect_ratio:
+                    await conversation_images_collection.update_one(
+                        {"image_id": image_id},
+                        {"$set": {"aspect_ratio": aspect_ratio}}
+                    )
+            except Exception as e:
+                logger.error(f"Failed to calculate aspect ratio for image {image_id}: {e}")
+                aspect_ratio = None
+
+        return ImageResponse(image_id=image_id, url=image_url, aspect_ratio=aspect_ratio)

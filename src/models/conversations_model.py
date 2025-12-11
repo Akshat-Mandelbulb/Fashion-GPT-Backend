@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Type
 
 from mongoengine import Document
-from mongoengine.fields import IntField, ListField, StringField
+from mongoengine.fields import FloatField, IntField, ListField, StringField
 from pydantic import BaseModel, Field
 from typing_extensions import Self
 
@@ -102,6 +102,7 @@ class ConversationImage(Document):
     description = StringField(default="")
     tags = ListField(default=[])
     colors = ListField(default=[])
+    aspect_ratio = FloatField(default=None)
     uploaded_at = IntField(default=lambda: int(datetime.now().timestamp()) * 1000)
 
     meta = {
