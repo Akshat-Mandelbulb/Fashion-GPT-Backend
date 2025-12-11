@@ -3,10 +3,11 @@ from typing import Optional
 
 from quart import jsonify, request
 
-from config import Config
 from models.message_model import MessageRole
-from services import messages_service
-from utils.constants import ErrorMessages
+from services.messages_service.add_conversation_message import \
+    add_conversation_message
+from services.messages_service.get_conversation_messages import \
+    get_conversation_messages
 from utils.exceptions import ValidationError
 from utils.helpers import to_camel_case_dict
 
@@ -39,7 +40,7 @@ class MessagesController:
             logger.warning("Missing 'query' field in request body.")
             raise ValidationError("Missing 'query' field in request body.")
 
-        user_message, assistant_message, new_conversation = await messages_service.add_conversation_message(
+        user_message, assistant_message, new_conversation = await add_conversation_message(
             text=query, conversation_id=conversationId, files=uploaded_files
         )
         logger.info("Successfully added message to conversation.")
@@ -65,7 +66,7 @@ class MessagesController:
         """
         logger.info(f"Received request to get messages for conversation: {conversationId}")
 
-        messages = await messages_service.get_conversation_messages(conversationId)
+        messages = await get_conversation_messages(conversationId)
         logger.info(f"Successfully retrieved {len(messages)} messages.")
 
         return jsonify(

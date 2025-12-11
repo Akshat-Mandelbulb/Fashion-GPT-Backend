@@ -1,9 +1,8 @@
 import asyncio
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple, cast
+from typing import Dict, List, Optional, Tuple, cast
 
-import pymongo
 from motor.motor_asyncio import AsyncIOMotorCollection
 from openai.types.chat import ChatCompletionMessageParam
 from werkzeug.datastructures import FileStorage
@@ -16,7 +15,8 @@ from models.message_model import Message, MessageRole
 from orchestrator.master_orchestrator import MasterOrchestrator
 from services import conversation_service
 from services.images_service import ImagesService
-from utils.exceptions import ResourceNotFoundError
+
+from .get_conversation_messages import get_conversation_messages
 
 logger = logging.getLogger(__name__)
 
@@ -120,40 +120,3 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
     response: Tuple[Message, Message, Optional[Conversation]] = (new_message, response_message, conversation if isNewConversation else None)
 
     return response
-
-
-async def get_conversation_messages(conversation_id: str) -> List[Message]:
-    """
-    Retrieves messages for a specific conversation.
-
-    Args:
-        conversation_id (str): The ID of the conversation.
-        limit (int): The number of messages to retrieve.
-        offset (int): The offset for pagination.
-
-    Returns:
-        Tuple[List[Message], int]: A tuple containing a list of message objects and the total count of messages.
-    """
-    db = get_db()
-    conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
-
-    conversation = await conversation_collection.find_one(filter={"_id": conversation_id})
-
-    if conversation is None:
-        logger.warning(f"Conversation not found: {conversation_id}")
-        raise ResourceNotFoundError(f"Conversation with ID {conversation_id} not found.")
-
-    messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
-
-    cursor = messages_collection.find(
-        {"conversation_id": conversation_id},
-        sort=[("created_at", pymongo.ASCENDING)],
-    )
-
-    message_list: List[Message] = []
-
-    async for document in cursor:
-        message = Message.from_document(document)
-        message_list.append(message)
-
-    return message_list
