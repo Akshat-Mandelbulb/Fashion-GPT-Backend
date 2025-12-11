@@ -19,6 +19,11 @@ dependencies = [
     "azure-storage-blob==12.27.1",
     "openai==2.8.1",
     "pillow==12.0.0",
+    "motor==3.7.1",
+    "quart==0.20.0",
+    "quart-cors==0.8.0",
+    "uvicorn==0.38.0",
+    "pytest-asyncio==1.3.0"
 ]
 requires-python = ">=3.10"
 
@@ -27,4 +32,9 @@ mypy_path = "src"
 python_version = "3.10"
 warn_return_any = true
 warn_unused_configs = true
-disable_error_code = ["no-untyped-def", "no-untyped-call", "import-untyped"]
+disable_error_code = [
+    "no-untyped-def",
+    "no-untyped-call",
+    "import-untyped",
+    "type-arg",
+]

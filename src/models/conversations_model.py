@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Type
 
 from mongoengine import Document
-from mongoengine.fields import IntField, ListField, StringField
+from mongoengine.fields import FloatField, IntField, ListField, StringField
 from pydantic import BaseModel, Field
 from typing_extensions import Self
 
@@ -18,14 +18,20 @@ class Conversation(Document):
     # Store the designer who owns/initiated the chat
     designer_id = StringField(default="Demo Designer", required=True)
 
-    created_at = IntField(default=int(datetime.now().timestamp()))
-    updated_at = IntField(default=int(datetime.now().timestamp()))
+    created_at = IntField(default=lambda: int(datetime.now().timestamp() * 1000))
+    updated_at = IntField(default=lambda: int(datetime.now().timestamp() * 1000))
+
+    message_count = IntField(default=0)
+    image_count = IntField(default=0)
 
     # Meta settings
     meta = {
         "collection": "conversations",
         # Create an index for faster lookup by designer
-        "indexes": ["designer_id"],
+        "indexes": [
+            "designer_id",
+            "-updated_at"
+        ],
         "auto_create_index": False,
     }
 
@@ -78,29 +84,29 @@ class Conversation(Document):
 
         return data_dict
 
-    def save(self, *args, **kwargs):
-        """Update the updated_at timestamp on every save."""
-        self.updated_at = int(datetime.now().timestamp())
-        return super(Conversation, self).save(*args, **kwargs)
-
-
 class ConversationImage(Document):
     _id = StringField(primary_key=True, default=lambda: str(uuid_lib.uuid4()))
     conversation_id = StringField(required=True)
     image_id = StringField(unique=True, required=True)
     filename = StringField(required=True)
     original_url = StringField(required=True)
+    expiry = IntField(default=None)
     thumbnail_small_url = StringField(default="")
     thumbnail_medium_url = StringField(default="")
     thumbnail_large_url = StringField(default="")
     description = StringField(default="")
     tags = ListField(default=[])
     colors = ListField(default=[])
-    uploaded_at = IntField(default=int(datetime.now().timestamp()))
+    aspect_ratio = FloatField(default=None)
+    uploaded_at = IntField(default=lambda: int(datetime.now().timestamp()) * 1000)
 
     meta = {
         "collection": "conversation_images",
-        "indexes": ["conversation_id", "image_id"],
+        "indexes": [
+            "conversation_id",
+            "image_id",
+            [("conversation_id", 1), ("uploaded_at", -1)]
+        ],
         "auto_create_index": False,
     }
 

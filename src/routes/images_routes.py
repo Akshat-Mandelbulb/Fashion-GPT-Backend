@@ -1,6 +1,6 @@
 import logging
 
-from flask import Blueprint
+from quart import Blueprint
 
 from controllers.images_controller import ImagesController
 
@@ -23,7 +23,7 @@ async def upload_images():
     logger.info("📡 Endpoint hit: POST /images/upload")
     return await ImagesController.upload_images()
 
-@images_bp.post("bulk-upload")
+@images_bp.post("/bulk-upload")
 async def bulk_upload_images():
     """
     Route to bulk upload images.
@@ -37,3 +37,17 @@ async def bulk_upload_images():
     """
     logger.info("📡 Endpoint hit: POST /images/bulk-upload")
     return await ImagesController.bulk_upload_images()
+
+@images_bp.get("/<string:imageId>")
+async def get_image_by_id(imageId: str):
+    """
+    Route to get an image by its ID.
+
+    Args:
+        imageId: The ID of the image to retrieve.
+
+    Returns:
+        JSON response with the image details.
+    """
+    logger.info("📡 Endpoint hit: GET /images/image/{imageId}")
+    return await ImagesController.get_image_by_id(imageId)

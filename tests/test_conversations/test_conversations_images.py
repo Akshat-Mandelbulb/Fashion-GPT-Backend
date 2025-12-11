@@ -41,8 +41,8 @@ def mock_azure_services(monkeypatch):
     mock_analysis.description = "A test image description"
     mock_analysis.colors = ["red", "blue"]
     mock_analysis.tags = ["fashion", "test"]
-    # Make analyze_fashion_image_async an mock
-    mock_vision_instance.analyze_fashion_image_async = AsyncMock(return_value=mock_analysis)
+    # Make analyze_fashion_image a mock
+    mock_vision_instance.analyze_fashion_image = AsyncMock(return_value=mock_analysis)
 
     mock_metadata = MagicMock()
     mock_metadata.item_type = "dress"
@@ -73,7 +73,7 @@ def mock_conversation_service(monkeypatch):
     """
     Mock conversation_service.
     """
-    mock_service = MagicMock()
+    mock_service = AsyncMock()
     monkeypatch.setattr("services.images_service.conversation_service", mock_service)
     return mock_service
 
@@ -183,7 +183,7 @@ def test_upload_conversation_images_all_files_success(client, mock_azure_service
     mock_conversation_service.get_conversation_by_id.return_value = mock_conversation
 
     # Mock add_conversation_image to verify it's called
-    mock_conversation_service.add_conversation_image = MagicMock()
+    mock_conversation_service.add_conversation_image = AsyncMock()
 
     data = {
         "files": [
@@ -286,35 +286,24 @@ def test_upload_conversation_images_mixed_service_failure(client, mock_azure_ser
     mock_conversation_service.get_conversation_by_id.return_value = mock_conversation
 
     # Setup Vision service to fail for the second call
-    # We need to control the side_effect of analyze_fashion_image_async
-    # It's an AsyncMock, so side_effect can be an iterable of return values or exceptions
+    # We need to control the side_effect of analyze_fashion_image
+    # It's a AsyncMock (sync), so side_effect can be an iterable of return values or exceptions
 
     mock_vision = mock_azure_services["vision"]
 
     # Create a success result
-    success_analysis = MagicMock()
+    success_analysis = AsyncMock()
     success_analysis.description = "Success"
     success_analysis.colors = []
     success_analysis.tags = []
 
     # We have 3 files. 1st success, 2nd fail, 3rd success.
-    # Note: asyncio.gather runs concurrently, so order is not strictly guaranteed in execution start,
-    # but the side_effect iterator is consumed in order of call.
-    # Since we await gather, all tasks start.
-    # To reliably fail specific file, we might need to inspect the arg, but side_effect iterable is usually enough if processed in batch.
-    # However, since it's concurrent, the order they hit the mock might vary?
-    # Actually, `[process_single(f) for f in files]` creates coroutines in order.
-    # `asyncio.gather` schedules them.
-    # Let's try side_effect with exception.
-
-    def side_effect(sas_url):
-        if "fail" in sas_url: # We can control sas_url via storage mock or just use a counter
-            raise Exception("Service Down")
-        return success_analysis
-
-    # Better: Mock storage to return specific blob names/urls based on filename,
-    # and then vision to fail based on that URL.
-    # But storage.upload_image is called first.
+    # Since we are using ThreadPoolExecutor, the order of execution is not guaranteed.
+    # However, we can use the side_effect to raise exception based on input or just sequence if we assume order.
+    # ThreadPoolExecutor usually starts tasks in order, but completion varies.
+    # But here we are mocking the service call inside the thread.
+    # Let's use side_effect with a function that checks the argument (sas_url)
+    # But sas_url is generated from blob_name.
 
     mock_storage = mock_azure_services["storage"]
     mock_storage.upload_image.side_effect = [
@@ -322,7 +311,12 @@ def test_upload_conversation_images_mixed_service_failure(client, mock_azure_ser
     ]
     mock_storage.generate_sas_url.side_effect = lambda blob, container, expiry_hours: f"http://{blob}"
 
-    mock_vision.analyze_fashion_image_async.side_effect = side_effect
+    def side_effect(sas_url):
+        if "blob_fail" in sas_url:
+            raise Exception("Service Down")
+        return success_analysis
+
+    mock_vision.analyze_fashion_image.side_effect = side_effect
 
     data = {
         "files": [
@@ -355,7 +349,7 @@ def test_upload_conversation_images_callback_verification(client, mock_azure_ser
     mock_conversation = Conversation(title="Test Conv", designer_id="designer_123")
     mock_conversation._id = conversation_id
     mock_conversation_service.get_conversation_by_id.return_value = mock_conversation
-    mock_conversation_service.add_conversation_image = MagicMock()
+    mock_conversation_service.add_conversation_image = AsyncMock()
 
     data = {
         "files": [create_file_storage("img1.jpg")]

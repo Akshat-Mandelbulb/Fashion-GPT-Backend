@@ -9,6 +9,7 @@ from azure.search.documents.indexes.models import (SearchableField,
                                                    SearchIndex, SimpleField)
 
 from config import Config
+from models.image_model import ImageMetadata
 
 logger = logging.getLogger(__name__)
 
@@ -80,11 +81,12 @@ class AzureSearchService:
             logger.error(f"Error creating index {index_name}: {str(e)}", exc_info=True)
             raise e
 
-    def index_document(self, document: Dict[Any, Any]):
+    def index_document(self, document:ImageMetadata):
         """Index a fashion item document"""
         try:
-            self.search_client.upload_documents(documents=[document])
-            logger.info(f"Indexed document: {document.get('image_id')}")
+            print("document", document.model_to_dict())
+            self.search_client.upload_documents(documents=[document.model_to_dict()])
+            logger.info(f"Indexed document: {document.image_id}")
         except Exception as e:
             logger.error(f"Error indexing document: {str(e)}", exc_info=True)
             raise e

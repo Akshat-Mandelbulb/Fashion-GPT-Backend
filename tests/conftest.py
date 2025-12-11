@@ -7,6 +7,11 @@ import pytest
 # Add src to python path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../src")))
 
+
+def pytest_configure(config):
+    """Configure pytest to use asyncio for async tests."""
+    config.option.asyncio_mode = "auto"
+
 from app import create_app
 from config import Config
 from database import close_db
@@ -28,8 +33,7 @@ def app():
         yield app
 
         # Cleanup after tests
-        with app.app_context():
-            close_db()
+        close_db()
 
 
 @pytest.fixture

@@ -1,19 +1,19 @@
+import asyncio
 import logging
 from typing import Optional
 
-from pymongo import MongoClient
-from pymongo.database import Database
+from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 
 from config import Config
 from utils.exceptions import DatabaseConnectionError
 
 logger = logging.getLogger(__name__)
 
-client: Optional[MongoClient] = None
-db: Optional[Database] = None
+client: Optional[AsyncIOMotorClient] = None
+db: Optional[AsyncIOMotorDatabase] = None
 
 
-def init_db() -> Database:
+def init_db() -> AsyncIOMotorDatabase:
     """
     Initializes the MongoDB connection and sets the global db object.
 
@@ -26,7 +26,7 @@ def init_db() -> Database:
     if client is None:
         try:
             # Connect to MongoDB using the URI
-            client = MongoClient(Config.MONGO_URI)
+            client = AsyncIOMotorClient(Config.MONGO_URI)
             # Assign the specific database
             db = client.get_database()
             logger.info("MongoDB connection successful.")
@@ -51,13 +51,13 @@ def close_db(e=None):
     global db
 
     # Close the client if it's open
-    # if isinstance(client, MongoClient):
-    #     try:
-    #         # 2. Call the client's close method
-    #         client.close()
-    #     except Exception:
-    #         # Ignore exceptions during close, as the main goal is to free the socket.
-    #         pass
+    if isinstance(client, AsyncIOMotorClient):
+        try:
+            # 2. Call the client's close method
+            client.close()
+        except Exception:
+            # Ignore exceptions during close, as the main goal is to free the socket.
+            pass
 
     # Clear both client and db references
     client = None
@@ -65,14 +65,29 @@ def close_db(e=None):
     logger.info("MongoDB connection closed.")
 
 
-def get_db() -> Database:
+def get_db() -> AsyncIOMotorDatabase:
     """
     Returns the current MongoDB database object.
-
-    Returns:
-        Optional[Database]: The MongoDB database object.
+    Checks if the connected client belongs to the current running loop.
     """
-    # Ensure the connection is initialized if it hasn't been already
+    global client, db
+
+    # 1. Get the current loop running this specific request
+    try:
+        current_loop = asyncio.get_running_loop()
+    except RuntimeError:
+        current_loop = None
+
+    # 2. Check if we have a client, and if it's attached to the WRONG loop
+    if client is not None:
+        if client.io_loop != current_loop:
+            logger.warning("⚠️ Loop mismatch detected (Main Loop vs Request Loop). Reconnecting...")
+            client.close()
+            client = None
+            db = None
+
+    # 3. Re-initialize if necessary
     if db is None:
         return init_db()
+
     return db

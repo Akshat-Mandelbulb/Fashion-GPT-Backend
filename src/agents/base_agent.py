@@ -4,7 +4,7 @@ from typing import Dict, List, Optional, TypedDict, final
 
 from openai.types.chat import ChatCompletionMessageParam
 
-from models.image_model import ImageMetadata
+from models.image_model import BulkImageUploadResult
 
 
 @final
@@ -16,14 +16,14 @@ class AgentType(Enum):
 class ProcessQueryReturnType(TypedDict):
     answer: str
     tokens_used: int
-    images: List[ImageMetadata]
+    images: List[BulkImageUploadResult]
     agent_type: AgentType
 
 class BaseAgent(ABC):
     """Abstract Base Class for all specialized agents."""
 
     @abstractmethod
-    def process_query(self, user_query: str, conversation_history: List[ChatCompletionMessageParam] = []) -> ProcessQueryReturnType:
+    async def process_query(self, user_query: str, conversation_history: List[ChatCompletionMessageParam] = [], images: Optional[List[BulkImageUploadResult]] = None) -> ProcessQueryReturnType:
         """
         Processes a query and returns a structured response.
 

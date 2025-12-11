@@ -1,17 +1,19 @@
+import asyncio
 import logging
 from typing import Any, Dict, List, Optional, Tuple
 
-from pymongo.collection import Collection
+from motor.motor_asyncio import AsyncIOMotorCollection
 
 from database import get_db
 from models.conversations_model import Conversation, ConversationImage
+from models.image_model import ExtraImageMetadata, ImageMetadata
 from utils.constants import ErrorMessages
 from utils.exceptions import ResourceNotFoundError, ValidationError
 
 logger = logging.getLogger(__name__)
 
 
-def get_conversations(limit: int, offset: int) -> Tuple[List[Conversation], int]:
+async def get_conversations(limit: int, offset: int) -> Tuple[List[Conversation], int]:
     """
     Retrieves a list of conversations with pagination.
 
@@ -23,11 +25,10 @@ def get_conversations(limit: int, offset: int) -> Tuple[List[Conversation], int]
         Tuple[List[Conversation], int]: A tuple containing the list of conversations and the total count.
     """
     db = get_db()
-    # db is guaranteed to be not None or raise DatabaseConnectionError from get_db -> init_db
 
-    conversation_collection: Collection = db["conversations"]
+    conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
 
-    num_of_documents = conversation_collection.count_documents({})
+    num_of_documents = await conversation_collection.count_documents({})
 
     # If there are no documents
     if num_of_documents == 0:
@@ -39,19 +40,19 @@ def get_conversations(limit: int, offset: int) -> Tuple[List[Conversation], int]
         return [], 0
 
     # Find conversations with pagination
-    cursor = conversation_collection.find(skip=offset, limit=limit)
+    cursor = conversation_collection.find(skip=offset, limit=limit).sort("updated_at", -1)
 
     conversation_list: List[Conversation] = []
 
     # Convert cursor to list of Conversation objects
-    for document in cursor:
+    async for document in cursor:
         conversation_instance = Conversation.from_document(document)
         conversation_list.append(conversation_instance)
 
     return conversation_list, num_of_documents
 
 
-def get_conversation_by_id(id: str) -> Conversation:
+async def get_conversation_by_id(id: str) -> Conversation:
     """
     Retrieves a specific conversation by its ID.
 
@@ -62,9 +63,9 @@ def get_conversation_by_id(id: str) -> Conversation:
         Conversation: The conversation object.
     """
     db = get_db()
-    conversation_collection = db["conversations"]
+    conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
 
-    document = conversation_collection.find_one({"_id": id})
+    document = await conversation_collection.find_one({"_id": id})
 
     if document:
         return Conversation.from_document(document)
@@ -75,7 +76,7 @@ def get_conversation_by_id(id: str) -> Conversation:
     )
 
 
-def create_conversation(
+async def create_conversation(
     title: Optional[str] = None, designer_id: Optional[str] = None
 ) -> Conversation:
     """
@@ -89,14 +90,17 @@ def create_conversation(
         Conversation: The created conversation object.
     """
     db = get_db()
-    conversation_collection = db["conversations"]
+    conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
+
     new_conversation = Conversation(title=title, designer_id=designer_id)
-    conversation_collection.insert_one(new_conversation.model_to_dict(_id_check=False))
+
+    await conversation_collection.insert_one(new_conversation.model_to_dict(_id_check=False))
+
     logger.info(f"Created new conversation: {new_conversation._id}")
     return new_conversation
 
 
-def delete_conversation(id: str) -> bool:
+async def delete_conversation(id: str) -> bool:
     """
     Deletes a conversation by its ID.
 
@@ -111,11 +115,14 @@ def delete_conversation(id: str) -> bool:
     # Check if conversation exists first (optional, but good for specific error)
     # Or rely on delete_one result.
 
-    messages_collection = db["messages"]
-    messages_collection.delete_many({"conversationId": id})
+    messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
+    conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
 
-    conversation_collection = db["conversations"]
-    result = conversation_collection.delete_one({"_id": id})
+    # Execute deletions in parallel
+    _, result = await asyncio.gather(
+        messages_collection.delete_many({"conversation_id": id}),
+        conversation_collection.delete_one({"_id": id})
+    )
 
     if result.deleted_count > 0:
         logger.info(f"Deleted conversation: {id}")
@@ -127,25 +134,31 @@ def delete_conversation(id: str) -> bool:
     )
 
 
-def add_conversation_image(conversation_id: str, image_data: Dict[str, Any]) -> ConversationImage:
+async def add_conversation_image(conversation_id: str, image_data: ImageMetadata, extra_metadata: ExtraImageMetadata) -> ConversationImage:
     """Add an image to a conversation"""
     db = get_db()
 
     image = ConversationImage(
         conversation_id=conversation_id,
-        image_id=image_data['image_id'],
-        filename=image_data['filename'],
-        original_url=image_data['original_url'],
-        thumbnail_small_url=image_data.get('thumbnail_small_url'),
-        thumbnail_medium_url=image_data.get('thumbnail_medium_url'),
-        thumbnail_large_url=image_data.get('thumbnail_large_url'),
-        description=image_data.get('description'),
-        tags=image_data.get('tags'),
-        colors=image_data.get('colors')
+        image_id=image_data.image_id,
+        filename=image_data.filename,
+        original_url=image_data.image_url,
+        expiry=extra_metadata.expiry,
+        thumbnail_small_url=image_data.thumbnail_small,
+        thumbnail_medium_url=image_data.thumbnail_medium,
+        thumbnail_large_url=image_data.thumbnail_large,
+        description=image_data.description,
+        tags=image_data.tags,
+        colors=image_data.colors,
+        aspect_ratio=extra_metadata.aspect_ratio
     )
 
-    conversation_images_collection = db["conversation_images"]
+    conversation_images_collection: AsyncIOMotorCollection = db.get_collection("conversation_images")
+    conversations_collection: AsyncIOMotorCollection = db.get_collection("conversations")
 
-    conversation_images_collection.insert_one(image.model_to_dict(_id_check=False))
+    await asyncio.gather(
+        conversation_images_collection.insert_one(image.model_to_dict(_id_check=False)),
+        conversations_collection.update_one({"_id": conversation_id}, {"$inc": {"image_count": 1}})
+    )
 
     return image

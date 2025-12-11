@@ -1,9 +1,12 @@
 import logging
 from typing import Optional
 
-from flask import jsonify, request
+from quart import jsonify, request
 
+from config import Config
+from models.message_model import MessageRole
 from services import messages_service
+from utils.constants import ErrorMessages
 from utils.exceptions import ValidationError
 from utils.helpers import to_camel_case_dict
 
@@ -12,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 class MessagesController:
     @staticmethod
-    def add_conversation_message(conversationId: Optional[str] = None):
+    async def add_conversation_message(conversationId: Optional[str] = None):
         """
         Adds a message to a conversation.
 
@@ -24,24 +27,33 @@ class MessagesController:
         """
         logger.info(f"Received request to add message. Conversation ID: {conversationId}")
         # Exceptions will be caught by global error handler
-        requestData = request.get_json()
-        if not requestData:
+        form = await request.form
+        files = await request.files
+        uploaded_files = files.getlist("files")
+        if not form:
             raise ValidationError("Request body is missing or invalid JSON.")
 
-        query = requestData.get("query")
+        query = form.get("query")
 
         if not query:
             logger.warning("Missing 'query' field in request body.")
             raise ValidationError("Missing 'query' field in request body.")
 
-        new_message = messages_service.add_conversation_message(
-            text=requestData["query"], conversation_id=conversationId
+        user_message, assistant_message, new_conversation = await messages_service.add_conversation_message(
+            text=query, conversation_id=conversationId, files=uploaded_files
         )
         logger.info("Successfully added message to conversation.")
-        return jsonify({"success": True, "data": to_camel_case_dict(new_message.model_to_dict())})
+        return jsonify({
+            "success": True,
+            "data": to_camel_case_dict({
+                MessageRole.USER.value: user_message.model_to_dict(),
+                MessageRole.ASSISTANT.value: assistant_message.model_to_dict(),
+                "newConversation": new_conversation.model_to_dict() if new_conversation else None
+            })
+        })
 
     @staticmethod
-    def get_conversation_messages(conversationId: str):
+    async def get_conversation_messages(conversationId: str):
         """
         Retrieves messages for a specific conversation.
 
@@ -52,9 +64,10 @@ class MessagesController:
             Response: JSON response containing the list of messages.
         """
         logger.info(f"Received request to get messages for conversation: {conversationId}")
-        # Exceptions will be caught by global error handler
-        messages = messages_service.get_conversation_messages(conversation_id=conversationId)
+
+        messages = await messages_service.get_conversation_messages(conversationId)
         logger.info(f"Successfully retrieved {len(messages)} messages.")
+
         return jsonify(
             {"success": True, "data": [to_camel_case_dict(message.model_to_dict()) for message in messages]}
         )

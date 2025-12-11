@@ -1,10 +1,12 @@
-from typing import Dict, Iterable, List, Optional
+from typing import Awaitable, Dict, Iterable, List, Optional
 
-from openai.types.chat import ChatCompletionMessageParam
+from openai.types.chat import (ChatCompletionContentPartParam,
+                               ChatCompletionMessageParam)
 
 from agents.base_agent import AgentType, BaseAgent, ProcessQueryReturnType
 from agents.fashion_agent import FashionAgent
 from agents.generic_agent import GenericAgent
+from models.image_model import BulkImageUploadResult
 from services.azure_openai_service import AzureOpenAIService
 
 
@@ -23,7 +25,7 @@ class MasterOrchestrator(BaseAgent):
             AgentType.FASHION: FashionAgent(openai_service=self.openai_service, conversation_id=conversation_id)
         }
 
-    def classify_query_agent(self, user_query: str) -> AgentType:
+    async def classify_query_agent(self, user_query: str, images: Optional[List[BulkImageUploadResult]] = None) -> AgentType:
         """
         Master Agent: Classify if query is generic or fashion-related
 
@@ -31,23 +33,35 @@ class MasterOrchestrator(BaseAgent):
             "generic" or "fashion"
         """
         try:
-            classification_prompt = f"""You are a query classifier for a fashion AI assistant.
-            Classify the following user query as either "generic" or "fashion".
+            classification_prompt = f"""You are a strict query classifier for a fashion AI.
+            Analyze BOTH the text and the image (if provided).
 
-            Generic queries: greetings (hi, hello), general conversation, thank you, etc.
-            Fashion queries: questions about clothes, colors, styles, outfits, images, fashion advice, etc.
+            Respond with 'fashion' ONLY if ALL conditions are met:
+            1. The text is asking about fashion, clothes, or style.
+            2. The image (if present) contains fashion-related items (clothing, accessories, footwear).
+            3. The text and the image are contextually relevant to each other.
 
-            User query: "{user_query}"
+            Respond with 'generic' if:
+            - The text is not about fashion.
+            - The image is NOT fashion-related (e.g., cars, food, documents), even if the text IS about fashion.
+            - There is a mismatch between text and image.
 
-            Respond with ONLY one word: "generic" or "fashion"
+            Respond with ONLY one word: 'generic' or 'fashion'.
             """
+
+            content: List[ChatCompletionContentPartParam] = [{"type": "text", "text": classification_prompt}, {"type": "text", "text": user_query}]
+
+            if images is not None:
+                for image in images:
+                    if image.thumbnail_url:
+                        content.append({"type": "image_url", "image_url": {"url": image.thumbnail_url}})
 
             messages: Iterable[ChatCompletionMessageParam] = [
                 {"role": "system", "content": "You are a query classifier. Respond with only 'generic' or 'fashion'."},
-                {"role": "user", "content": classification_prompt}
+                {"role": "user", "content": content}
             ]
 
-            response, _ = self.openai_service.chat_completion_text(messages, max_tokens=10)
+            response, _ = await self.openai_service.chat_completion_text(messages, max_tokens=10)
 
             classification = response.strip().lower()
 
@@ -58,12 +72,12 @@ class MasterOrchestrator(BaseAgent):
         except Exception as e:
             return AgentType.FASHION
 
-    def process_query(self, user_query: str, conversation_history: List[ChatCompletionMessageParam] = []) -> ProcessQueryReturnType:
+    async def process_query(self, user_query: str, conversation_history: List[ChatCompletionMessageParam] = [], images: Optional[List[BulkImageUploadResult]] = None) -> ProcessQueryReturnType:
         """
         Main orchestration method: classifies the query and delegates execution.
         """
-        query_agent = self.classify_query_agent(user_query=user_query)
+        query_agent = await self.classify_query_agent(user_query=user_query, images=images)
 
         agent = self.agents.get(query_agent) or self.agents[AgentType.GENERIC]
 
-        return agent.process_query(user_query, conversation_history)
+        return await agent.process_query(user_query, conversation_history, images=images)
