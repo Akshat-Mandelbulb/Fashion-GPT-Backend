@@ -27,6 +27,7 @@ repos:
       - id: mypy
         name: mypy
         entry: mypy
+        language: system
         types: [python]
         args: ["--strict"]
 
@@ -34,7 +35,7 @@ repos:
     rev: v2.3.1
     hooks:
       - id: autoflake
-        # args: [--remove-all-unused-imports, --in-place]
+        args: [--remove-all-unused-imports, --in-place]
 
   # # 🧪 Local Hook for Running Pytest
   # - repo: local

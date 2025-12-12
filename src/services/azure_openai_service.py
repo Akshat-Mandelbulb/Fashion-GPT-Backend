@@ -17,7 +17,6 @@ class AzureOpenAIService:
             api_key=Config.AZURE_OPENAI_KEY,
             api_version=Config.AZURE_OPENAI_API_VERSION
         )
-        pass
 
     async def chat_completion_text(self, messages: Iterable[ChatCompletionMessageParam], max_tokens: int = 800) -> Tuple[str,int]:
         """
@@ -43,7 +42,6 @@ class AzureOpenAIService:
 
             if response.usage is not None:
                 tokens_used = response.usage.total_tokens
-                pass
 
             logger.info(f"GPT-4 text completion Tokens Used: {tokens_used}")
 

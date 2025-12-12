@@ -1,11 +1,9 @@
 import uuid
-from datetime import datetime
 from typing import Any, Dict, List, Optional, Type
 
 from mongoengine import Document
 from mongoengine.fields import (FloatField, IntField, ListField, StringField,
                                 UUIDField)
-from pydantic import BaseModel, Field
 from typing_extensions import Self
 
 from utils.datetime import getCurrentEpochInUTC

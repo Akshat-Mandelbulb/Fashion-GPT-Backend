@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 from motor.motor_asyncio import AsyncIOMotorCollection
 
@@ -8,7 +8,7 @@ from database import get_db
 from models.conversations_model import Conversation, ConversationImage
 from models.image_model import ExtraImageMetadata, ImageMetadata
 from utils.constants import ErrorMessages
-from utils.exceptions import ResourceNotFoundError, ValidationError
+from utils.exceptions import ResourceNotFoundError
 
 logger = logging.getLogger(__name__)
 
