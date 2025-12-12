@@ -3,6 +3,7 @@ from quart_cors import cors
 
 from config import Config
 from database import close_db, init_db
+from routes.collections_routes import collection_bp
 from routes.conversations_routes import conversation_bp
 from routes.images_routes import images_bp
 from utils.constants import ErrorCodes
@@ -43,6 +44,7 @@ def create_app() -> Quart:
     # NOTE: Ensure your blueprints are also imported from 'quart' inside those files
     api_v1.register_blueprint(conversation_bp)
     api_v1.register_blueprint(images_bp)
+    api_v1.register_blueprint(collection_bp)
 
     app.register_blueprint(api_v1)
     logger.info("Blueprints registered.")
