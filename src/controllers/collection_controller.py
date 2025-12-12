@@ -86,3 +86,23 @@ class CollectionsController:
         collection = await collections_service.get_collection_by_id(collection_id)
         logger.info(f"Successfully retrieved collection: {collection_id}")
         return jsonify({"success": True, "data": to_camel_case_dict(collection.model_to_dict())}), 200
+
+    @staticmethod
+    async def delete_collection(collection_id: str):
+        """
+        Deletes a collection by its ID.
+
+        Args:
+            collection_id (str): The ID of the collection to delete.
+
+        Returns:
+            Response: JSON response indicating success or failure.
+        """
+        logger.info(f"Received request to delete collection: {collection_id}")
+        # Exceptions will be caught by global error handler
+        await collections_service.delete_collection(collection_id)
+        logger.info(f"Successfully deleted collection: {collection_id}")
+        return (
+            "",
+            204,
+        )

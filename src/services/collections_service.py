@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from typing import List, Optional, Tuple
 
@@ -66,6 +67,39 @@ async def get_collection_by_id(collection_id: str) -> Collection:
         return Collection.from_document(document)
 
     logger.warning(f"Collection not found: {collection_id}")
+    raise ResourceNotFoundError(
+        ErrorMessages.RESOURCE_NOT_FOUND.format(id=collection_id)
+    )
+
+async def delete_collection(collection_id: str) -> bool:
+    """
+    Deletes a collection by its ID.
+
+    Args:
+        collection_id (str): The ID of the collection to delete.
+
+    Returns:
+        bool: True if the collection was deleted, False otherwise.
+    """
+    db = get_db()
+
+    # Check if collection exists first (optional, but good for specific error)
+    # Or rely on delete_one result.
+
+    collections_images_collection = db.get_collection("collections_images")
+    collection_collection = db.get_collection("collections")
+
+    # Execute deletions in parallel
+    _, result = await asyncio.gather(
+        collections_images_collection.delete_many({"collection_id": collection_id}),
+        collection_collection.delete_one({"collection_id": collection_id})
+    )
+
+    if result.deleted_count > 0:
+        logger.info(f"Deleted collection: {collection_id}")
+        return True
+
+    logger.warning(f"collection not found for deletion: {collection_id}")
     raise ResourceNotFoundError(
         ErrorMessages.RESOURCE_NOT_FOUND.format(id=collection_id)
     )

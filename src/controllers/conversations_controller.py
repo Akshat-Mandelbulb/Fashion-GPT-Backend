@@ -3,7 +3,7 @@ import logging
 from quart import jsonify, request
 
 from services import conversation_service
-from utils.constants import ErrorMessages, SuccessMessages
+from utils.constants import ErrorMessages
 from utils.exceptions import ValidationError
 from utils.helpers import to_camel_case_dict
 
@@ -113,6 +113,6 @@ class ConversationsController:
         await conversation_service.delete_conversation(conversation_id)
         logger.info(f"Successfully deleted conversation: {conversation_id}")
         return (
-            jsonify({"success": True, "data": SuccessMessages.CONVERSATION_DELETED}),
+            "",
             204,
         )

@@ -28,9 +28,3 @@ class ErrorMessages:
     NO_SELECTED_FILE = "No selected file"
     INVALID_IMAGE_TYPE = "File must be an image"
     IMAGE_SIZE_LIMIT_EXCEEDED = "Image must be less than 10MB"
-
-class SuccessMessages:
-    """
-    Constants for success messages.
-    """
-    CONVERSATION_DELETED = "Conversation deleted successfully"
