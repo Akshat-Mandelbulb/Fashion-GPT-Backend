@@ -175,7 +175,7 @@ class FashionAgent(BaseAgent):
                 if not thumbnail_blob_name:
                     continue
 
-                thumbnail_url = self.storage_service.generate_sas_url(blob_name=thumbnail_blob_name, container="thumbnails", expiry_hours=24)
+                thumbnail_url, _ = self.storage_service.generate_sas_url(blob_name=thumbnail_blob_name, container="thumbnails", expiry_hours=24)
 
                 image = BulkImageUploadResult(filename=item.get("filename", ""), status="success", message="Image uploaded and processed successfully", thumbnail_url=thumbnail_url)
 

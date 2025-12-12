@@ -1,4 +1,4 @@
-from typing import Awaitable, Dict, Iterable, List, Optional
+from typing import Iterable, List, Optional
 
 from openai.types.chat import (ChatCompletionContentPartParam,
                                ChatCompletionMessageParam)

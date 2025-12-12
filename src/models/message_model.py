@@ -1,11 +1,11 @@
-import uuid as uuid_lib
+import uuid
 from datetime import datetime
 from enum import Enum
 from typing import Any, Dict, List, Optional, Type, final
 
 from mongoengine import Document
 from mongoengine.fields import (DictField, EnumField, IntField, ListField,
-                                StringField)
+                                StringField, UUIDField)
 from typing_extensions import Self
 
 from .image_model import BulkImageUploadResult
@@ -22,7 +22,7 @@ class MessageRole(Enum):
 class Message(Document):
     """MongoEngine Document for the 'messages' collection."""
 
-    _id = StringField(primary_key=True, default=lambda: str(uuid_lib.uuid4()))
+    message_id = UUIDField(default=uuid.uuid4, binary=False, unique=True)
     conversation_id = StringField(required=True)
     role = EnumField(MessageRole, required=True)
     text = StringField(required=True)
@@ -33,6 +33,7 @@ class Message(Document):
     meta = {
         "collection": "messages",
         "indexes": [
+            "message_id",
             "conversation_id",
             [("conversation_id", 1), ("created_at", 1)]
         ],
@@ -51,14 +52,15 @@ class Message(Document):
             An instance of the Message class.
         """
 
-        # Instantiate the model using the remaining dictionary fields as keyword arguments.
-        #    Note: This does not validate against schema unless explicitly configured.
+        if "_id" in document:
+            document.pop("_id")
+
         instance = cls(**document)
 
         return instance
 
     def model_to_dict(
-        self, ignore_keys: Optional[List[str]] = [], _id_check: Optional[bool] = True
+        self, ignore_keys: Optional[List[str]] = []
     ) -> Dict[str, Any]:
         """Convert the MongoEngine Document to a dictionary."""
         # 1. Convert the MongoEngine Document instance to a BSON-aware dictionary (SON).
@@ -69,21 +71,10 @@ class Message(Document):
         #    We use to_dict() here, which is safer than casting dict(bson_data).
         data_dict = bson_data.to_dict()
 
-        # 3. Add the 'id' field, converting the BSON '_id' to a string.
-        #    This is standard practice for APIs.
-        if _id_check and "_id" in data_dict:
-            if "id" not in data_dict:
-                data_dict["id"] = str(data_dict.pop("_id"))
-            else:
-                data_dict.pop("_id")
-
-        # 4. Handle the ignore_keys list.
+        # 3. Handle the ignore_keys list.
         if ignore_keys:
             for key in ignore_keys:
-                # We check both the standard field name and the new 'id' field
                 if key in data_dict:
                     del data_dict[key]
-                elif key == "id" and "id" in data_dict:
-                    del data_dict["id"]
 
         return data_dict

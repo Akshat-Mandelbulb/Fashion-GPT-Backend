@@ -1,6 +1,6 @@
 import logging
 from io import BytesIO
-from typing import Dict, Optional, Tuple
+from typing import Dict, Optional
 
 import requests
 from PIL import Image

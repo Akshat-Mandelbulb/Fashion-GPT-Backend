@@ -1,5 +1,5 @@
 from logging import getLogger
-from typing import Coroutine, Dict, Iterable, List, Optional
+from typing import List, Optional
 
 from openai.types.chat import ChatCompletionMessageParam
 

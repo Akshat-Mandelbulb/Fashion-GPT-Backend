@@ -1,7 +1,6 @@
 import asyncio
 import logging
-from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple, cast
+from typing import Dict, List, Optional, Tuple, cast
 
 import pymongo
 from motor.motor_asyncio import AsyncIOMotorCollection
@@ -16,6 +15,7 @@ from models.message_model import Message, MessageRole
 from orchestrator.master_orchestrator import MasterOrchestrator
 from services import conversation_service
 from services.images_service import ImagesService
+from utils.datetime import getCurrentEpochInUTC
 from utils.exceptions import ResourceNotFoundError
 
 logger = logging.getLogger(__name__)
@@ -42,7 +42,7 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
 
     if conversation_id is not None:
         # 2. Attempt to find the existing conversation
-        conversation_dict = await conversation_collection.find_one(filter={"_id": conversation_id})
+        conversation_dict = await conversation_collection.find_one(filter={"conversation_id": conversation_id})
 
         if conversation_dict is not None:
             # 3. If found, load it
@@ -53,14 +53,14 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
         # 5. Create a new conversation
         logger.info("Creating new conversation for message.")
         conversation = await conversation_service.create_conversation()
-        conversation_id = conversation._id
+        conversation_id = conversation.get_id()
         isNewConversation = True
 
     image_service = ImagesService()
 
     images: List[BulkImageUploadResult] = []
 
-    if files is not None:
+    if files is not None and len(files) > 0:
         assert conversation_id is not None
         upload_response = await image_service.upload_conversation_images(conversation_id, files)
         images = [result for result in upload_response.results if result.status == "success"]
@@ -87,18 +87,15 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
 
     response_message = Message(conversation_id=conversation_id, role=MessageRole.ASSISTANT.value, text=processed_query["answer"], images=[img.model_to_dict_for_response() for img in processed_query["images"]])
 
-    # Calculate current timestamp for updated_at
-    current_time = int(datetime.now().timestamp() * 1000)
-
     update_conversation_ops: Dict[str, Dict[str, int | str]] = {
         "$inc": {"message_count": 2, "image_count": len(images) + len(processed_query["images"])},
-        "$set": {"updated_at": current_time}
+        "$set": {"updated_at": getCurrentEpochInUTC()}
     }
 
     # Update local conversation object to reflect DB changes and ensure returned object is up-to-date
     conversation.message_count += 2
     conversation.image_count += len(images)
-    conversation.updated_at = current_time
+    conversation.updated_at = getCurrentEpochInUTC()
 
     if isNewConversation:
         summarizer = SummarizerAgent()
@@ -108,10 +105,10 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
 
     messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
     await asyncio.gather(
-        messages_collection.insert_many(message.model_to_dict(_id_check=False) for message in [new_message, response_message]),
+        messages_collection.insert_many(message.model_to_dict() for message in [new_message, response_message]),
         # Update conversation message count in db
         conversation_collection.update_one(
-            {"_id": conversation_id},
+            {"conversation_id": conversation_id},
             update_conversation_ops
         )
     )
@@ -137,7 +134,7 @@ async def get_conversation_messages(conversation_id: str) -> List[Message]:
     db = get_db()
     conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
 
-    conversation = await conversation_collection.find_one(filter={"_id": conversation_id})
+    conversation = await conversation_collection.find_one(filter={"conversation_id": conversation_id})
 
     if conversation is None:
         logger.warning(f"Conversation not found: {conversation_id}")

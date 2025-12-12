@@ -1,8 +1,7 @@
 import asyncio
-import concurrent.futures
 import logging
 from datetime import datetime, timezone
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from typing import Awaitable, Callable, Dict, List, Optional
 
 from werkzeug.datastructures import FileStorage
 
@@ -249,7 +248,7 @@ class ImagesService:
         logger.debug(f"Retrieved conversation for designer_id: {conversation.designer_id}")
 
         async def add_image_to_conversation_images(search_document: ImageMetadata, extra_metadata: ExtraImageMetadata):
-            await conversation_service.add_conversation_image(conversation_id=conversation._id, image_data=search_document, extra_metadata=extra_metadata)
+            await conversation_service.add_conversation_image(conversation_id=conversation.get_id(), image_data=search_document, extra_metadata=extra_metadata)
 
         async def process_single(file_storage: FileStorage):
             filename = file_storage.filename or "unknown"
