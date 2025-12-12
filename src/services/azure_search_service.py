@@ -84,7 +84,6 @@ class AzureSearchService:
     def index_document(self, document:ImageMetadata):
         """Index a fashion item document"""
         try:
-            print("document", document.model_to_dict())
             self.search_client.upload_documents(documents=[document.model_to_dict()])
             logger.info(f"Indexed document: {document.image_id}")
         except Exception as e:

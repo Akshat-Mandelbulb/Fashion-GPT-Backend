@@ -15,17 +15,17 @@ logger = logging.getLogger(__name__)
 
 class MessagesController:
     @staticmethod
-    async def add_conversation_message(conversationId: Optional[str] = None):
+    async def add_conversation_message(conversation_id: Optional[str] = None):
         """
         Adds a message to a conversation.
 
         Args:
-            conversationId (Optional[str]): The ID of the conversation. If None, a new conversation is created.
+            conversation_id (Optional[str]): The ID of the conversation. If None, a new conversation is created.
 
         Returns:
             Response: JSON response containing the added message data.
         """
-        logger.info(f"Received request to add message. Conversation ID: {conversationId}")
+        logger.info(f"Received request to add message. Conversation ID: {conversation_id}")
         # Exceptions will be caught by global error handler
         form = await request.form
         files = await request.files
@@ -40,7 +40,7 @@ class MessagesController:
             raise ValidationError("Missing 'query' field in request body.")
 
         user_message, assistant_message, new_conversation = await messages_service.add_conversation_message(
-            text=query, conversation_id=conversationId, files=uploaded_files
+            text=query, conversation_id=conversation_id, files=uploaded_files
         )
         logger.info("Successfully added message to conversation.")
         return jsonify({
@@ -53,19 +53,19 @@ class MessagesController:
         })
 
     @staticmethod
-    async def get_conversation_messages(conversationId: str):
+    async def get_conversation_messages(conversation_id: str):
         """
         Retrieves messages for a specific conversation.
 
         Args:
-            conversationId (str): The ID of the conversation.
+            conversation_id (str): The ID of the conversation.
 
         Returns:
             Response: JSON response containing the list of messages.
         """
-        logger.info(f"Received request to get messages for conversation: {conversationId}")
+        logger.info(f"Received request to get messages for conversation: {conversation_id}")
 
-        messages = await messages_service.get_conversation_messages(conversationId)
+        messages = await messages_service.get_conversation_messages(conversation_id)
         logger.info(f"Successfully retrieved {len(messages)} messages.")
 
         return jsonify(
