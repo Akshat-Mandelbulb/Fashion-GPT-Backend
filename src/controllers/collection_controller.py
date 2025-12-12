@@ -177,3 +177,11 @@ class CollectionsController:
             "",
             204,
         )
+
+    @staticmethod
+    async def remove_image_from_collection(collection_id: str, image_id: str):
+        await collections_service.remove_image_from_collection(collection_id, image_id)
+        return (
+            "",
+            204,
+        )

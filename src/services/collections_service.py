@@ -164,3 +164,21 @@ async def add_image_to_collection(collection_id: str, image_id: str):
             update={"$push": {"images": image_id}},
         ),
     )
+
+
+async def remove_image_from_collection(collection_id: str, image_id: str):
+    db = get_db()
+
+    images_collection = db.get_collection("images")
+    collections_collection = db.get_collection("collections")
+
+    await asyncio.gather(
+        images_collection.update_one(
+            filter={"image_id": image_id},
+            update={"$pull": {"collection_ids": collection_id}},
+        ),
+        collections_collection.update_one(
+            filter={"collection_id": collection_id},
+            update={"$pull": {"images": image_id}},
+        ),
+    )
