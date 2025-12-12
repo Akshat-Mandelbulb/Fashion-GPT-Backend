@@ -6,7 +6,7 @@ from typing import Awaitable, Callable, Dict, List, Optional
 from werkzeug.datastructures import FileStorage
 
 from database import get_db
-from models.image_model import (BulkImageUploadResult, BulkUploadResponse,
+from models.image_model import (BulkImageUploadResult,
                                 ConversationImagesUploadResponse,
                                 ExtraImageMetadata, ImageMetadata,
                                 ImageResponse, ImageUploadResponse)
@@ -28,44 +28,6 @@ class ImagesService:
 
     def __init__(self):
         pass
-
-    async def process_image_upload(self, file: FileStorage, designer_id: str) -> ImageUploadResponse:
-        """
-        Process the image upload: upload to storage, analyze content, and index metadata.
-
-        Args:
-            file: The image file to upload.
-            designer_id: The ID of the designer uploading the image.
-
-        Returns:
-            ImageUploadResponse: Object containing upload details and analysis results.
-
-        Raises:
-            ValidationError: If file validation fails.
-        """
-        logger.info(f"🚀 Starting image upload processing for file: {file.filename}")
-
-        # 1. Validate File
-        self._validate_file(file)
-
-        filename = file.filename or ""
-        file_data = file.read()
-        logger.info(f"   File size: {len(file_data)} bytes")
-
-        if len(file_data) > 10 * 1024 * 1024:
-            logger.warning("❌ Validation failed: File size exceeds limit")
-            raise ValidationError(message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED)
-
-        try:
-            result =  await self._process_single_image_logic(
-                file_data=file_data,
-                filename=filename,
-                designer_id=designer_id
-            )
-            return result
-        except Exception as e:
-            logger.error(f"❌ Error processing image upload: {str(e)}", exc_info=True)
-            raise e
 
     def _validate_file(self, file: FileStorage):
         """
@@ -190,56 +152,6 @@ class ImagesService:
             extra_metadata=extra_metadata,
             message="Image processed successfully"
         )
-
-    async def process_bulk_image_upload(self, designer_id: str, files: List[FileStorage]):
-        logger.info(f"🚀 Starting bulk upload for {len(files)} images")
-
-        async def process_single_image(file_storage):
-            filename = file_storage.filename or "unknown"
-            try:
-                logger.info(f"   Processing file: {filename}")
-                if not file_storage.content_type.startswith('image/'):
-                    logger.warning(f"❌ Skipped {filename}: Not an image")
-                    return BulkImageUploadResult(filename=filename, status="failed", message=ErrorMessages.INVALID_IMAGE_TYPE)
-
-                file_data = file_storage.read()
-                if len(file_data) > 10 * 1024 * 1024:
-                    logger.warning(f"❌ Skipped {filename}: Size exceeds limit")
-                    return BulkImageUploadResult(filename=filename, status="failed", message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED)
-
-                # Use shared logic
-                result = await self._process_single_image_logic(
-                    file_data=file_data,
-                    filename=filename,
-                    designer_id=designer_id
-                )
-
-                logger.info(f"Result process_single_image_logic: {result}")
-
-                thumbnail_url = result.thumbnail_urls['medium']
-
-                logger.info(f"✅ Successfully processed {filename}")
-                return BulkImageUploadResult(
-                    filename=filename, image_id=result.image_id, status="success",
-                    message="Uploaded successfully", thumbnail_url=thumbnail_url
-                )
-            except Exception as e:
-                logger.error(f"❌ Error processing {filename}: {str(e)}", exc_info=True)
-                return BulkImageUploadResult(filename=filename, status="failed", message=str(e))
-
-        tasks = [process_single_image(f) for f in files]
-        results = await asyncio.gather(*tasks)
-
-        successful = sum(1 for r in results if r.status == "success")
-        failed = sum(1 for r in results if r.status != "success")
-
-        logger.info(f"🏁 Bulk upload completed. Total: {len(files)}, Success: {successful}, Failed: {failed}")
-
-        response = BulkUploadResponse(
-            total=len(files), successful=successful, failed=failed,
-            results=results, message=f"Processed {len(files)} images"
-        )
-        return response
 
     async def upload_conversation_images(self, conversation_id: str, files: List[FileStorage]) -> ConversationImagesUploadResponse:
         logger.info(f"🚀 Starting conversation image upload. Conversation ID: {conversation_id}, Files count: {len(files)}")
