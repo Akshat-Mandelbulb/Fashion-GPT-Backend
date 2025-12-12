@@ -18,3 +18,8 @@ async def create_collection():
     """
     logger.info("📡 Endpoint hit: POST /collections")
     return await CollectionsController.create_collection()
+
+@collection_bp.get("")
+async def get_collections():
+    logger.info("📡 Endpoint hit: GET /collections")
+    return await CollectionsController.get_collections()
