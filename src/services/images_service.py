@@ -51,7 +51,7 @@ class ImagesService:
 
         logger.debug(f"✅ File validation passed for: {file.filename}")
 
-    async def _process_single_image_logic(self, file_data: bytes, filename: str, designer_id: str, callback: Optional[Callable[[ImageMetadata, ExtraImageMetadata], Awaitable[None]]] = None) -> ImageUploadResponse:
+    async def _process_single_image_logic(self, file_data: bytes, filename: str, conversation_id: str, designer_id: str, callback: Optional[Callable[[ImageMetadata, ExtraImageMetadata], Awaitable[None]]] = None) -> ImageUploadResponse:
         """
         Shared logic for processing a single image.
         """
@@ -99,6 +99,7 @@ class ImagesService:
 
         search_document = ImageMetadata(
             image_id=image_id,
+            conversation_id=conversation_id,
             image_url=original_url,
             description=analysis.description,
             detailed_description=detailed_description,
@@ -111,6 +112,10 @@ class ImagesService:
             occasion=metadata.occasion,
             material=metadata.material,
             brand=metadata.brand,
+            fabric=metadata.fabric,
+            pattern=metadata.pattern,
+            primary_color=metadata.primary_color,
+            shade=metadata.shade,
             designer_id=designer_id,
             upload_timestamp=datetime.now(timezone.utc).isoformat(),
             filename=filename,
@@ -181,6 +186,7 @@ class ImagesService:
                 result = await self._process_single_image_logic(
                     file_data=file_data,
                     filename=filename,
+                    conversation_id=conversation_id,
                     designer_id=conversation.designer_id,
                     callback=add_image_to_conversation_images
                 )
@@ -231,8 +237,8 @@ class ImagesService:
         logger.info(f"Getting image by ID: {image_id}")
         db = get_db()
 
-        conversation_images_collection = db["conversation_images"]
-        image = await conversation_images_collection.find_one({"image_id": image_id})
+        images_collection = db["images"]
+        image = await images_collection.find_one({"image_id": image_id})
 
         if image is None:
             raise ResourceNotFoundError(message="Image not found")
@@ -266,6 +272,6 @@ class ImagesService:
                 logger.error(f"Failed to calculate aspect ratio for image {image_id}: {e}")
                 aspect_ratio = None
 
-        await conversation_images_collection.update_one({"image_id": image_id}, {"$set": update_image_operation})
+        await images_collection.update_one({"image_id": image_id}, {"$set": update_image_operation})
 
         return ImageResponse(image_id=image_id, url=image_url, aspect_ratio=aspect_ratio, expiry=expiry)

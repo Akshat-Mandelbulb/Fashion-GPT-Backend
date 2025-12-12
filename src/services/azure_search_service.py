@@ -61,6 +61,11 @@ class AzureSearchService:
                 SearchableField(name="brand", type=SearchFieldDataType.String, searchable=True, filterable=True, facetable=True),
                 SearchableField(name="tags", type=SearchFieldDataType.String, searchable=True),
 
+                SearchableField(name="primary_color", type=SearchFieldDataType.String, searchable=True, filterable=True),
+                SearchableField(name="shade", type=SearchFieldDataType.String, searchable=True, filterable=True),
+                SearchableField(name="fabric", type=SearchFieldDataType.String, searchable=True, filterable=True),
+                SearchableField(name="pattern", type=SearchFieldDataType.String, searchable=True, filterable=True),
+
                 # NEW FIELD: Used to filter documents specific to a conversation
                 SimpleField(name="conversation_id", type=SearchFieldDataType.String, filterable=True),
                 SimpleField(name="designer_id", type=SearchFieldDataType.String, filterable=True),
@@ -121,8 +126,12 @@ class AzureSearchService:
                     "detailed_description": result.get("detailed_description", ""),
                     "item_type": result.get("item_type", ""),
                     "category": result.get("category", ""),
-                    "tags": [t.strip() for t in result.get("tags", "").split(",") if t.strip()], # Simplified
-                    "colors": [c.strip() for c in result.get("colors", "").split(",") if c.strip()], # Simplified
+                    "tags": [t.strip() for t in result.get("tags", "").split(",") if t.strip()],
+                    "colors": [c.strip() for c in result.get("colors", "").split(",") if c.strip()],
+                    "primary_color": result.get("primary_color", ""),
+                    "shade": result.get("shade", ""),
+                    "fabric": result.get("fabric", ""),
+                    "pattern": result.get("pattern", ""),
                     "style": result.get("style", ""),
                     "season": result.get("season", ""),
                     "occasion": result.get("occasion", ""),

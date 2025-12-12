@@ -1,7 +1,63 @@
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Literal, Optional
 
+from mongoengine import Document
+from mongoengine.fields import FloatField, IntField, ListField, StringField
+
+from utils.datetime import getCurrentEpochInUTC
+
 from .analysis_model import FashionAnalysisResult
+
+
+class Image(Document):
+    image_id = StringField(unique=True, required=True)
+    conversation_id = StringField(required=True)
+    filename = StringField(required=True)
+    original_url = StringField(required=True)
+    expiry = IntField(default=None)
+    thumbnail_small_url = StringField(default="")
+    thumbnail_medium_url = StringField(default="")
+    thumbnail_large_url = StringField(default="")
+    description = StringField(default="")
+    tags = ListField(default=[])
+    colors = ListField(default=[])
+    primary_color = StringField()
+    shade = StringField()
+    fabric = StringField()
+    pattern = StringField()
+    aspect_ratio = FloatField(default=None)
+    collection_ids = ListField(StringField(), default=[])
+    uploaded_at = IntField(default=lambda: getCurrentEpochInUTC())
+
+    meta = {
+        "collection": "images",
+        "indexes": [
+            "conversation_id",
+            "image_id",
+            [("conversation_id", 1), ("uploaded_at", -1)]
+        ],
+        "auto_create_index": False,
+    }
+
+    def model_to_dict(
+        self, ignore_keys: Optional[List[str]] = []
+    ) -> Dict[str, Any]:
+        """Convert the MongoEngine Document to a dictionary."""
+        # 1. Convert the MongoEngine Document instance to a BSON-aware dictionary (SON).
+        bson_data = self.to_mongo()
+
+        # 2. Convert the BSON dictionary to a standard Python dictionary.
+        #    This is necessary for final JSON serialization.
+        #    We use to_dict() here, which is safer than casting dict(bson_data).
+        data_dict = bson_data.to_dict()
+
+        # 3. Handle the ignore_keys list.
+        if ignore_keys:
+            for key in ignore_keys:
+                if key in data_dict:
+                    del data_dict[key]
+
+        return data_dict
 
 
 @dataclass
@@ -26,6 +82,12 @@ class ImageMetadata:
     season: str = field(default="")
     occasion: str = field(default="")
     material: str = field(default="")
+
+    # Material
+    primary_color: str = field(default="")
+    shade: str = field(default="")
+    fabric: str = field(default="")
+    pattern: str = field(default="")
 
     # Brands and Timestamps
     brand: str = field(default="")
