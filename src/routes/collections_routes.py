@@ -46,3 +46,17 @@ async def delete_collection(collection_id: str):
     """
     logger.info(f"📡 Endpoint hit: DELETE /collections/{collection_id}")
     return await CollectionsController.delete_collection(collection_id)
+
+
+@collection_bp.get("/<string:collection_id>/images")
+async def get_collection_images(collection_id: str):
+    logger.info(f"📡 Endpoint hit: GET /collections/{collection_id}/images")
+    return await CollectionsController.get_collection_images(collection_id)
+
+
+@collection_bp.post("/<string:collection_id>/images/<string:image_id>")
+async def add_image_to_collection(collection_id: str, image_id: str):
+    logger.info(
+        f"📡 Endpoint hit: GET /collections/{collection_id}/images/images/{image_id}"
+    )
+    return await CollectionsController.add_image_to_collection(collection_id, image_id)

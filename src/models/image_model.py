@@ -1,8 +1,9 @@
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Type
 
 from mongoengine import Document
 from mongoengine.fields import FloatField, IntField, ListField, StringField
+from typing_extensions import Self
 
 from utils.datetime import getCurrentEpochInUTC
 
@@ -56,6 +57,25 @@ class Image(Document):
                     del data_dict[key]
 
         return data_dict
+
+    @classmethod
+    def from_document(cls: Type[Self], document: Dict[str, Any]) -> Self:
+        """
+        Instantiates a Conversation model instance from a raw PyMongo document dictionary.
+
+        Args:
+            document: A dictionary retrieved directly from a PyMongo query result.
+
+        Returns:
+            An instance of the Conversation class.
+        """
+
+        if "_id" in document:
+            document.pop("_id")
+
+        instance = cls(**document)
+
+        return instance
 
 
 @dataclass

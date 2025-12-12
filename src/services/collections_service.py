@@ -4,6 +4,7 @@ from typing import List, Optional, Tuple
 
 from database import get_db
 from models.collections_model import Collection
+from models.image_model import Image
 from utils.constants import ErrorMessages
 from utils.exceptions import ResourceNotFoundError
 
@@ -111,4 +112,55 @@ async def delete_collection(collection_id: str) -> bool:
     logger.warning(f"collection not found for deletion: {collection_id}")
     raise ResourceNotFoundError(
         ErrorMessages.RESOURCE_NOT_FOUND.format(id=collection_id)
+    )
+
+
+async def get_collection_images(
+    collection_id: str, limit: int, offset: int
+) -> Tuple[List[Image], int]:
+    db = get_db()
+    collections_collection = db.get_collection("collections")
+    images_collection = db.get_collection("images")  # Direct access for batch query
+
+    document = await collections_collection.find_one({"collection_id": collection_id})
+
+    if not document:
+        raise ResourceNotFoundError()
+
+    all_image_ids = document.get("images", [])
+    total_count = len(all_image_ids)
+
+    if total_count == 0:
+        logger.info("No images found in this collection")
+        return [], 0
+
+    target_ids = all_image_ids[offset : offset + limit]
+
+    if not target_ids:
+        return [], total_count
+
+    cursor = images_collection.find({"image_id": {"$in": target_ids}})
+
+    image_docs = await cursor.to_list(length=None)
+    docs_map = {doc["image_id"]: Image.from_document(doc) for doc in image_docs}
+    images = [docs_map[img_id] for img_id in target_ids if img_id in docs_map]
+
+    return images, total_count
+
+
+async def add_image_to_collection(collection_id: str, image_id: str):
+    db = get_db()
+
+    images_collection = db.get_collection("images")
+    collections_collection = db.get_collection("collections")
+
+    await asyncio.gather(
+        images_collection.update_one(
+            filter={"image_id": image_id},
+            update={"$push": {"collection_ids": collection_id}},
+        ),
+        collections_collection.update_one(
+            filter={"collection_id": collection_id},
+            update={"$push": {"images": image_id}},
+        ),
     )

@@ -125,3 +125,55 @@ class CollectionsController:
             "",
             204,
         )
+
+    @staticmethod
+    async def get_collection_images(collection_id: str):
+        limit = request.args.get("limit", default=20, type=int)
+        offset = request.args.get("offset", default=0, type=int)
+
+        # --- Validation ---
+        # 1. Check for negative values
+        if limit < 1 or offset < 0:
+            logger.warning(
+                f"Invalid pagination parameters: limit={limit}, offset={offset}"
+            )
+            raise ValidationError()
+
+        # 2. Enforce a maximum limit (Security/Performance)
+        MAX_LIMIT = 50
+        if limit > MAX_LIMIT:
+            logger.warning(f"Requested limit {limit} exceeds maximum {MAX_LIMIT}")
+            raise ValidationError(
+                ErrorMessages.LIMIT_EXCEEDED.format(limit=limit, max_limit=MAX_LIMIT)
+            )
+
+        images, total = await collections_service.get_collection_images(
+            collection_id, limit, offset
+        )
+        logger.info(f"Successfully retrieved {len(images)} collections.")
+
+        response_data = {
+            "total": total,
+            "size": len(images),
+            "limit": limit,
+            "offset": offset,
+            "results": [image.model_to_dict() for image in images],
+        }
+
+        return (
+            jsonify(
+                {
+                    "success": True,
+                    "data": to_camel_case_dict(response_data),
+                }
+            ),
+            200,
+        )
+
+    @staticmethod
+    async def add_image_to_collection(collection_id: str, image_id: str):
+        await collections_service.add_image_to_collection(collection_id, image_id)
+        return (
+            "",
+            204,
+        )

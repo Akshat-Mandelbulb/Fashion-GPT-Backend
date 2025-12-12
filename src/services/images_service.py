@@ -10,8 +10,8 @@ from models.image_model import (
     BulkImageUploadResult,
     ConversationImagesUploadResponse,
     ExtraImageMetadata,
+    Image,
     ImageMetadata,
-    ImageResponse,
     ImageUploadResponse,
 )
 from services import conversation_service
@@ -291,7 +291,7 @@ class ImagesService:
 
         return response
 
-    async def get_image_by_id(self, image_id: str):
+    async def get_image_by_id(self, image_id: str) -> Image:
         """
         Get an image by its ID.
 
@@ -312,12 +312,7 @@ class ImagesService:
 
         expiry = image.get("expiry")
         if expiry is not None and expiry > datetime.now().timestamp():
-            return ImageResponse(
-                image_id=image_id,
-                url=image["original_url"],
-                expiry=expiry,
-                aspect_ratio=image.get("aspect_ratio"),
-            )
+            return Image.from_document(image)
 
         blob_name = image_id + "." + image["filename"].split(".")[-1]
         image_url, expiry = SASTokenGenerator.generate_sas_url(blob_name, "images")
@@ -347,6 +342,9 @@ class ImagesService:
             {"image_id": image_id}, {"$set": update_image_operation}
         )
 
-        return ImageResponse(
-            image_id=image_id, url=image_url, aspect_ratio=aspect_ratio, expiry=expiry
-        )
+        updated_image = Image.from_document(image)
+        updated_image.aspect_ratio = aspect_ratio
+        updated_image.expiry = expiry
+        updated_image.original_url = image_url
+
+        return updated_image
