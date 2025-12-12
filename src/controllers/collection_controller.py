@@ -10,6 +10,7 @@ from utils.helpers import to_camel_case_dict
 
 logger = logging.getLogger(__name__)
 
+
 class CollectionsController:
     @staticmethod
     async def create_collection():
@@ -22,10 +23,21 @@ class CollectionsController:
 
         validated_data = CreateCollectionRequest(**raw_data)
 
-        new_collection = await collections_service.create_collection(collection_name=validated_data.name,
-        user_id=validated_data.userId,collection_description=validated_data.description, )
+        new_collection = await collections_service.create_collection(
+            collection_name=validated_data.name,
+            user_id=validated_data.userId,
+            collection_description=validated_data.description,
+        )
 
-        return jsonify({"success": True, "data": to_camel_case_dict(new_collection.model_to_dict())}), 201
+        return (
+            jsonify(
+                {
+                    "success": True,
+                    "data": to_camel_case_dict(new_collection.model_to_dict()),
+                }
+            ),
+            201,
+        )
 
     @staticmethod
     async def get_collections():
@@ -35,7 +47,9 @@ class CollectionsController:
         # --- Validation ---
         # 1. Check for negative values
         if limit < 1 or offset < 0:
-            logger.warning(f"Invalid pagination parameters: limit={limit}, offset={offset}")
+            logger.warning(
+                f"Invalid pagination parameters: limit={limit}, offset={offset}"
+            )
             raise ValidationError()
 
         # 2. Enforce a maximum limit (Security/Performance)
@@ -43,8 +57,7 @@ class CollectionsController:
         if limit > MAX_LIMIT:
             logger.warning(f"Requested limit {limit} exceeds maximum {MAX_LIMIT}")
             raise ValidationError(
-                ErrorMessages
-                .LIMIT_EXCEEDED.format(limit=limit, max_limit=MAX_LIMIT)
+                ErrorMessages.LIMIT_EXCEEDED.format(limit=limit, max_limit=MAX_LIMIT)
             )
 
         collections, total = await collections_service.get_collections(limit, offset)
@@ -55,9 +68,7 @@ class CollectionsController:
             "size": len(collections),
             "limit": limit,
             "offset": offset,
-            "results": [
-                collection.model_to_dict() for collection in collections
-            ],
+            "results": [collection.model_to_dict() for collection in collections],
         }
 
         return (
@@ -85,7 +96,15 @@ class CollectionsController:
         # Exceptions will be caught by global error handler
         collection = await collections_service.get_collection_by_id(collection_id)
         logger.info(f"Successfully retrieved collection: {collection_id}")
-        return jsonify({"success": True, "data": to_camel_case_dict(collection.model_to_dict())}), 200
+        return (
+            jsonify(
+                {
+                    "success": True,
+                    "data": to_camel_case_dict(collection.model_to_dict()),
+                }
+            ),
+            200,
+        )
 
     @staticmethod
     async def delete_collection(collection_id: str):

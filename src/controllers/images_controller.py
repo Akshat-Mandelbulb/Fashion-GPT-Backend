@@ -8,6 +8,7 @@ from utils.helpers import to_camel_case_dict
 
 logger = logging.getLogger(__name__)
 
+
 class ImagesController:
     """
     Controller to handle image-related HTTP requests.
@@ -36,10 +37,14 @@ class ImagesController:
         logger.info(f"   Designer ID: {designer_id}")
 
         image_service = ImagesService()
-        response = await image_service.upload_conversation_images(conversation_id, files)
+        response = await image_service.upload_conversation_images(
+            conversation_id, files
+        )
 
         logger.info("📤 Sending successful response")
-        return jsonify({"success": True, "data": to_camel_case_dict(response.model_to_dict())})
+        return jsonify(
+            {"success": True, "data": to_camel_case_dict(response.model_to_dict())}
+        )
 
     @staticmethod
     async def get_image_by_id(image_id: str):
@@ -55,4 +60,6 @@ class ImagesController:
         response = await image_service.get_image_by_id(image_id)
 
         logger.info("📤 Sending successful response")
-        return jsonify({"success": True, "data": to_camel_case_dict(response.model_to_dict())})
+        return jsonify(
+            {"success": True, "data": to_camel_case_dict(response.model_to_dict())}
+        )

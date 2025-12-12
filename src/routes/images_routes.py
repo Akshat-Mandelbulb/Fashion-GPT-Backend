@@ -8,6 +8,7 @@ logger = logging.getLogger(__name__)
 
 images_bp = Blueprint("images", __name__, url_prefix="/images")
 
+
 @images_bp.get("/<string:imageId>")
 async def get_image_by_id(imageId: str):
     """

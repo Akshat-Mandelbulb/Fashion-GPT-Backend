@@ -34,14 +34,12 @@ class Image(Document):
         "indexes": [
             "conversation_id",
             "image_id",
-            [("conversation_id", 1), ("uploaded_at", -1)]
+            [("conversation_id", 1), ("uploaded_at", -1)],
         ],
         "auto_create_index": False,
     }
 
-    def model_to_dict(
-        self, ignore_keys: Optional[List[str]] = []
-    ) -> Dict[str, Any]:
+    def model_to_dict(self, ignore_keys: Optional[List[str]] = []) -> Dict[str, Any]:
         """Convert the MongoEngine Document to a dictionary."""
         # 1. Convert the MongoEngine Document instance to a BSON-aware dictionary (SON).
         bson_data = self.to_mongo()
@@ -65,6 +63,7 @@ class ImageMetadata:
     """
     A data class representing the metadata and storage details of an image item.
     """
+
     # Core Identifiers and URLs
     image_id: Optional[str] = field(default=None)
     image_url: str = field(default="")
@@ -76,8 +75,8 @@ class ImageMetadata:
     category: str = field(default="")
 
     # Attributes for Style/Context
-    tags: List[str] = field(default_factory=list) # List of extracted tags
-    colors: List[str] = field(default_factory=list) # List of extracted colors
+    tags: List[str] = field(default_factory=list)  # List of extracted tags
+    colors: List[str] = field(default_factory=list)  # List of extracted colors
     style: str = field(default="")
     season: str = field(default="")
     occasion: str = field(default="")
@@ -92,7 +91,7 @@ class ImageMetadata:
     # Brands and Timestamps
     brand: str = field(default="")
     designer_id: str = field(default="")
-    conversation_id: str = field(default="") # New Field
+    conversation_id: str = field(default="")  # New Field
     upload_timestamp: str = field(default="")
     filename: str = field(default="")
 
@@ -105,7 +104,7 @@ class ImageMetadata:
     # --- Utility Method to Create Instance from Raw Dictionary ---
 
     @classmethod
-    def from_result_dict(cls, result: Dict[str, Any]) -> 'ImageMetadata':
+    def from_result_dict(cls, result: Dict[str, Any]) -> "ImageMetadata":
         """
         Constructs an ImageMetadata object from a raw dictionary result,
         performing necessary list parsing and type conversions.
@@ -116,7 +115,7 @@ class ImageMetadata:
             value = result.get(field_name, "")
             if isinstance(value, str):
                 return [t.strip() for t in value.split(",") if t.strip()]
-            return [] # Return empty list if not a string
+            return []  # Return empty list if not a string
 
         return cls(
             image_id=result.get("image_id"),
@@ -125,11 +124,9 @@ class ImageMetadata:
             detailed_description=result.get("detailed_description", ""),
             item_type=result.get("item_type", ""),
             category=result.get("category", ""),
-
             # Parsing the comma-separated strings into lists
             tags=_parse_list_field("tags"),
             colors=_parse_list_field("colors"),
-
             style=result.get("style", ""),
             season=result.get("season", ""),
             occasion=result.get("occasion", ""),
@@ -139,7 +136,6 @@ class ImageMetadata:
             conversation_id=result.get("conversation_id", ""),
             upload_timestamp=result.get("upload_timestamp", ""),
             filename=result.get("filename", ""),
-
             # Assuming blob fields might be None or actual data (e.g., bytes)
             original_blob=result.get("original_blob"),
             thumbnail_small=result.get("thumbnail_small"),
@@ -154,10 +150,12 @@ class ImageMetadata:
         d["colors"] = ",".join(self.colors) if self.colors else ""
         return d
 
+
 @dataclass
 class ExtraImageMetadata:
     aspect_ratio: Optional[float] = field(default=None)
     expiry: Optional[int] = field(default=None)
+
 
 @dataclass
 class ImageUploadResponse:
@@ -170,6 +168,7 @@ class ImageUploadResponse:
 
     def model_to_dict(self) -> Dict[str, Any]:
         return asdict(self)
+
 
 @dataclass
 class BulkImageUploadResult:
@@ -207,12 +206,14 @@ class BulkUploadResponse:
     def model_to_dict(self) -> Dict[str, Any]:
         return asdict(self)
 
+
 @dataclass
 class ConversationImagesUploadRequest:
     conversation_id: str
 
     def model_to_dict(self) -> Dict[str, Any]:
         return asdict(self)
+
 
 @dataclass
 class ConversationImagesUploadResponse:
@@ -225,6 +226,7 @@ class ConversationImagesUploadResponse:
 
     def model_to_dict(self) -> Dict[str, Any]:
         return asdict(self)
+
 
 @dataclass
 class ImageResponse:

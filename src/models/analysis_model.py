@@ -7,6 +7,7 @@ class FashionAnalysisResult:
     """
     Data model for the result of a fashion image analysis.
     """
+
     description: str = "Fashion item"
     detailed_description: str = "Fashion item - analysis pending"
     tags: List[str] = field(default_factory=lambda: ["fashion", "clothing"])
@@ -26,11 +27,13 @@ class FashionAnalysisResult:
     def model_to_dict(self) -> Dict[str, Any]:
         return asdict(self)
 
+
 @dataclass
 class FashionMetadata:
     """
     Data model for extracted fashion metadata.
     """
+
     item_type: str
     category: str
     style: str

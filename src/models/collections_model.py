@@ -2,8 +2,7 @@ import uuid
 from typing import Any, Dict, List, Optional, Type
 
 from mongoengine import Document
-from mongoengine.fields import (BooleanField, IntField, ListField, StringField,
-                                UUIDField)
+from mongoengine.fields import BooleanField, IntField, ListField, StringField, UUIDField
 from pydantic import BaseModel, Field
 from typing_extensions import Self
 
@@ -19,7 +18,7 @@ class Collection(Document):
     updated_at = IntField(default=lambda: getCurrentEpochInUTC())
     images = ListField(StringField())
     cover_image_url = StringField()
-    description=StringField()
+    description = StringField()
 
     meta = {
         "collection": "collections",
@@ -49,9 +48,7 @@ class Collection(Document):
 
         return instance
 
-    def model_to_dict(
-        self, ignore_keys: Optional[List[str]] = []
-    ) -> Dict[str, Any]:
+    def model_to_dict(self, ignore_keys: Optional[List[str]] = []) -> Dict[str, Any]:
         """Convert the MongoEngine Document to a dictionary."""
         # 1. Convert the MongoEngine Document instance to a BSON-aware dictionary (SON).
         bson_data = self.to_mongo()
@@ -71,6 +68,7 @@ class Collection(Document):
 
     def get_id(self) -> str:
         return str(self.collection_id)
+
 
 class CreateCollectionRequest(BaseModel):
     name: str = Field(..., max_length=50, description="Name of the collection")

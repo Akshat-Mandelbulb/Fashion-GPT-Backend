@@ -36,11 +36,15 @@ async def get_conversations(limit: int, offset: int) -> Tuple[List[Conversation]
         return [], 0
 
     if offset > num_of_documents:
-        logger.warning(f"Offset {offset} is out of range. Total documents: {num_of_documents}")
+        logger.warning(
+            f"Offset {offset} is out of range. Total documents: {num_of_documents}"
+        )
         return [], 0
 
     # Find conversations with pagination
-    cursor = conversation_collection.find(skip=offset, limit=limit).sort("updated_at", -1)
+    cursor = conversation_collection.find(skip=offset, limit=limit).sort(
+        "updated_at", -1
+    )
 
     conversation_list: List[Conversation] = []
 
@@ -65,7 +69,9 @@ async def get_conversation_by_id(conversation_id: str) -> Conversation:
     db = get_db()
     conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
 
-    document = await conversation_collection.find_one({"conversation_id": conversation_id})
+    document = await conversation_collection.find_one(
+        {"conversation_id": conversation_id}
+    )
 
     if document:
         return Conversation.from_document(document)
@@ -121,7 +127,7 @@ async def delete_conversation(conversation_id: str) -> bool:
     # Execute deletions in parallel
     _, result = await asyncio.gather(
         messages_collection.delete_many({"conversation_id": conversation_id}),
-        conversation_collection.delete_one({"conversation_id": conversation_id})
+        conversation_collection.delete_one({"conversation_id": conversation_id}),
     )
 
     if result.deleted_count > 0:
@@ -134,7 +140,9 @@ async def delete_conversation(conversation_id: str) -> bool:
     )
 
 
-async def add_conversation_image(conversation_id: str, image_data: ImageMetadata, extra_metadata: ExtraImageMetadata) -> Image:
+async def add_conversation_image(
+    conversation_id: str, image_data: ImageMetadata, extra_metadata: ExtraImageMetadata
+) -> Image:
     """Add an image to a conversation"""
     db = get_db()
 
@@ -158,11 +166,15 @@ async def add_conversation_image(conversation_id: str, image_data: ImageMetadata
     )
 
     images_collection: AsyncIOMotorCollection = db.get_collection("images")
-    conversations_collection: AsyncIOMotorCollection = db.get_collection("conversations")
+    conversations_collection: AsyncIOMotorCollection = db.get_collection(
+        "conversations"
+    )
 
     await asyncio.gather(
         images_collection.insert_one(image.model_to_dict()),
-        conversations_collection.update_one({"conversation_id": conversation_id}, {"$inc": {"image_count": 1}})
+        conversations_collection.update_one(
+            {"conversation_id": conversation_id}, {"$inc": {"image_count": 1}}
+        ),
     )
 
     return image

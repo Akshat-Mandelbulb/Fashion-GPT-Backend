@@ -112,6 +112,7 @@ async def add_conversation_message(conversation_id: str):
     logger.info(f"📡 Endpoint hit: POST /conversations/{conversation_id}/chat")
     return await MessagesController.add_conversation_message(conversation_id)
 
+
 @conversation_bp.post("/<string:conversation_id>/images")
 async def upload_conversation_images(conversation_id: str):
     """

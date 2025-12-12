@@ -13,12 +13,12 @@ from utils.logger_config import setup_logger
 # Setup logger
 logger = setup_logger()
 
+
 def create_app() -> Quart:
     """
     Creates and configures the Quart application.
     """
     app = Quart(__name__)
-
 
     @app.before_serving
     async def startup():
@@ -59,17 +59,20 @@ def create_app() -> Quart:
     @app.errorhandler(Exception)
     async def handle_generic_error(error):
         logger.error(f"Unhandled exception: {error}", exc_info=True)
-        response = jsonify({
-            "success": False,
-            "error": {
-                "code": ErrorCodes.INTERNAL_SERVER_ERROR,
-                "message": str(error) if error else "An unexpected error occurred."
+        response = jsonify(
+            {
+                "success": False,
+                "error": {
+                    "code": ErrorCodes.INTERNAL_SERVER_ERROR,
+                    "message": str(error) if error else "An unexpected error occurred.",
+                },
             }
-        })
+        )
         response.status_code = 500
         return response
 
     return app
+
 
 # --- FIX FOR "APP NOT FOUND" ---
 # Create the app instance globally so Uvicorn can find 'src.app:app'

@@ -4,11 +4,15 @@ from enum import Enum
 from typing import Any, Dict, List, Optional, Type, final
 
 from mongoengine import Document
-from mongoengine.fields import (DictField, EnumField, IntField, ListField,
-                                StringField, UUIDField)
+from mongoengine.fields import (
+    DictField,
+    EnumField,
+    IntField,
+    ListField,
+    StringField,
+    UUIDField,
+)
 from typing_extensions import Self
-
-from .image_model import BulkImageUploadResult
 
 
 @final
@@ -35,7 +39,7 @@ class Message(Document):
         "indexes": [
             "message_id",
             "conversation_id",
-            [("conversation_id", 1), ("created_at", 1)]
+            [("conversation_id", 1), ("created_at", 1)],
         ],
         "auto_create_index": False,
     }
@@ -59,9 +63,7 @@ class Message(Document):
 
         return instance
 
-    def model_to_dict(
-        self, ignore_keys: Optional[List[str]] = []
-    ) -> Dict[str, Any]:
+    def model_to_dict(self, ignore_keys: Optional[List[str]] = []) -> Dict[str, Any]:
         """Convert the MongoEngine Document to a dictionary."""
         # 1. Convert the MongoEngine Document instance to a BSON-aware dictionary (SON).
         bson_data = self.to_mongo()

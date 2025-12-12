@@ -25,11 +25,7 @@ class Conversation(Document):
     meta = {
         "collection": "conversations",
         # Create an index for faster lookup by designer
-        "indexes": [
-            "conversation_id",
-            "designer_id",
-            "-updated_at"
-        ],
+        "indexes": ["conversation_id", "designer_id", "-updated_at"],
         "auto_create_index": False,
     }
 
@@ -52,9 +48,7 @@ class Conversation(Document):
 
         return instance
 
-    def model_to_dict(
-        self, ignore_keys: Optional[List[str]] = []
-    ) -> Dict[str, Any]:
+    def model_to_dict(self, ignore_keys: Optional[List[str]] = []) -> Dict[str, Any]:
         """Convert the MongoEngine Document to a dictionary."""
         # 1. Convert the MongoEngine Document instance to a BSON-aware dictionary (SON).
         bson_data = self.to_mongo()

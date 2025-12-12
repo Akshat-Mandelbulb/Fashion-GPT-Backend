@@ -10,17 +10,22 @@ from utils.exceptions import ResourceNotFoundError
 logger = logging.getLogger(__name__)
 
 
-async def create_collection(collection_name: str, user_id: str, collection_description: Optional[str]) -> Collection:
+async def create_collection(
+    collection_name: str, user_id: str, collection_description: Optional[str]
+) -> Collection:
     db = get_db()
 
     collection_collection = db.get_collection("collections")
 
-    new_collection = Collection(name=collection_name, description=collection_description, user_id=user_id)
+    new_collection = Collection(
+        name=collection_name, description=collection_description, user_id=user_id
+    )
 
     await collection_collection.insert_one(new_collection.model_to_dict())
     logger.info(f"Created new collection: {new_collection.get_id()}")
 
     return new_collection
+
 
 async def get_collections(limit: int, offset: int) -> Tuple[List[Collection], int]:
     db = get_db()
@@ -35,7 +40,9 @@ async def get_collections(limit: int, offset: int) -> Tuple[List[Collection], in
         return [], 0
 
     if offset > num_of_documents:
-        logger.warning(f"Offset {offset} is out of range. Total documents: {num_of_documents}")
+        logger.warning(
+            f"Offset {offset} is out of range. Total documents: {num_of_documents}"
+        )
         return [], 0
 
     cursor = collection_collection.find(skip=offset, limit=limit).sort("updated_at", -1)
@@ -47,6 +54,7 @@ async def get_collections(limit: int, offset: int) -> Tuple[List[Collection], in
         collection_list.append(collection_instance)
 
     return collection_list, num_of_documents
+
 
 async def get_collection_by_id(collection_id: str) -> Collection:
     """
@@ -71,6 +79,7 @@ async def get_collection_by_id(collection_id: str) -> Collection:
         ErrorMessages.RESOURCE_NOT_FOUND.format(id=collection_id)
     )
 
+
 async def delete_collection(collection_id: str) -> bool:
     """
     Deletes a collection by its ID.
@@ -92,7 +101,7 @@ async def delete_collection(collection_id: str) -> bool:
     # Execute deletions in parallel
     _, result = await asyncio.gather(
         collections_images_collection.delete_many({"collection_id": collection_id}),
-        collection_collection.delete_one({"collection_id": collection_id})
+        collection_collection.delete_one({"collection_id": collection_id}),
     )
 
     if result.deleted_count > 0:

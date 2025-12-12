@@ -26,7 +26,9 @@ class ConversationsController:
         # --- Validation ---
         # 1. Check for negative values
         if limit < 1 or offset < 0:
-            logger.warning(f"Invalid pagination parameters: limit={limit}, offset={offset}")
+            logger.warning(
+                f"Invalid pagination parameters: limit={limit}, offset={offset}"
+            )
             raise ValidationError()
 
         # 2. Enforce a maximum limit (Security/Performance)
@@ -39,7 +41,9 @@ class ConversationsController:
 
         # --- Execution ---
         # Exceptions will be caught by global error handler
-        conversations, total = await conversation_service.get_conversations(limit, offset)
+        conversations, total = await conversation_service.get_conversations(
+            limit, offset
+        )
         logger.info(f"Successfully retrieved {len(conversations)} conversations.")
 
         response_data = {
@@ -47,9 +51,7 @@ class ConversationsController:
             "size": len(conversations),
             "limit": limit,
             "offset": offset,
-            "results": [
-                conversation.model_to_dict() for conversation in conversations
-            ],
+            "results": [conversation.model_to_dict() for conversation in conversations],
         }
 
         return (
@@ -75,9 +77,19 @@ class ConversationsController:
         """
         logger.info(f"Received request to get conversation by ID: {conversation_id}")
         # Exceptions will be caught by global error handler
-        conversation = await conversation_service.get_conversation_by_id(conversation_id)
+        conversation = await conversation_service.get_conversation_by_id(
+            conversation_id
+        )
         logger.info(f"Successfully retrieved conversation: {conversation_id}")
-        return jsonify({"success": True, "data": to_camel_case_dict(conversation.model_to_dict())}), 200
+        return (
+            jsonify(
+                {
+                    "success": True,
+                    "data": to_camel_case_dict(conversation.model_to_dict()),
+                }
+            ),
+            200,
+        )
 
     @staticmethod
     async def create_conversation():
@@ -94,8 +106,18 @@ class ConversationsController:
         new_conversation = await conversation_service.create_conversation(
             title=requestData.get("title"), designer_id=requestData.get("designerId")
         )
-        logger.info(f"Successfully created conversation: {new_conversation.conversation_id}")
-        return jsonify({"success": True, "data": to_camel_case_dict(new_conversation.model_to_dict())}), 201
+        logger.info(
+            f"Successfully created conversation: {new_conversation.conversation_id}"
+        )
+        return (
+            jsonify(
+                {
+                    "success": True,
+                    "data": to_camel_case_dict(new_conversation.model_to_dict()),
+                }
+            ),
+            201,
+        )
 
     @staticmethod
     async def delete_conversation(conversation_id: str):

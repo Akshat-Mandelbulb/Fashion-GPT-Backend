@@ -35,7 +35,7 @@ def init_db() -> AsyncIOMotorDatabase:
             client = None
             db = None
             raise DatabaseConnectionError(f"Failed to connect to MongoDB: {e}")
-    if(db is None):
+    if db is None:
         raise DatabaseConnectionError("Failed to connect to MongoDB")
     return db
 
@@ -81,7 +81,9 @@ def get_db() -> AsyncIOMotorDatabase:
     # 2. Check if we have a client, and if it's attached to the WRONG loop
     if client is not None:
         if client.io_loop != current_loop:
-            logger.warning("⚠️ Loop mismatch detected (Main Loop vs Request Loop). Reconnecting...")
+            logger.warning(
+                "⚠️ Loop mismatch detected (Main Loop vs Request Loop). Reconnecting..."
+            )
             client.close()
             client = None
             db = None

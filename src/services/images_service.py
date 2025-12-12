@@ -6,10 +6,14 @@ from typing import Awaitable, Callable, Dict, List, Optional
 from werkzeug.datastructures import FileStorage
 
 from database import get_db
-from models.image_model import (BulkImageUploadResult,
-                                ConversationImagesUploadResponse,
-                                ExtraImageMetadata, ImageMetadata,
-                                ImageResponse, ImageUploadResponse)
+from models.image_model import (
+    BulkImageUploadResult,
+    ConversationImagesUploadResponse,
+    ExtraImageMetadata,
+    ImageMetadata,
+    ImageResponse,
+    ImageUploadResponse,
+)
 from services import conversation_service
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
@@ -20,6 +24,7 @@ from utils.image_processing import ImageProcessor
 from utils.sas_tokens import SASTokenGenerator
 
 logger = logging.getLogger(__name__)
+
 
 class ImagesService:
     """
@@ -39,23 +44,38 @@ class ImagesService:
         Raises:
             ValidationError: If validation fails.
         """
-        logger.debug(f"Validating file: {file.filename}, content_type: {file.content_type}")
+        logger.debug(
+            f"Validating file: {file.filename}, content_type: {file.content_type}"
+        )
 
-        if file.filename is None or file.filename == '':
+        if file.filename is None or file.filename == "":
             logger.warning("❌ Validation failed: No filename provided")
             raise ValidationError(message=ErrorMessages.NO_SELECTED_FILE)
 
-        if file.content_type and not file.content_type.startswith('image/'):
-            logger.warning(f"❌ Validation failed: Invalid content type {file.content_type}")
+        if file.content_type and not file.content_type.startswith("image/"):
+            logger.warning(
+                f"❌ Validation failed: Invalid content type {file.content_type}"
+            )
             raise ValidationError(message=ErrorMessages.INVALID_IMAGE_TYPE)
 
         logger.debug(f"✅ File validation passed for: {file.filename}")
 
-    async def _process_single_image_logic(self, file_data: bytes, filename: str, conversation_id: str, designer_id: str, callback: Optional[Callable[[ImageMetadata, ExtraImageMetadata], Awaitable[None]]] = None) -> ImageUploadResponse:
+    async def _process_single_image_logic(
+        self,
+        file_data: bytes,
+        filename: str,
+        conversation_id: str,
+        designer_id: str,
+        callback: Optional[
+            Callable[[ImageMetadata, ExtraImageMetadata], Awaitable[None]]
+        ] = None,
+    ) -> ImageUploadResponse:
         """
         Shared logic for processing a single image.
         """
-        logger.info(f"🔧 Processing single image logic for: {filename}, designer_id: {designer_id}, file_size: {len(file_data)} bytes")
+        logger.info(
+            f"🔧 Processing single image logic for: {filename}, designer_id: {designer_id}, file_size: {len(file_data)} bytes"
+        )
 
         # 1.5 Calculate Aspect Ratio
         aspect_ratio = ImageProcessor.get_aspect_ratio(file_data)
@@ -65,36 +85,44 @@ class ImagesService:
         storage_service = AzureStorageService()
         logger.info(f"   Uploading image {filename} to Azure Storage...")
         image_id, blob_name = storage_service.upload_image(file_data, filename)
-        logger.info(f"✅ Image uploaded successfully. Image ID: {image_id}, Blob: {blob_name}")
+        logger.info(
+            f"✅ Image uploaded successfully. Image ID: {image_id}, Blob: {blob_name}"
+        )
 
         logger.info("   Generating and uploading thumbnails...")
         thumbnail_blobs = await asyncio.to_thread(
-            storage_service.generate_and_upload_thumbnails,
-            file_data,
-            image_id
+            storage_service.generate_and_upload_thumbnails, file_data, image_id
         )
         logger.info(f"✅ Thumbnails generated: {list(thumbnail_blobs.keys())}")
 
         # 3. Analyze with Azure Vision
         vision_service = AzureVisionService()
-        sas_url, _ = storage_service.generate_sas_url(blob_name, 'images', expiry_hours=2)
+        sas_url, _ = storage_service.generate_sas_url(
+            blob_name, "images", expiry_hours=2
+        )
 
         logger.info("   Starting Azure Vision analysis...")
         analysis = await vision_service.analyze_fashion_image(sas_url)
         logger.info("✅ Azure Vision analysis completed")
 
         metadata = vision_service.extract_fashion_metadata(analysis, filename)
-        logger.debug(f"Extracted metadata - Type: {metadata.item_type}, Category: {metadata.category}, Style: {metadata.style}")
+        logger.debug(
+            f"Extracted metadata - Type: {metadata.item_type}, Category: {metadata.category}, Style: {metadata.style}"
+        )
 
         # 4. Index in Azure Search
         search_service = AzureSearchService()
 
-        colors_str = ', '.join(analysis.colors) if analysis.colors else 'unknown'
-        tags_str = ', '.join(analysis.tags) if analysis.tags else ''
-        detailed_description = f"{analysis.description}. Tags: {tags_str}. Colors: {colors_str}"
+        colors_str = ", ".join(analysis.colors) if analysis.colors else "unknown"
+        tags_str = ", ".join(analysis.tags) if analysis.tags else ""
+        detailed_description = (
+            f"{analysis.description}. Tags: {tags_str}. Colors: {colors_str}"
+        )
         logger.debug(f"Detailed description: {detailed_description[:100]}...")
 
-        original_url, original_expiry = storage_service.generate_sas_url(blob_name, 'images', expiry_hours=24)
+        original_url, original_expiry = storage_service.generate_sas_url(
+            blob_name, "images", expiry_hours=24
+        )
         logger.debug(f"Generated SAS URL for image with 24h expiry")
 
         search_document = ImageMetadata(
@@ -120,14 +148,13 @@ class ImagesService:
             upload_timestamp=datetime.now(timezone.utc).isoformat(),
             filename=filename,
             original_blob=blob_name,
-            thumbnail_small=thumbnail_blobs['small'],
-            thumbnail_medium=thumbnail_blobs['medium'],
-            thumbnail_large=thumbnail_blobs['large'],
+            thumbnail_small=thumbnail_blobs["small"],
+            thumbnail_medium=thumbnail_blobs["medium"],
+            thumbnail_large=thumbnail_blobs["large"],
         )
 
         extra_metadata = ExtraImageMetadata(
-            aspect_ratio=aspect_ratio,
-            expiry=original_expiry
+            aspect_ratio=aspect_ratio, expiry=original_expiry
         )
 
         logger.info("   Indexing document in Azure Search...")
@@ -136,7 +163,9 @@ class ImagesService:
 
         # 5. Prepare Response Data
         thumbnail_urls = {
-            size: storage_service.generate_sas_url(blob, 'thumbnails', expiry_hours=24)[0]
+            size: storage_service.generate_sas_url(blob, "thumbnails", expiry_hours=24)[
+                0
+            ]
             for size, blob in thumbnail_blobs.items()
         }
 
@@ -155,43 +184,74 @@ class ImagesService:
             original_url=original_url,
             thumbnail_urls=thumbnail_urls,
             extra_metadata=extra_metadata,
-            message="Image processed successfully"
+            message="Image processed successfully",
         )
 
-    async def upload_conversation_images(self, conversation_id: str, files: List[FileStorage]) -> ConversationImagesUploadResponse:
-        logger.info(f"🚀 Starting conversation image upload. Conversation ID: {conversation_id}, Files count: {len(files)}")
+    async def upload_conversation_images(
+        self, conversation_id: str, files: List[FileStorage]
+    ) -> ConversationImagesUploadResponse:
+        logger.info(
+            f"🚀 Starting conversation image upload. Conversation ID: {conversation_id}, Files count: {len(files)}"
+        )
 
-        conversation = await conversation_service.get_conversation_by_id(conversation_id)
-        logger.debug(f"Retrieved conversation for designer_id: {conversation.designer_id}")
+        conversation = await conversation_service.get_conversation_by_id(
+            conversation_id
+        )
+        logger.debug(
+            f"Retrieved conversation for designer_id: {conversation.designer_id}"
+        )
 
-        async def add_image_to_conversation_images(search_document: ImageMetadata, extra_metadata: ExtraImageMetadata):
-            await conversation_service.add_conversation_image(conversation_id=conversation.get_id(), image_data=search_document, extra_metadata=extra_metadata)
+        async def add_image_to_conversation_images(
+            search_document: ImageMetadata, extra_metadata: ExtraImageMetadata
+        ):
+            await conversation_service.add_conversation_image(
+                conversation_id=conversation.get_id(),
+                image_data=search_document,
+                extra_metadata=extra_metadata,
+            )
 
         async def process_single(file_storage: FileStorage):
             filename = file_storage.filename or "unknown"
             try:
                 logger.debug(f"Processing conversation image: {filename}")
 
-                if file_storage.content_type is None or not file_storage.content_type.startswith('image/'):
-                    logger.warning(f"❌ Skipped {filename}: Invalid content type {file_storage.content_type}")
-                    return BulkImageUploadResult(filename=filename, status="failed", message=ErrorMessages.INVALID_IMAGE_TYPE)
+                if (
+                    file_storage.content_type is None
+                    or not file_storage.content_type.startswith("image/")
+                ):
+                    logger.warning(
+                        f"❌ Skipped {filename}: Invalid content type {file_storage.content_type}"
+                    )
+                    return BulkImageUploadResult(
+                        filename=filename,
+                        status="failed",
+                        message=ErrorMessages.INVALID_IMAGE_TYPE,
+                    )
 
                 file_data = file_storage.read()
                 logger.debug(f"Read {len(file_data)} bytes from {filename}")
 
                 if len(file_data) > 10 * 1024 * 1024:
-                    logger.warning(f"❌ Skipped {filename}: File size {len(file_data)} exceeds 10MB limit")
-                    return BulkImageUploadResult(filename=filename, status="failed", message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED)
+                    logger.warning(
+                        f"❌ Skipped {filename}: File size {len(file_data)} exceeds 10MB limit"
+                    )
+                    return BulkImageUploadResult(
+                        filename=filename,
+                        status="failed",
+                        message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED,
+                    )
 
                 result = await self._process_single_image_logic(
                     file_data=file_data,
                     filename=filename,
                     conversation_id=conversation_id,
                     designer_id=conversation.designer_id,
-                    callback=add_image_to_conversation_images
+                    callback=add_image_to_conversation_images,
                 )
 
-                logger.info(f"✅ Successfully processed conversation image: {filename}, image_id: {result.image_id}")
+                logger.info(
+                    f"✅ Successfully processed conversation image: {filename}, image_id: {result.image_id}"
+                )
 
                 return BulkImageUploadResult(
                     filename=filename,
@@ -199,11 +259,13 @@ class ImagesService:
                     status="success",
                     message="Uploaded successfully",
                     thumbnail_url=result.thumbnail_urls["medium"],
-                    extra_metadata=result.extra_metadata
+                    extra_metadata=result.extra_metadata,
                 )
             except Exception as e:
                 logger.error(f"❌ Error processing {filename}: {str(e)}", exc_info=True)
-                return BulkImageUploadResult(filename=filename, status="failed", message=str(e))
+                return BulkImageUploadResult(
+                    filename=filename, status="failed", message=str(e)
+                )
 
         tasks = [process_single(f) for f in files]
         logger.debug(f"Created {len(tasks)} tasks for conversation image processing")
@@ -214,12 +276,17 @@ class ImagesService:
         successful = sum(1 for r in results if r.status == "success")
         failed = sum(1 for r in results if r.status != "success")
 
-        logger.info(f"🏁 Conversation image upload completed. Conversation: {conversation_id}, Total: {len(files)}, Success: {successful}, Failed: {failed}")
+        logger.info(
+            f"🏁 Conversation image upload completed. Conversation: {conversation_id}, Total: {len(files)}, Success: {successful}, Failed: {failed}"
+        )
 
         response = ConversationImagesUploadResponse(
-            conversation_id=conversation_id, total=len(files), successful=successful,
-            failed=failed, results=results,
-            message=f"Processed {len(files)} images"
+            conversation_id=conversation_id,
+            total=len(files),
+            successful=successful,
+            failed=failed,
+            results=results,
+            message=f"Processed {len(files)} images",
         )
 
         return response
@@ -249,7 +316,7 @@ class ImagesService:
                 image_id=image_id,
                 url=image["original_url"],
                 expiry=expiry,
-                aspect_ratio=image.get("aspect_ratio")
+                aspect_ratio=image.get("aspect_ratio"),
             )
 
         blob_name = image_id + "." + image["filename"].split(".")[-1]
@@ -257,21 +324,29 @@ class ImagesService:
 
         update_image_operation: Dict[str, str | int | float] = {
             "original_url": image_url,
-            "expiry": expiry
+            "expiry": expiry,
         }
 
         aspect_ratio = image.get("aspect_ratio")
 
         if aspect_ratio is None:
-            logger.info(f"Aspect ratio missing for image {image_id}. Calculating and updating DB.")
+            logger.info(
+                f"Aspect ratio missing for image {image_id}. Calculating and updating DB."
+            )
             try:
                 aspect_ratio = ImageProcessor.get_aspect_ratio(image_url)
                 if aspect_ratio:
                     update_image_operation["aspect_ratio"] = aspect_ratio
             except Exception as e:
-                logger.error(f"Failed to calculate aspect ratio for image {image_id}: {e}")
+                logger.error(
+                    f"Failed to calculate aspect ratio for image {image_id}: {e}"
+                )
                 aspect_ratio = None
 
-        await images_collection.update_one({"image_id": image_id}, {"$set": update_image_operation})
+        await images_collection.update_one(
+            {"image_id": image_id}, {"$set": update_image_operation}
+        )
 
-        return ImageResponse(image_id=image_id, url=image_url, aspect_ratio=aspect_ratio, expiry=expiry)
+        return ImageResponse(
+            image_id=image_id, url=image_url, aspect_ratio=aspect_ratio, expiry=expiry
+        )
