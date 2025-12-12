@@ -3,6 +3,8 @@ from typing import List, Optional, Tuple
 
 from database import get_db
 from models.collections_model import Collection
+from utils.constants import ErrorMessages
+from utils.exceptions import ResourceNotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -39,9 +41,31 @@ async def get_collections(limit: int, offset: int) -> Tuple[List[Collection], in
 
     collection_list: List[Collection] = []
 
-    # Convert cursor to list of Conversation objects
     async for document in cursor:
-        conversation_instance = Collection.from_document(document)
-        collection_list.append(conversation_instance)
+        collection_instance = Collection.from_document(document)
+        collection_list.append(collection_instance)
 
     return collection_list, num_of_documents
+
+async def get_collection_by_id(collection_id: str) -> Collection:
+    """
+    Retrieves a specific collection by its ID.
+
+    Args:
+        collection_id (str): The ID of the collection.
+
+    Returns:
+        Collection: The collection object.
+    """
+    db = get_db()
+    collection_collection = db.get_collection("collections")
+
+    document = await collection_collection.find_one({"collection_id": collection_id})
+
+    if document:
+        return Collection.from_document(document)
+
+    logger.warning(f"Collection not found: {collection_id}")
+    raise ResourceNotFoundError(
+        ErrorMessages.RESOURCE_NOT_FOUND.format(id=collection_id)
+    )

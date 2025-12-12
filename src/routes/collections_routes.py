@@ -23,3 +23,8 @@ async def create_collection():
 async def get_collections():
     logger.info("📡 Endpoint hit: GET /collections")
     return await CollectionsController.get_collections()
+
+@collection_bp.get("/<string:collection_id>")
+async def get_conversation_by_id(collection_id: str):
+    logger.info(f"📡 Endpoint hit: GET /collections/{collection_id}")
+    return await CollectionsController.get_collection_by_id(collection_id)

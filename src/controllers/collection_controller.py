@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 class CollectionsController:
     @staticmethod
     async def create_collection():
-        logger.info("Received request to get conversations.")
+        logger.info("Received request to get collections.")
 
         raw_data = await request.get_json() or {}
 
@@ -69,3 +69,20 @@ class CollectionsController:
             ),
             200,
         )
+
+    @staticmethod
+    async def get_collection_by_id(collection_id: str):
+        """
+        Retrieves a specific collection by its ID.
+
+        Args:
+            collection_id (str): The ID of the collection to retrieve.
+
+        Returns:
+            Response: JSON response containing the collection data.
+        """
+        logger.info(f"Received request to get collection by ID: {collection_id}")
+        # Exceptions will be caught by global error handler
+        collection = await collections_service.get_collection_by_id(collection_id)
+        logger.info(f"Successfully retrieved collection: {collection_id}")
+        return jsonify({"success": True, "data": to_camel_case_dict(collection.model_to_dict())}), 200
