@@ -37,8 +37,6 @@ class Image(Document):
     meta = {
         "collection": "images",
         "indexes": [
-            "conversation_id",
-            "image_id",
             "collection_ids",
             "uploaded_at",
             [("conversation_id", 1), ("uploaded_at", -1)],

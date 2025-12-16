@@ -24,7 +24,6 @@ class Collection(Document):
     meta = {
         "collection": "collections",
         "indexes": [
-            "collection_id",
             "user_id",
         ],
         "auto_create_index": False,
