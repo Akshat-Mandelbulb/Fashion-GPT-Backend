@@ -160,6 +160,11 @@ class AzureSearchService:
                     filterable=True,
                 ),
                 SimpleField(
+                    name="collection_id",
+                    type=SearchFieldDataType.String,
+                    filterable=True,
+                ),
+                SimpleField(
                     name="designer_id", type=SearchFieldDataType.String, filterable=True
                 ),
                 SimpleField(

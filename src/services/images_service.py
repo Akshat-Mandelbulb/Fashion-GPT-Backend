@@ -64,8 +64,9 @@ class ImagesService:
         self,
         file_data: bytes,
         filename: str,
-        conversation_id: str,
         designer_id: str,
+        conversation_id: Optional[str] = None,
+        collection_id: Optional[str] = None,
         callback: Optional[
             Callable[[ImageMetadata, ExtraImageMetadata], Awaitable[None]]
         ] = None,
@@ -128,6 +129,7 @@ class ImagesService:
         search_document = ImageMetadata(
             image_id=image_id,
             conversation_id=conversation_id,
+            collection_id=collection_id,
             image_url=original_url,
             description=analysis.description,
             detailed_description=detailed_description,

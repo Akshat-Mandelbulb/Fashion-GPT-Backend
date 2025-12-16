@@ -18,7 +18,7 @@ class Collection(Document):
     updated_at = IntField(default=lambda: getCurrentEpochInUTC())
     image_count = IntField(default=0)
     custom_cover_image = BooleanField(default=False)
-    cover_image_url = StringField()
+    cover_image_id = StringField()
     description = StringField()
 
     meta = {
@@ -75,3 +75,6 @@ class CreateCollectionRequest(BaseModel):
     name: str = Field(..., max_length=50, description="Name of the collection")
     userId: str = Field(..., description="ID of the user owning the collection")
     description: Optional[str] = Field(None, max_length=300)
+
+    class Config:
+        populate_by_name = True

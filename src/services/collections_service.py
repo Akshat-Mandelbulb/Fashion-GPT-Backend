@@ -2,9 +2,12 @@ import asyncio
 import logging
 from typing import List, Optional, Tuple
 
+from werkzeug.datastructures import FileStorage
+
 from database import get_db
 from models.collections_model import Collection
 from models.image_model import Image
+from services.images_service import ImagesService
 from utils.constants import ErrorMessages
 from utils.exceptions import ResourceNotFoundError
 
@@ -12,15 +15,42 @@ logger = logging.getLogger(__name__)
 
 
 async def create_collection(
-    collection_name: str, user_id: str, collection_description: Optional[str]
+    collection_name: str,
+    user_id: str,
+    collection_description: Optional[str] = None,
+    cover_image: Optional[FileStorage] = None,
 ) -> Collection:
     db = get_db()
 
     collection_collection = db.get_collection("collections")
 
     new_collection = Collection(
-        name=collection_name, description=collection_description, user_id=user_id
+        name=collection_name,
+        description=collection_description,
+        user_id=user_id,
     )
+
+    cover_image_id: Optional[str] = None
+
+    if (
+        cover_image
+        and cover_image.content_type
+        and cover_image.content_type.startswith("image/")
+    ):
+        file_data = cover_image.read()
+
+        image_service = ImagesService()
+        image = await image_service._process_single_image_logic(
+            file_data=file_data,
+            filename=cover_image.filename or "",
+            designer_id=user_id,
+            collection_id=str(new_collection.collection_id),
+        )
+        cover_image_id = image.image_id
+
+    if cover_image_id:
+        new_collection.cover_image_id = cover_image_id
+        new_collection.custom_cover_image = True
 
     await collection_collection.insert_one(new_collection.model_to_dict())
     logger.info(f"Created new collection: {new_collection.get_id()}")

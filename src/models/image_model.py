@@ -113,7 +113,8 @@ class ImageMetadata:
     # Brands and Timestamps
     brand: str = field(default="")
     designer_id: str = field(default="")
-    conversation_id: str = field(default="")  # New Field
+    conversation_id: Optional[str] = field(default=None)  # New Field
+    collection_id: Optional[str] = field(default=None)  # New Field
     upload_timestamp: str = field(default="")
     filename: str = field(default="")
 
@@ -156,6 +157,7 @@ class ImageMetadata:
             brand=result.get("brand", ""),
             designer_id=result.get("designer_id", ""),
             conversation_id=result.get("conversation_id", ""),
+            collection_id=result.get("collection_id", ""),
             upload_timestamp=result.get("upload_timestamp", ""),
             filename=result.get("filename", ""),
             # Assuming blob fields might be None or actual data (e.g., bytes)

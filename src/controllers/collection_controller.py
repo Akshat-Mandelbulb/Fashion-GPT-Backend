@@ -16,17 +16,19 @@ class CollectionsController:
     async def create_collection():
         logger.info("Received request to get collections.")
 
-        raw_data = await request.get_json() or {}
+        form = await request.form
+        files = await request.files
 
-        if not raw_data:
+        if not form:
             raise InvalidRequestError()
 
-        validated_data = CreateCollectionRequest(**raw_data)
+        validated_data = CreateCollectionRequest(**form.to_dict())
 
         new_collection = await collections_service.create_collection(
             collection_name=validated_data.name,
             user_id=validated_data.userId,
             collection_description=validated_data.description,
+            cover_image=files.get("coverImage"),
         )
 
         return (
