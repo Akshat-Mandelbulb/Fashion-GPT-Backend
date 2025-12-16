@@ -1,13 +1,22 @@
 import functools
 import inspect
 import time
+from typing import Any, Callable, TypeVar, cast
+
+try:
+    from typing import ParamSpec
+except ImportError:
+    from typing_extensions import ParamSpec  # type: ignore
 
 from utils.logger_config import setup_logger
 
 logger = setup_logger()
 
+P = ParamSpec("P")
+R = TypeVar("R")
 
-def time_execution(func):
+
+def time_execution(func: Callable[P, R]) -> Callable[P, R]:
     """
     Decorator to log the execution time of a function.
     Supports both synchronous and asynchronous functions.
@@ -15,9 +24,10 @@ def time_execution(func):
     if inspect.iscoroutinefunction(func):
 
         @functools.wraps(func)
-        async def wrapper(*args, **kwargs):
+        async def wrapper(*args: P.args, **kwargs: P.kwargs) -> Any:
             start_time = time.time()
             try:
+                # We rely on the runtime check above to know this is awaitable
                 result = await func(*args, **kwargs)
                 return result
             finally:
@@ -27,11 +37,11 @@ def time_execution(func):
                     f"Function '{func.__name__}' execution time: {execution_time:.4f} seconds"
                 )
 
-        return wrapper
+        return cast(Callable[P, R], wrapper)
     else:
 
         @functools.wraps(func)
-        def wrapper(*args, **kwargs):
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
             start_time = time.time()
             try:
                 result = func(*args, **kwargs)
@@ -43,4 +53,4 @@ def time_execution(func):
                     f"Function '{func.__name__}' execution time: {execution_time:.4f} seconds"
                 )
 
-        return wrapper
+        return cast(Callable[P, R], wrapper)

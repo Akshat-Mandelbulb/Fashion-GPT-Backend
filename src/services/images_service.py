@@ -85,28 +85,39 @@ class ImagesService:
         aspect_ratio = ImageProcessor.get_aspect_ratio(file_data)
         logger.info(f"   Image Aspect Ratio: {aspect_ratio}")
 
-        # 2. Upload to Azure Storage
+        # 2. Upload to Azure Storage (Offload blocking IO)
         storage_service = AzureStorageService()
         logger.info(f"   Uploading image {filename} to Azure Storage...")
-        image_id, blob_name = storage_service.upload_image(file_data, filename)
+
+        # Run synchronous upload in a separate thread
+        image_id, blob_name = await asyncio.to_thread(
+            storage_service.upload_image, file_data, filename
+        )
+
         logger.info(
             f"✅ Image uploaded successfully. Image ID: {image_id}, Blob: {blob_name}"
         )
 
-        logger.info("   Generating and uploading thumbnails...")
-        thumbnail_blobs = await asyncio.to_thread(
-            storage_service.generate_and_upload_thumbnails, file_data, image_id
-        )
-        logger.info(f"✅ Thumbnails generated: {list(thumbnail_blobs.keys())}")
+        # 3. Parallel Execution: Generate Thumbnails & Analyze with Azure Vision
+        logger.info("   Starting parallel tasks: Thumbnails & Vision Analysis...")
 
-        # 3. Analyze with Azure Vision
+        # Prepare arguments for parallel execution
         vision_service = AzureVisionService()
         sas_url, _ = storage_service.generate_sas_url(
             blob_name, "images", expiry_hours=2
         )
 
-        logger.info("   Starting Azure Vision analysis...")
-        analysis = await vision_service.analyze_fashion_image(sas_url)
+        # Execute both tasks concurrently
+        results = await asyncio.gather(
+            asyncio.to_thread(
+                storage_service.generate_and_upload_thumbnails, file_data, image_id
+            ),
+            vision_service.analyze_fashion_image(sas_url),
+        )
+
+        thumbnail_blobs, analysis = results[0], results[1]
+
+        logger.info(f"✅ Thumbnails generated: {list(thumbnail_blobs.keys())}")
         logger.info("✅ Azure Vision analysis completed")
 
         metadata = vision_service.extract_fashion_metadata(analysis, filename)
@@ -162,9 +173,17 @@ class ImagesService:
             aspect_ratio=aspect_ratio, expiry=original_expiry
         )
 
-        logger.info("   Indexing document in Azure Search...")
-        search_service.index_document(search_document)
-        logger.info("✅ Document indexed successfully")
+        # 4. Index in Azure Search (Background Task)
+        # We don't want to wait for indexing to complete before returning the response
+        async def _background_indexing():
+            try:
+                logger.info("   Indexing document in Azure Search (Background)...")
+                await asyncio.to_thread(search_service.index_document, search_document)
+                logger.info("✅ Document indexed successfully (Background)")
+            except Exception as e:
+                logger.error(f"❌ Background indexing failed: {str(e)}", exc_info=True)
+
+        asyncio.create_task(_background_indexing())
 
         # 5. Prepare Response Data
         thumbnail_urls = {

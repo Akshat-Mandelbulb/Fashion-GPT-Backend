@@ -132,19 +132,27 @@ async def add_conversation_message(
     conversation.updated_at = getCurrentEpochInUTC()
 
     if isNewConversation:
-        summarizer = SummarizerAgent()
-        summary = await summarizer.process_query(
-            text, processed_query["answer"], images=images
-        )
-        conversation.title = summary
-        update_conversation_ops["$set"]["title"] = summary
+
+        async def _background_summarize():
+            try:
+                summarizer = SummarizerAgent()
+                summary = await summarizer.process_query(
+                    text, processed_query["answer"], images=images
+                )
+                await conversation_collection.update_one(
+                    {"conversation_id": conversation_id}, {"$set": {"title": summary}}
+                )
+                logger.info(f"✅ Conversation title updated (Background): {summary}")
+            except Exception as e:
+                logger.warn(f"❌ Background summarization failed: {str(e)}")
+
+        asyncio.create_task(_background_summarize())
 
     messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
     await asyncio.gather(
         messages_collection.insert_many(
             message.model_to_dict() for message in [new_message, response_message]
         ),
-        # Update conversation message count in db
         conversation_collection.update_one(
             {"conversation_id": conversation_id}, update_conversation_ops
         ),

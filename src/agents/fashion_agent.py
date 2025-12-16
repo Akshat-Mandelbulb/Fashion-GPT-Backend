@@ -9,6 +9,7 @@ from services.azure_openai_service import AzureOpenAIService
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
 from services.images_service import ImagesService
+from utils.decorators import time_execution
 
 from .base_agent import AgentType, BaseAgent
 
@@ -34,6 +35,7 @@ class FashionAgent(BaseAgent):
         self.search_service = AzureSearchService()
         self.storage_service = AzureStorageService()
 
+    @time_execution
     async def process_query(
         self,
         user_query: str,
@@ -54,8 +56,6 @@ class FashionAgent(BaseAgent):
             search_results = self.search_service.search(
                 query_text=user_query, conversation_id=self.conversation_id, top_k=10
             )
-
-            logger.info("Search results: ", search_results)
 
             if (not search_results or len(search_results) == 0) and (
                 not images or len(images) == 0
@@ -170,6 +170,7 @@ class FashionAgent(BaseAgent):
 
         return concise
 
+    @time_execution
     async def _handle_fashion_without_images(
         self, user_query: str
     ) -> ProcessQueryReturnType:
@@ -198,6 +199,7 @@ class FashionAgent(BaseAgent):
             "agent_type": AgentType.FASHION_NO_IMAGES,
         }
 
+    @time_execution
     async def _prepare_image_results(
         self, items: List[Dict[str, str]]
     ) -> List[BulkImageUploadResult]:
