@@ -78,11 +78,8 @@ async def get_collections(limit: int, offset: int) -> Tuple[List[Collection], in
 
     cursor = collection_collection.find(skip=offset, limit=limit).sort("updated_at", -1)
 
-    collection_list: List[Collection] = []
-
-    async for document in cursor:
-        collection_instance = Collection.from_document(document)
-        collection_list.append(collection_instance)
+    documents = await cursor.to_list(length=limit)
+    collection_list = [Collection.from_document(doc) for doc in documents]
 
     return collection_list, num_of_documents
 
@@ -161,12 +158,6 @@ async def get_collection_images(
 
     query_filter = {"collection_ids": collection_id}
 
-    total_count = await images_collection.count_documents(query_filter)
-
-    if total_count == 0:
-        logger.info("No images found in this collection")
-        return [], 0
-
     cursor = (
         images_collection.find(query_filter)
         .sort("uploaded_at", -1)
@@ -174,7 +165,14 @@ async def get_collection_images(
         .limit(limit)
     )
 
-    image_docs = await cursor.to_list(length=limit)
+    total_count, image_docs = await asyncio.gather(
+        images_collection.count_documents(query_filter),
+        cursor.to_list(length=limit),
+    )
+
+    if total_count == 0:
+        logger.info("No images found in this collection")
+        return [], 0
 
     images = [Image.from_document(doc) for doc in image_docs]
 
@@ -185,6 +183,13 @@ async def add_image_to_collection(collection_id: str, image_id: str):
     db = get_db()
     images_collection = db.get_collection("images")
     collections_collection = db.get_collection("collections")
+
+    collection_exists = await collections_collection.find_one(
+        {"collection_id": collection_id}, projection={"_id": 1}
+    )
+
+    if not collection_exists:
+        raise ResourceNotFoundError()
 
     result = await images_collection.update_one(
         filter={"image_id": image_id},
@@ -202,6 +207,13 @@ async def remove_image_from_collection(collection_id: str, image_id: str):
     db = get_db()
     images_collection = db.get_collection("images")
     collections_collection = db.get_collection("collections")
+
+    collection_exists = await collections_collection.find_one(
+        {"collection_id": collection_id}, projection={"_id": 1}
+    )
+
+    if not collection_exists:
+        raise ResourceNotFoundError()
 
     result = await images_collection.update_one(
         filter={"image_id": image_id},
