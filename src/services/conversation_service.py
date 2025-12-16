@@ -8,11 +8,13 @@ from database import get_db
 from models.conversations_model import Conversation
 from models.image_model import ExtraImageMetadata, Image, ImageMetadata
 from utils.constants import ErrorMessages
+from utils.decorators import time_execution
 from utils.exceptions import ResourceNotFoundError
 
 logger = logging.getLogger(__name__)
 
 
+@time_execution
 async def get_conversations(limit: int, offset: int) -> Tuple[List[Conversation], int]:
     """
     Retrieves a list of conversations with pagination.
@@ -56,6 +58,7 @@ async def get_conversations(limit: int, offset: int) -> Tuple[List[Conversation]
     return conversation_list, num_of_documents
 
 
+@time_execution
 async def get_conversation_by_id(conversation_id: str) -> Conversation:
     """
     Retrieves a specific conversation by its ID.
@@ -82,6 +85,7 @@ async def get_conversation_by_id(conversation_id: str) -> Conversation:
     )
 
 
+@time_execution
 async def create_conversation(
     title: Optional[str] = None, designer_id: Optional[str] = None
 ) -> Conversation:
@@ -106,6 +110,7 @@ async def create_conversation(
     return new_conversation
 
 
+@time_execution
 async def delete_conversation(conversation_id: str) -> bool:
     """
     Deletes a conversation by its ID.
@@ -140,6 +145,7 @@ async def delete_conversation(conversation_id: str) -> bool:
     )
 
 
+@time_execution
 async def add_conversation_image(
     conversation_id: str, image_data: ImageMetadata, extra_metadata: ExtraImageMetadata
 ) -> Image:

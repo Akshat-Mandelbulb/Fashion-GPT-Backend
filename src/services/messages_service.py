@@ -16,11 +16,13 @@ from orchestrator.master_orchestrator import MasterOrchestrator
 from services import conversation_service
 from services.images_service import ImagesService
 from utils.datetime import getCurrentEpochInUTC
+from utils.decorators import time_execution
 from utils.exceptions import ResourceNotFoundError
 
 logger = logging.getLogger(__name__)
 
 
+@time_execution
 async def add_conversation_message(
     text: str,
     conversation_id: Optional[str] = None,
@@ -158,6 +160,7 @@ async def add_conversation_message(
     return response
 
 
+@time_execution
 async def get_conversation_messages(
     conversation_id: str, conversation_exist: Optional[bool] = None
 ) -> List[Message]:

@@ -13,6 +13,7 @@ from azure.search.documents.indexes.models import (
 
 from config import Config
 from models.image_model import ImageMetadata
+from utils.decorators import time_execution
 
 logger = logging.getLogger(__name__)
 
@@ -190,6 +191,7 @@ class AzureSearchService:
             logger.error(f"Error creating index {index_name}: {str(e)}", exc_info=True)
             raise e
 
+    @time_execution
     def index_document(self, document: ImageMetadata):
         """Index a fashion item document"""
         try:
@@ -199,6 +201,7 @@ class AzureSearchService:
             logger.error(f"Error indexing document: {str(e)}", exc_info=True)
             raise e
 
+    @time_execution
     def search(
         self,
         query_text: str,
@@ -276,6 +279,7 @@ class AzureSearchService:
             logger.error(f"Error searching documents: {str(e)}", exc_info=True)
             raise e
 
+    @time_execution
     def delete_document(self, image_id: str):
         """Delete a document from the index"""
         try:

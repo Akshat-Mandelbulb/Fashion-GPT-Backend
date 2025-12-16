@@ -20,6 +20,7 @@ from services.azure_storage_service import AzureStorageService
 from services.azure_vision_service import AzureVisionService
 from utils.constants import ErrorMessages
 from utils.datetime import is_epoch_in_future
+from utils.decorators import time_execution
 from utils.exceptions import ResourceNotFoundError, ValidationError
 from utils.image_processing import ImageProcessor
 from utils.sas_tokens import SASTokenGenerator
@@ -61,6 +62,7 @@ class ImagesService:
 
         logger.debug(f"✅ File validation passed for: {file.filename}")
 
+    @time_execution
     async def _process_single_image_logic(
         self,
         file_data: bytes,
@@ -184,6 +186,7 @@ class ImagesService:
         logger.debug(f"Converting search document to image model")
         return search_document.to_image_model(extra_metadata)
 
+    @time_execution
     async def upload_conversation_images(
         self, conversation: Conversation, files: List[FileStorage]
     ) -> ConversationImagesUploadResponse:
@@ -279,6 +282,7 @@ class ImagesService:
 
         return response
 
+    @time_execution
     async def get_image_by_id(self, image_id: str) -> Image:
         """
         Get an image by its ID.

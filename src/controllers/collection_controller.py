@@ -5,6 +5,7 @@ from quart import jsonify, request
 from models.collections_model import CreateCollectionRequest
 from services import collections_service
 from utils.constants import ErrorMessages
+from utils.decorators import time_execution
 from utils.exceptions import InvalidRequestError, ValidationError
 from utils.helpers import to_camel_case_dict
 
@@ -13,6 +14,7 @@ logger = logging.getLogger(__name__)
 
 class CollectionsController:
     @staticmethod
+    @time_execution
     async def create_collection():
         logger.info("Received request to get collections.")
 
@@ -42,6 +44,7 @@ class CollectionsController:
         )
 
     @staticmethod
+    @time_execution
     async def get_collections():
         limit = request.args.get("limit", default=20, type=int)
         offset = request.args.get("offset", default=0, type=int)
@@ -84,6 +87,7 @@ class CollectionsController:
         )
 
     @staticmethod
+    @time_execution
     async def get_collection_by_id(collection_id: str):
         """
         Retrieves a specific collection by its ID.
@@ -109,6 +113,7 @@ class CollectionsController:
         )
 
     @staticmethod
+    @time_execution
     async def delete_collection(collection_id: str):
         """
         Deletes a collection by its ID.
@@ -129,6 +134,7 @@ class CollectionsController:
         )
 
     @staticmethod
+    @time_execution
     async def get_collection_images(collection_id: str):
         limit = request.args.get("limit", default=20, type=int)
         offset = request.args.get("offset", default=0, type=int)
@@ -173,6 +179,7 @@ class CollectionsController:
         )
 
     @staticmethod
+    @time_execution
     async def add_image_to_collection(collection_id: str, image_id: str):
         await collections_service.add_image_to_collection(collection_id, image_id)
         return (
@@ -181,6 +188,7 @@ class CollectionsController:
         )
 
     @staticmethod
+    @time_execution
     async def remove_image_from_collection(collection_id: str, image_id: str):
         await collections_service.remove_image_from_collection(collection_id, image_id)
         return (

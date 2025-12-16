@@ -9,11 +9,13 @@ from models.collections_model import Collection
 from models.image_model import Image
 from services.images_service import ImagesService
 from utils.constants import ErrorMessages
+from utils.decorators import time_execution
 from utils.exceptions import ResourceNotFoundError
 
 logger = logging.getLogger(__name__)
 
 
+@time_execution
 async def create_collection(
     collection_name: str,
     user_id: str,
@@ -58,6 +60,7 @@ async def create_collection(
     return new_collection
 
 
+@time_execution
 async def get_collections(limit: int, offset: int) -> Tuple[List[Collection], int]:
     db = get_db()
 
@@ -84,6 +87,7 @@ async def get_collections(limit: int, offset: int) -> Tuple[List[Collection], in
     return collection_list, num_of_documents
 
 
+@time_execution
 async def get_collection_by_id(collection_id: str) -> Collection:
     """
     Retrieves a specific collection by its ID.
@@ -108,6 +112,7 @@ async def get_collection_by_id(collection_id: str) -> Collection:
     )
 
 
+@time_execution
 async def delete_collection(collection_id: str) -> bool:
     """
     Deletes a collection by its ID.
@@ -142,6 +147,7 @@ async def delete_collection(collection_id: str) -> bool:
     )
 
 
+@time_execution
 async def get_collection_images(
     collection_id: str, limit: int, offset: int
 ) -> Tuple[List[Image], int]:
@@ -179,6 +185,7 @@ async def get_collection_images(
     return images, total_count
 
 
+@time_execution
 async def add_image_to_collection(collection_id: str, image_id: str):
     db = get_db()
     images_collection = db.get_collection("images")
@@ -203,6 +210,7 @@ async def add_image_to_collection(collection_id: str, image_id: str):
         )
 
 
+@time_execution
 async def remove_image_from_collection(collection_id: str, image_id: str):
     db = get_db()
     images_collection = db.get_collection("images")

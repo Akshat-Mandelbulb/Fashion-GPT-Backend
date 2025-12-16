@@ -8,6 +8,7 @@ from agents.fashion_agent import FashionAgent
 from agents.generic_agent import GenericAgent
 from models.image_model import BulkImageUploadResult
 from services.azure_openai_service import AzureOpenAIService
+from utils.decorators import time_execution
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +30,7 @@ class MasterOrchestrator(BaseAgent):
             ),
         }
 
+    @time_execution
     async def classify_query_agent(
         self, user_query: str, images: Optional[List[BulkImageUploadResult]] = None
     ) -> AgentType:

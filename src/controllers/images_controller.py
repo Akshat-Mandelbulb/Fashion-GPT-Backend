@@ -3,6 +3,7 @@ import logging
 from quart import jsonify
 
 from services.images_service import ImagesService
+from utils.decorators import time_execution
 from utils.helpers import to_camel_case_dict
 
 logger = logging.getLogger(__name__)
@@ -15,6 +16,7 @@ class ImagesController:
     """
 
     @staticmethod
+    @time_execution
     async def get_image_by_id(image_id: str):
         """
         Handle image upload request.
