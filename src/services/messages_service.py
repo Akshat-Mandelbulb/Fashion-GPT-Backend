@@ -87,9 +87,18 @@ async def add_conversation_message(
     previous_messages: List[Message] = []
 
     if not isNewConversation:
-        previous_messages = await get_conversation_messages(
-            conversation_id or "", conversation_exist=True
+        # Optimization: Fetch limited recent history instead of all messages
+        # We need the last 10 messages (or slightly more for safety/context) in chronological order.
+        # So we fetch DESC limit 20, then reverse.
+        previous_messages_raw = await get_conversation_messages(
+            conversation_id or "",
+            conversation_exist=True,
+            limit=20,
+            sort_order="desc",
         )
+        # Reverse to put back in chronological order for the agent context
+        previous_messages_raw.reverse()
+        previous_messages = previous_messages_raw
 
     conversation_history: List[ChatCompletionMessageParam] = [
         cast(
@@ -170,18 +179,24 @@ async def add_conversation_message(
 
 @time_execution
 async def get_conversation_messages(
-    conversation_id: str, conversation_exist: Optional[bool] = None
+    conversation_id: str,
+    conversation_exist: Optional[bool] = None,
+    limit: Optional[int] = None,
+    offset: int = 0,
+    sort_order: str = "asc",
 ) -> List[Message]:
     """
     Retrieves messages for a specific conversation.
 
     Args:
         conversation_id (str): The ID of the conversation.
-        limit (int): The number of messages to retrieve.
+        conversation_exist (Optional[bool]): Optimization flag if we already know conversation exists.
+        limit (Optional[int]): The number of messages to retrieve.
         offset (int): The offset for pagination.
+        sort_order (str): "asc" or "desc".
 
     Returns:
-        Tuple[List[Message], int]: A tuple containing a list of message objects and the total count of messages.
+        List[Message]: A list of message objects.
     """
     db = get_db()
     conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
@@ -199,15 +214,16 @@ async def get_conversation_messages(
 
     messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
 
+    sort_direction = pymongo.ASCENDING if sort_order == "asc" else pymongo.DESCENDING
     cursor = messages_collection.find(
         {"conversation_id": conversation_id},
-        sort=[("created_at", pymongo.ASCENDING)],
+        sort=[("created_at", sort_direction)],
     )
 
-    message_list: List[Message] = []
+    if offset > 0:
+        cursor.skip(offset)
+    if limit is not None:
+        cursor.limit(limit)
 
-    async for document in cursor:
-        message = Message.from_document(document)
-        message_list.append(message)
-
-    return message_list
+    documents = await cursor.to_list(length=limit)
+    return [Message.from_document(doc) for doc in documents]

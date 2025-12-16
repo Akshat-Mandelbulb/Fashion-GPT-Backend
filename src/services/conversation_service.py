@@ -48,12 +48,8 @@ async def get_conversations(limit: int, offset: int) -> Tuple[List[Conversation]
         "updated_at", -1
     )
 
-    conversation_list: List[Conversation] = []
-
-    # Convert cursor to list of Conversation objects
-    async for document in cursor:
-        conversation_instance = Conversation.from_document(document)
-        conversation_list.append(conversation_instance)
+    documents = await cursor.to_list(length=limit)
+    conversation_list = [Conversation.from_document(doc) for doc in documents]
 
     return conversation_list, num_of_documents
 
