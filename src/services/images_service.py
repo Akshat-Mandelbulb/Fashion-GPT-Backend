@@ -6,19 +6,20 @@ from typing import Awaitable, Callable, Dict, List, Optional
 from werkzeug.datastructures import FileStorage
 
 from database import get_db
+from models.conversations_model import Conversation
 from models.image_model import (
     BulkImageUploadResult,
     ConversationImagesUploadResponse,
     ExtraImageMetadata,
     Image,
     ImageMetadata,
-    ImageUploadResponse,
 )
 from services import conversation_service
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
 from services.azure_vision_service import AzureVisionService
 from utils.constants import ErrorMessages
+from utils.datetime import is_epoch_in_future
 from utils.exceptions import ResourceNotFoundError, ValidationError
 from utils.image_processing import ImageProcessor
 from utils.sas_tokens import SASTokenGenerator
@@ -70,7 +71,7 @@ class ImagesService:
         callback: Optional[
             Callable[[ImageMetadata, ExtraImageMetadata], Awaitable[None]]
         ] = None,
-    ) -> ImageUploadResponse:
+    ) -> Image:
         """
         Shared logic for processing a single image.
         """
@@ -180,27 +181,14 @@ class ImagesService:
             logger.debug("Callback execution completed")
 
         logger.info(f"✅ Single image processing logic completed for: {filename}")
-        return ImageUploadResponse(
-            image_id=image_id,
-            analysis=analysis,
-            original_url=original_url,
-            thumbnail_urls=thumbnail_urls,
-            extra_metadata=extra_metadata,
-            message="Image processed successfully",
-        )
+        logger.debug(f"Converting search document to image model")
+        return search_document.to_image_model(extra_metadata)
 
     async def upload_conversation_images(
-        self, conversation_id: str, files: List[FileStorage]
+        self, conversation: Conversation, files: List[FileStorage]
     ) -> ConversationImagesUploadResponse:
         logger.info(
-            f"🚀 Starting conversation image upload. Conversation ID: {conversation_id}, Files count: {len(files)}"
-        )
-
-        conversation = await conversation_service.get_conversation_by_id(
-            conversation_id
-        )
-        logger.debug(
-            f"Retrieved conversation for designer_id: {conversation.designer_id}"
+            f"🚀 Starting conversation image upload. Conversation ID: {conversation.get_id()}, Files count: {len(files)}"
         )
 
         async def add_image_to_conversation_images(
@@ -246,7 +234,7 @@ class ImagesService:
                 result = await self._process_single_image_logic(
                     file_data=file_data,
                     filename=filename,
-                    conversation_id=conversation_id,
+                    conversation_id=conversation.get_id(),
                     designer_id=conversation.designer_id,
                     callback=add_image_to_conversation_images,
                 )
@@ -257,11 +245,9 @@ class ImagesService:
 
                 return BulkImageUploadResult(
                     filename=filename,
-                    image_id=result.image_id,
                     status="success",
                     message="Uploaded successfully",
-                    thumbnail_url=result.thumbnail_urls["medium"],
-                    extra_metadata=result.extra_metadata,
+                    image=result,
                 )
             except Exception as e:
                 logger.error(f"❌ Error processing {filename}: {str(e)}", exc_info=True)
@@ -279,11 +265,11 @@ class ImagesService:
         failed = sum(1 for r in results if r.status != "success")
 
         logger.info(
-            f"🏁 Conversation image upload completed. Conversation: {conversation_id}, Total: {len(files)}, Success: {successful}, Failed: {failed}"
+            f"🏁 Conversation image upload completed. Conversation: {conversation.get_id()}, Total: {len(files)}, Success: {successful}, Failed: {failed}"
         )
 
         response = ConversationImagesUploadResponse(
-            conversation_id=conversation_id,
+            conversation_id=conversation.get_id(),
             total=len(files),
             successful=successful,
             failed=failed,
@@ -313,7 +299,7 @@ class ImagesService:
             raise ResourceNotFoundError(message="Image not found")
 
         expiry = image.get("expiry")
-        if expiry is not None and expiry > datetime.now().timestamp():
+        if is_epoch_in_future(expiry):
             return Image.from_document(image)
 
         blob_name = image_id + "." + image["filename"].split(".")[-1]

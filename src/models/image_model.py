@@ -7,7 +7,11 @@ from typing_extensions import Self
 
 from utils.datetime import getCurrentEpochInUTC
 
-from .analysis_model import FashionAnalysisResult
+
+@dataclass
+class ExtraImageMetadata:
+    aspect_ratio: Optional[float] = field(default=None)
+    expiry: Optional[int] = field(default=None)
 
 
 class Image(Document):
@@ -174,49 +178,77 @@ class ImageMetadata:
         d["colors"] = ",".join(self.colors) if self.colors else ""
         return d
 
+    def to_image_model(
+        self, extra_metadata: Optional[ExtraImageMetadata] = None
+    ) -> Image:
+        """
+        Converts an ImageMetadata dataclass object into an Image MongoEngine Document.
+        """
 
-@dataclass
-class ExtraImageMetadata:
-    aspect_ratio: Optional[float] = field(default=None)
-    expiry: Optional[int] = field(default=None)
+        # 1. Handle Timestamp Conversion (String ISO -> Int Epoch)
+        # If metadata has no timestamp, the Image model default (current epoch) will take over if we pass None
+        upload_epoch = None
+        if self.upload_timestamp:
+            try:
+                # Assuming upload_timestamp is a standard ISO string or similar
+                # You might need dateutil.parser.parse if the format is complex
+                from datetime import datetime
 
+                dt = datetime.fromisoformat(
+                    self.upload_timestamp.replace("Z", "+00:00")
+                )
+                upload_epoch = int(dt.timestamp() * 1000)
+            except (ValueError, TypeError):
+                # Fallback: Let the Image model use its default lambda
+                upload_epoch = None
 
-@dataclass
-class ImageUploadResponse:
-    image_id: str
-    original_url: str
-    thumbnail_urls: Dict[str, str]
-    analysis: FashionAnalysisResult
-    message: str
-    extra_metadata: Optional[ExtraImageMetadata] = None
+        # 2. Handle Collection ID (Single -> List)
+        # The DB model expects a list of IDs, but self might only carry the current one
+        collection_ids_list = []
+        if self.collection_id:
+            collection_ids_list.append(self.collection_id)
 
-    def model_to_dict(self) -> Dict[str, Any]:
-        return asdict(self)
+        # 3. Create the Image Document
+        image_doc = Image(
+            image_id=self.image_id,
+            conversation_id=self.conversation_id,
+            filename=self.filename,
+            original_url=self.image_url,
+            # Thumbnails
+            thumbnail_small_url=self.thumbnail_small or "",
+            thumbnail_medium_url=self.thumbnail_medium or "",
+            thumbnail_large_url=self.thumbnail_large or "",
+            # Analysis / Metadata
+            description=self.description or "",
+            tags=self.tags,
+            colors=self.colors,
+            primary_color=self.primary_color,
+            shade=self.shade,
+            fabric=self.fabric,
+            pattern=self.pattern,
+            # Collections
+            collection_ids=collection_ids_list,
+            # Extra Metadata (Aspect Ratio, Expiry)
+            aspect_ratio=extra_metadata.aspect_ratio if extra_metadata else None,
+            expiry=extra_metadata.expiry if extra_metadata else None,
+        )
+
+        # Only set uploaded_at if we successfully parsed it, otherwise rely on default
+        if upload_epoch:
+            image_doc.uploaded_at = upload_epoch
+
+        return image_doc
 
 
 @dataclass
 class BulkImageUploadResult:
     filename: str
     status: Literal["success", "failed"]
-    image_id: Optional[str] = None
+    image: Optional[Image] = None
     message: Optional[str] = None
-    thumbnail_url: Optional[str] = None
-    extra_metadata: Optional[ExtraImageMetadata] = None
 
     def model_to_dict(self) -> Dict[str, Any]:
         return asdict(self)
-
-    def model_to_dict_for_response(self) -> Dict[str, Any]:
-        response = {
-            "filename": self.filename,
-            "image_id": self.image_id,
-            "thumbnail_url": self.thumbnail_url,
-        }
-
-        if self.extra_metadata is not None:
-            response.update(asdict(self.extra_metadata))
-
-        return response
 
 
 @dataclass

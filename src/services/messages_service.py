@@ -69,7 +69,7 @@ async def add_conversation_message(
     if files is not None and len(files) > 0:
         assert conversation_id is not None
         upload_response = await image_service.upload_conversation_images(
-            conversation_id, files
+            conversation, files
         )
         images = [
             result for result in upload_response.results if result.status == "success"
@@ -79,13 +79,15 @@ async def add_conversation_message(
         conversation_id=conversation_id,
         role=MessageRole.USER.value,
         text=text,
-        images=[img.model_to_dict_for_response() for img in images],
+        images=[img.image.model_to_dict() for img in images if img.image is not None],
     )
 
     previous_messages: List[Message] = []
 
     if not isNewConversation:
-        previous_messages = await get_conversation_messages(conversation_id or "")
+        previous_messages = await get_conversation_messages(
+            conversation_id or "", conversation_exist=True
+        )
 
     conversation_history: List[ChatCompletionMessageParam] = [
         cast(
@@ -107,7 +109,11 @@ async def add_conversation_message(
         conversation_id=conversation_id,
         role=MessageRole.ASSISTANT.value,
         text=processed_query["answer"],
-        images=[img.model_to_dict_for_response() for img in processed_query["images"]],
+        images=[
+            img.image.model_to_dict()
+            for img in processed_query["images"]
+            if img.image is not None
+        ],
     )
 
     update_conversation_ops: Dict[str, Dict[str, int | str]] = {
@@ -152,7 +158,9 @@ async def add_conversation_message(
     return response
 
 
-async def get_conversation_messages(conversation_id: str) -> List[Message]:
+async def get_conversation_messages(
+    conversation_id: str, conversation_exist: Optional[bool] = None
+) -> List[Message]:
     """
     Retrieves messages for a specific conversation.
 
@@ -167,15 +175,16 @@ async def get_conversation_messages(conversation_id: str) -> List[Message]:
     db = get_db()
     conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
 
-    conversation = await conversation_collection.find_one(
-        filter={"conversation_id": conversation_id}
-    )
-
-    if conversation is None:
-        logger.warning(f"Conversation not found: {conversation_id}")
-        raise ResourceNotFoundError(
-            f"Conversation with ID {conversation_id} not found."
+    if not conversation_exist:
+        conversation = await conversation_collection.find_one(
+            filter={"conversation_id": conversation_id}
         )
+
+        if conversation is None:
+            logger.warning(f"Conversation not found: {conversation_id}")
+            raise ResourceNotFoundError(
+                f"Conversation with ID {conversation_id} not found."
+            )
 
     messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
 

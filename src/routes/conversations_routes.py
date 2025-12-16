@@ -3,7 +3,6 @@ import logging
 from quart import Blueprint
 
 from controllers.conversations_controller import ConversationsController
-from controllers.images_controller import ImagesController
 from controllers.messages_controller import MessagesController
 
 logger = logging.getLogger(__name__)
@@ -111,18 +110,3 @@ async def add_conversation_message(conversation_id: str):
     """
     logger.info(f"📡 Endpoint hit: POST /conversations/{conversation_id}/chat")
     return await MessagesController.add_conversation_message(conversation_id)
-
-
-@conversation_bp.post("/<string:conversation_id>/images")
-async def upload_conversation_images(conversation_id: str):
-    """
-    Route to upload images to a conversation.
-
-    Args:
-        conversation_id: The ID of the conversation to upload images to.
-
-    Returns:
-        The uploaded images.
-    """
-    logger.info(f"📡 Endpoint hit: POST /conversations/{conversation_id}/images")
-    return await ImagesController.upload_conversation_images(conversation_id)

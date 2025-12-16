@@ -1,3 +1,4 @@
+import logging
 from typing import Dict, Iterable, List, Optional
 
 from openai.types.chat import ChatCompletionContentPartParam, ChatCompletionMessageParam
@@ -7,8 +8,11 @@ from models.image_model import BulkImageUploadResult
 from services.azure_openai_service import AzureOpenAIService
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
+from services.images_service import ImagesService
 
 from .base_agent import AgentType, BaseAgent
+
+logger = logging.getLogger(__name__)
 
 
 class FashionAgent(BaseAgent):
@@ -51,6 +55,8 @@ class FashionAgent(BaseAgent):
                 query_text=user_query, conversation_id=self.conversation_id, top_k=10
             )
 
+            logger.info("Search results: ", search_results)
+
             if (not search_results or len(search_results) == 0) and (
                 not images or len(images) == 0
             ):
@@ -79,11 +85,11 @@ class FashionAgent(BaseAgent):
             # 2. Image Part (User Uploaded Images)
             if images:
                 for image in images:
-                    if image.thumbnail_url:
+                    if image and image.image and image.image.original_url:
                         user_content_parts.append(
                             {
                                 "type": "image_url",
-                                "image_url": {"url": image.thumbnail_url},
+                                "image_url": {"url": image.image.original_url},
                             }
                         )
 
@@ -108,9 +114,8 @@ class FashionAgent(BaseAgent):
                 messages, max_tokens=600
             )
 
-            # Prepare results from search_results (if any)
             image_results = (
-                self._prepare_image_results(search_results[:5])
+                await self._prepare_image_results(search_results[:5])
                 if search_results
                 else []
             )
@@ -193,7 +198,7 @@ class FashionAgent(BaseAgent):
             "agent_type": AgentType.FASHION_NO_IMAGES,
         }
 
-    def _prepare_image_results(
+    async def _prepare_image_results(
         self, items: List[Dict[str, str]]
     ) -> List[BulkImageUploadResult]:
         """
@@ -203,25 +208,17 @@ class FashionAgent(BaseAgent):
         results: List[BulkImageUploadResult] = []
         for item in items:
             try:
-                thumbnail_blob_name = item.get("thumbnail_large")
+                image_service = ImagesService()
+                image = await image_service.get_image_by_id(item["image_id"])
 
-                if not thumbnail_blob_name:
-                    continue
-
-                thumbnail_url, _ = self.storage_service.generate_sas_url(
-                    blob_name=thumbnail_blob_name,
-                    container="thumbnails",
-                    expiry_hours=24,
-                )
-
-                image = BulkImageUploadResult(
-                    filename=item.get("filename", ""),
+                result = BulkImageUploadResult(
+                    filename=image.filename,
+                    image=image,
+                    message="Image searched successfully",
                     status="success",
-                    message="Image uploaded and processed successfully",
-                    thumbnail_url=thumbnail_url,
                 )
 
-                results.append(image)
+                results.append(result)
             except Exception as e:
                 raise e
 
