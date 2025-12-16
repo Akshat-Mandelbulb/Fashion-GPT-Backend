@@ -92,24 +92,24 @@ async def delete_collection(collection_id: str) -> bool:
         bool: True if the collection was deleted, False otherwise.
     """
     db = get_db()
+    collections_collection = db.get_collection("collections")
+    images_collection = db.get_collection("images")
 
-    # Check if collection exists first (optional, but good for specific error)
-    # Or rely on delete_one result.
-
-    collections_images_collection = db.get_collection("collections_images")
-    collection_collection = db.get_collection("collections")
-
-    # Execute deletions in parallel
-    _, result = await asyncio.gather(
-        collections_images_collection.delete_many({"collection_id": collection_id}),
-        collection_collection.delete_one({"collection_id": collection_id}),
+    update_result, delete_result = await asyncio.gather(
+        images_collection.update_many(
+            {"collection_ids": collection_id},
+            {"$pull": {"collection_ids": collection_id}},
+        ),
+        collections_collection.delete_one({"collection_id": collection_id}),
     )
 
-    if result.deleted_count > 0:
-        logger.info(f"Deleted collection: {collection_id}")
+    if delete_result.deleted_count > 0:
+        logger.info(
+            f"Deleted collection: {collection_id} and updated {update_result.modified_count} images."
+        )
         return True
 
-    logger.warning(f"collection not found for deletion: {collection_id}")
+    logger.warning(f"Collection not found for deletion: {collection_id}")
     raise ResourceNotFoundError(
         ErrorMessages.RESOURCE_NOT_FOUND.format(id=collection_id)
     )
@@ -120,65 +120,66 @@ async def get_collection_images(
 ) -> Tuple[List[Image], int]:
     db = get_db()
     collections_collection = db.get_collection("collections")
-    images_collection = db.get_collection("images")  # Direct access for batch query
+    images_collection = db.get_collection("images")
 
-    document = await collections_collection.find_one({"collection_id": collection_id})
+    collection_exists = await collections_collection.find_one(
+        {"collection_id": collection_id}, projection={"_id": 1}
+    )
 
-    if not document:
+    if not collection_exists:
         raise ResourceNotFoundError()
 
-    all_image_ids = document.get("images", [])
-    total_count = len(all_image_ids)
+    query_filter = {"collection_ids": collection_id}
+
+    total_count = await images_collection.count_documents(query_filter)
 
     if total_count == 0:
         logger.info("No images found in this collection")
         return [], 0
 
-    target_ids = all_image_ids[offset : offset + limit]
+    cursor = (
+        images_collection.find(query_filter)
+        .sort("uploaded_at", -1)
+        .skip(offset)
+        .limit(limit)
+    )
 
-    if not target_ids:
-        return [], total_count
+    image_docs = await cursor.to_list(length=limit)
 
-    cursor = images_collection.find({"image_id": {"$in": target_ids}})
-
-    image_docs = await cursor.to_list(length=None)
-    docs_map = {doc["image_id"]: Image.from_document(doc) for doc in image_docs}
-    images = [docs_map[img_id] for img_id in target_ids if img_id in docs_map]
+    images = [Image.from_document(doc) for doc in image_docs]
 
     return images, total_count
 
 
 async def add_image_to_collection(collection_id: str, image_id: str):
     db = get_db()
-
     images_collection = db.get_collection("images")
     collections_collection = db.get_collection("collections")
 
-    await asyncio.gather(
-        images_collection.update_one(
-            filter={"image_id": image_id},
-            update={"$push": {"collection_ids": collection_id}},
-        ),
-        collections_collection.update_one(
-            filter={"collection_id": collection_id},
-            update={"$push": {"images": image_id}},
-        ),
+    result = await images_collection.update_one(
+        filter={"image_id": image_id},
+        update={"$addToSet": {"collection_ids": collection_id}},
     )
+
+    if result.modified_count > 0:
+        await collections_collection.update_one(
+            filter={"collection_id": collection_id},
+            update={"$inc": {"image_count": 1}},
+        )
 
 
 async def remove_image_from_collection(collection_id: str, image_id: str):
     db = get_db()
-
     images_collection = db.get_collection("images")
     collections_collection = db.get_collection("collections")
 
-    await asyncio.gather(
-        images_collection.update_one(
-            filter={"image_id": image_id},
-            update={"$pull": {"collection_ids": collection_id}},
-        ),
-        collections_collection.update_one(
-            filter={"collection_id": collection_id},
-            update={"$pull": {"images": image_id}},
-        ),
+    result = await images_collection.update_one(
+        filter={"image_id": image_id},
+        update={"$pull": {"collection_ids": collection_id}},
     )
+
+    if result.modified_count > 0:
+        await collections_collection.update_one(
+            filter={"collection_id": collection_id},
+            update={"$inc": {"image_count": -1}},
+        )

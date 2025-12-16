@@ -35,6 +35,8 @@ class Image(Document):
         "indexes": [
             "conversation_id",
             "image_id",
+            "collection_ids",
+            "uploaded_at",
             [("conversation_id", 1), ("uploaded_at", -1)],
         ],
         "auto_create_index": False,

@@ -2,7 +2,7 @@ import uuid
 from typing import Any, Dict, List, Optional, Type
 
 from mongoengine import Document
-from mongoengine.fields import BooleanField, IntField, ListField, StringField, UUIDField
+from mongoengine.fields import BooleanField, IntField, StringField, UUIDField
 from pydantic import BaseModel, Field
 from typing_extensions import Self
 
@@ -16,7 +16,8 @@ class Collection(Document):
     is_shared = BooleanField(default=False)
     created_at = IntField(default=lambda: getCurrentEpochInUTC())
     updated_at = IntField(default=lambda: getCurrentEpochInUTC())
-    images = ListField(StringField())
+    image_count = IntField(default=0)
+    custom_cover_image = BooleanField(default=False)
     cover_image_url = StringField()
     description = StringField()
 
