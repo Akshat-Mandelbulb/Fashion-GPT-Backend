@@ -195,3 +195,31 @@ class CollectionsController:
             "",
             204,
         )
+
+    @staticmethod
+    @time_execution
+    async def manage_image_in_collections():
+        data = await request.get_json()
+
+        if not data:
+            raise InvalidRequestError()
+
+        from models.collections_model import ManageCollectionImageRequest
+
+        validated_data = ManageCollectionImageRequest(**data)
+
+        await collections_service.manage_image_in_collections(
+            image_id=validated_data.imageId,
+            collection_ids_to_add=validated_data.collectionIdsToAdd,
+            collection_ids_to_remove=validated_data.collectionIdsToRemove,
+        )
+
+        return (
+            jsonify(
+                {
+                    "success": True,
+                    "message": "Image collections updated successfully",
+                }
+            ),
+            200,
+        )

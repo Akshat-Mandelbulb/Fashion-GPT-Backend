@@ -10,8 +10,8 @@ from werkzeug.datastructures import FileStorage
 from agents.summarizer_agent import SummarizerAgent
 from database import get_db
 from models.conversations_model import Conversation
-from models.image_model import BulkImageUploadResult
-from models.message_model import Message, MessageRole
+from models.image_model import BulkImageUploadResult, Image
+from models.message_model import Message, MessageResponse, MessageRole
 from orchestrator.master_orchestrator import MasterOrchestrator
 from services import conversation_service
 from services.images_service import ImagesService
@@ -27,7 +27,7 @@ async def add_conversation_message(
     text: str,
     conversation_id: Optional[str] = None,
     files: Optional[List[FileStorage]] = None,
-) -> Tuple[Message, Message, Optional[Conversation]]:
+) -> Tuple[MessageResponse, MessageResponse, Optional[Conversation]]:
     """
     Adds a message to a conversation and generates a response.
 
@@ -81,15 +81,12 @@ async def add_conversation_message(
         conversation_id=conversation_id,
         role=MessageRole.USER.value,
         text=text,
-        images=[img.image.model_to_dict() for img in images if img.image is not None],
+        images=[img.image.image_id for img in images if img.image is not None],
     )
 
-    previous_messages: List[Message] = []
+    previous_messages: List[MessageResponse] = []
 
     if not isNewConversation:
-        # Optimization: Fetch limited recent history instead of all messages
-        # We need the last 10 messages (or slightly more for safety/context) in chronological order.
-        # So we fetch DESC limit 20, then reverse.
         previous_messages_raw = await get_conversation_messages(
             conversation_id or "",
             conversation_exist=True,
@@ -121,7 +118,7 @@ async def add_conversation_message(
         role=MessageRole.ASSISTANT.value,
         text=processed_query["answer"],
         images=[
-            img.image.model_to_dict()
+            img.image.image_id
             for img in processed_query["images"]
             if img.image is not None
         ],
@@ -168,9 +165,11 @@ async def add_conversation_message(
     )
     logger.info("Messages saved to database: ", response_message.model_to_dict())
 
-    response: Tuple[Message, Message, Optional[Conversation]] = (
-        new_message,
-        response_message,
+    response: Tuple[MessageResponse, MessageResponse, Optional[Conversation]] = (
+        new_message.to_message_response([img.image for img in images if img.image]),
+        response_message.to_message_response(
+            [img.image for img in processed_query["images"] if img.image]
+        ),
         conversation if isNewConversation else None,
     )
 
@@ -184,7 +183,7 @@ async def get_conversation_messages(
     limit: Optional[int] = None,
     offset: int = 0,
     sort_order: str = "asc",
-) -> List[Message]:
+) -> List[MessageResponse]:
     """
     Retrieves messages for a specific conversation.
 
@@ -226,4 +225,36 @@ async def get_conversation_messages(
         cursor.limit(limit)
 
     documents = await cursor.to_list(length=limit)
-    return [Message.from_document(doc) for doc in documents]
+    messages = [Message.from_document(doc) for doc in documents]
+
+    # Helper to extract image ID safely
+    # 1. Collect all image IDs
+    all_image_ids = set()
+    for msg in messages:
+        if msg.images:
+            for image_id in msg.images:
+                all_image_ids.add(image_id)
+
+    # 2. Fetch all images
+    image_map: Dict[str, Image] = {}
+    if all_image_ids:
+        images_service = ImagesService()
+        images = await images_service.get_images_by_ids(list(all_image_ids))
+        image_map = {img.image_id: img for img in images}
+
+    # 3. Convert to MessageResponse
+    message_responses = []
+    for msg in messages:
+        msg_images = []
+        if msg.images:
+            for img_id in msg.images:
+                if img_id in image_map:
+                    msg_images.append(image_map[img_id])
+                else:
+                    logger.warning(
+                        f"Image {img_id} found in message {msg.message_id} but not in database."
+                    )
+
+        message_responses.append(msg.to_message_response(msg_images))
+
+    return message_responses

@@ -1,11 +1,11 @@
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from typing import Any, Dict, List, Optional, Type, final
 
 from mongoengine import Document
 from mongoengine.fields import (
-    DictField,
     EnumField,
     IntField,
     ListField,
@@ -13,6 +13,8 @@ from mongoengine.fields import (
     UUIDField,
 )
 from typing_extensions import Self
+
+from models.image_model import Image
 
 
 @final
@@ -23,6 +25,26 @@ class MessageRole(Enum):
     ASSISTANT = "assistant"
 
 
+@dataclass
+class MessageResponse:
+    message_id: str
+    conversation_id: str
+    role: MessageRole
+    text: str
+    images: List[Image]
+    created_at: int
+
+    def model_to_dict(self) -> Dict[str, Any]:
+        return {
+            "message_id": self.message_id,
+            "conversation_id": self.conversation_id,
+            "role": self.role.value,
+            "text": self.text,
+            "images": [image.model_to_dict() for image in self.images],
+            "created_at": self.created_at,
+        }
+
+
 class Message(Document):
     """MongoEngine Document for the 'messages' collection."""
 
@@ -30,7 +52,7 @@ class Message(Document):
     conversation_id = StringField(required=True)
     role = EnumField(MessageRole, required=True)
     text = StringField(required=True)
-    images = ListField(DictField())
+    images = ListField(StringField())
     created_at = IntField(default=lambda: int(datetime.now().timestamp() * 1000))
 
     # Meta settings
@@ -78,3 +100,21 @@ class Message(Document):
                     del data_dict[key]
 
         return data_dict
+
+    def to_message_response(self, images: List[Image] = []) -> MessageResponse:
+        """
+        Converts the database model to the response dataclass.
+
+        Args:
+            images: A list of hydrated ImageResponse objects.
+                    Since the Message model only stores image IDs,
+                    the actual image data must be fetched and passed in.
+        """
+        return MessageResponse(
+            message_id=str(self.message_id),
+            conversation_id=self.conversation_id,
+            role=self.role,
+            text=self.text,
+            images=images,
+            created_at=self.created_at,
+        )

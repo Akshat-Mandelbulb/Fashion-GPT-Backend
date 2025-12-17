@@ -233,3 +233,69 @@ async def remove_image_from_collection(collection_id: str, image_id: str):
             filter={"collection_id": collection_id},
             update={"$inc": {"image_count": -1}},
         )
+
+
+@time_execution
+async def manage_image_in_collections(
+    image_id: str, collection_ids_to_add: List[str], collection_ids_to_remove: List[str]
+):
+    db = get_db()
+    images_collection = db.get_collection("images")
+    collections_collection = db.get_collection("collections")
+
+    # 1. Fetch the image to verify existence and get current collections
+    image = await images_collection.find_one({"image_id": image_id})
+    if not image:
+        raise ResourceNotFoundError(
+            ErrorMessages.RESOURCE_NOT_FOUND.format(id=image_id)
+        )
+
+    current_collection_ids = set(image.get("collection_ids", []))
+
+    # 2. Refine the lists based on current state
+    # Add only if not already present
+    actual_to_add = [
+        cid for cid in collection_ids_to_add if cid not in current_collection_ids
+    ]
+    # Remove only if currently present
+    actual_to_remove = [
+        cid for cid in collection_ids_to_remove if cid in current_collection_ids
+    ]
+
+    # Quick exit if nothing to do
+    if not actual_to_add and not actual_to_remove:
+        return
+
+    # 3. Verify existence of all collections involved
+    all_related_collections = set(actual_to_add + actual_to_remove)
+    if all_related_collections:
+        existing_collections_count = await collections_collection.count_documents(
+            {"collection_id": {"$in": list(all_related_collections)}}
+        )
+
+        if existing_collections_count != len(all_related_collections):
+            raise ResourceNotFoundError(
+                "One or more provided collections do not exist."
+            )
+
+    # 4. Update the Image document (Set the new list)
+    new_collection_ids = list(
+        (current_collection_ids - set(actual_to_remove)) | set(actual_to_add)
+    )
+
+    await images_collection.update_one(
+        {"image_id": image_id}, {"$set": {"collection_ids": new_collection_ids}}
+    )
+
+    # 5. Update Collection counts
+    # Increment for added
+    if actual_to_add:
+        await collections_collection.update_many(
+            {"collection_id": {"$in": actual_to_add}}, {"$inc": {"image_count": 1}}
+        )
+
+    # Decrement for removed
+    if actual_to_remove:
+        await collections_collection.update_many(
+            {"collection_id": {"$in": actual_to_remove}}, {"$inc": {"image_count": -1}}
+        )

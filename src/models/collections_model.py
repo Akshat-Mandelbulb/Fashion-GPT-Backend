@@ -77,3 +77,13 @@ class CreateCollectionRequest(BaseModel):
 
     class Config:
         populate_by_name = True
+
+
+class ManageCollectionImageRequest(BaseModel):
+    imageId: str = Field(..., description="ID of the image to manage")
+    collectionIdsToAdd: List[str] = Field(
+        default=[], description="List of collection IDs to add the image to"
+    )
+    collectionIdsToRemove: List[str] = Field(
+        default=[], description="List of collection IDs to remove the image from"
+    )

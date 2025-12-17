@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Awaitable, Callable, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from werkzeug.datastructures import FileStorage
 
@@ -359,3 +359,76 @@ class ImagesService:
         updated_image.original_url = image_url
 
         return updated_image
+
+    @time_execution
+    async def get_images_by_ids(self, image_ids: List[str]) -> List[Image]:
+        """
+        Get multiple images by their IDs.
+
+        Args:
+            image_ids: A list of image IDs to retrieve.
+
+        Returns:
+            List[Image]: A list of image objects.
+        """
+        logger.info(f"Getting images by IDs: {image_ids}")
+        if not image_ids:
+            return []
+
+        db = get_db()
+        images_collection = db["images"]
+
+        # 1. Fetch all documents
+        cursor = images_collection.find({"image_id": {"$in": image_ids}})
+        images_docs = await cursor.to_list(length=len(image_ids))
+
+        results: List[Image] = []
+
+        # 2. Process each image (similar to get_image_by_id but in bulk/loop)
+        # Note: Optimization could be done to bulk update DB, but for now we iterate to reuse logic or keep it simple.
+        # Given SAS token generation might be fast enough, we do it per image.
+
+        for image_doc in images_docs:
+            image_id = image_doc["image_id"]
+            expiry = image_doc.get("expiry")
+
+            # Check if we need to regenerate SAS token
+            if is_epoch_in_future(expiry):
+                results.append(Image.from_document(image_doc))
+                continue
+
+            # Regenerate SAS token
+            blob_name = image_doc.get("original_blob") or (
+                image_id + "." + image_doc["filename"].split(".")[-1]
+            )
+            image_url, new_expiry = SASTokenGenerator.generate_sas_url(
+                blob_name, "images"
+            )
+
+            update_ops: Dict[str, Any] = {
+                "original_url": image_url,
+                "expiry": new_expiry,
+            }
+
+            aspect_ratio = image_doc.get("aspect_ratio")
+            if aspect_ratio is None:
+                try:
+                    # We use the new URL to calculate aspect ratio
+                    aspect_ratio = ImageProcessor.get_aspect_ratio(image_url)
+                    if aspect_ratio:
+                        update_ops["aspect_ratio"] = aspect_ratio
+                except Exception as e:
+                    logger.error(
+                        f"Failed to calculate aspect ratio for image {image_id}: {e}"
+                    )
+
+            # Update DB
+            await images_collection.update_one(
+                {"image_id": image_id}, {"$set": update_ops}
+            )
+
+            # Update local doc
+            image_doc.update(update_ops)
+            results.append(Image.from_document(image_doc))
+
+        return results
