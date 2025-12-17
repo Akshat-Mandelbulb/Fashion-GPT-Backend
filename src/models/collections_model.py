@@ -17,9 +17,9 @@ class Collection(Document):
     created_at = IntField(default=lambda: getCurrentEpochInUTC())
     updated_at = IntField(default=lambda: getCurrentEpochInUTC())
     image_count = IntField(default=0)
-    custom_cover_image = BooleanField(default=False)
-    cover_image_id = StringField()
-    description = StringField()
+    is_custom_cover_image = BooleanField(default=False)
+    cover_image_id = StringField(required=False, default=None, null=True)
+    description = StringField(null=True)
 
     meta = {
         "collection": "collections",
