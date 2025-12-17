@@ -223,3 +223,17 @@ class CollectionsController:
             ),
             200,
         )
+
+    @staticmethod
+    @time_execution
+    async def get_image_collection_ids(image_id: str):
+        collection_ids = await collections_service.get_image_collection_ids(image_id)
+        return (
+            jsonify(
+                {
+                    "success": True,
+                    "data": collection_ids,
+                }
+            ),
+            200,
+        )

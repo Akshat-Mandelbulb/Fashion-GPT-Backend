@@ -299,3 +299,31 @@ async def manage_image_in_collections(
         await collections_collection.update_many(
             {"collection_id": {"$in": actual_to_remove}}, {"$inc": {"image_count": -1}}
         )
+
+
+@time_execution
+async def get_image_collection_ids(image_id: str) -> List[str]:
+    """
+    Retrieves the list of collection IDs that an image belongs to.
+
+    Args:
+        image_id (str): The ID of the image.
+
+    Returns:
+        List[str]: A list of collection IDs.
+    """
+    db = get_db()
+    images_collection = db.get_collection("images")
+
+    image = await images_collection.find_one(
+        {"image_id": image_id}, projection={"collection_ids": 1}
+    )
+
+    if not image:
+        raise ResourceNotFoundError(
+            ErrorMessages.RESOURCE_NOT_FOUND.format(id=image_id)
+        )
+
+    raw_ids: List[str] = image.get("collection_ids", [])
+
+    return raw_ids
