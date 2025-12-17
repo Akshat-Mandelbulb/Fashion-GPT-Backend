@@ -81,6 +81,17 @@ class ImagesService:
             f"🔧 Processing single image logic for: {filename}, designer_id: {designer_id}, file_size: {len(file_data)} bytes"
         )
 
+        # 1. Convert to WebP
+        try:
+            logger.info(f"   Converting image {filename} to WebP...")
+            file_data = ImageProcessor.convert_to_webp(file_data)
+            filename = filename.rsplit(".", 1)[0] + ".webp"
+            logger.info(f"   Converted to WebP. New size: {len(file_data)} bytes")
+        except Exception as e:
+            logger.warning(
+                f"   Failed to convert to WebP: {e}. Proceeding with original image."
+            )
+
         # 1.5 Calculate Aspect Ratio
         aspect_ratio = ImageProcessor.get_aspect_ratio(file_data)
         logger.info(f"   Image Aspect Ratio: {aspect_ratio}")
