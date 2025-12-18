@@ -84,3 +84,15 @@ class InvalidRequestError(AppError):
         code: Optional[str] = ErrorCodes.INVALID_REQUEST,
     ):
         super().__init__(message, status_code=400, payload=payload, code=code)
+
+
+class BadRequestError(AppError):
+    """Raised when the client sends a bad request."""
+
+    def __init__(
+        self,
+        message: Optional[str] = "Bad Request",
+        payload: Optional[Dict[str, Any]] = None,
+        code: Optional[str] = "BAD_REQUEST",
+    ):
+        super().__init__(message, status_code=400, payload=payload, code=code)
