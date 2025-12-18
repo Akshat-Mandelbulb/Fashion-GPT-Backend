@@ -1,0 +1,132 @@
+import logging
+import uuid
+from typing import Dict, Tuple
+
+from azure.storage.blob import BlobServiceClient, ContentSettings
+
+from config import Config
+from utils.image_processing import ImageProcessor
+from utils.sas_tokens import SASTokenGenerator
+
+logger = logging.getLogger(__name__)
+
+
+class AzureStorageService:
+    """Handle all Azure Blob Storage operations"""
+
+    def __init__(self):
+        self.blob_service_client = BlobServiceClient.from_connection_string(
+            Config.AZURE_STORAGE_CONNECTION_STRING
+        )
+        self.images_container = "images"
+        self.thumbnails_container = "thumbnails"
+        self._ensure_containers_exist()
+
+    def _ensure_containers_exist(self):
+        """Create containers if they don't exist (lazy creation)"""
+        try:
+            for container_name in [self.images_container, self.thumbnails_container]:
+                try:
+                    container_client = self.blob_service_client.get_container_client(
+                        container_name
+                    )
+                    container_client.create_container()
+                    logger.info(f"Container created: {container_name}")
+                except Exception as e:
+                    if (
+                        "ContainerAlreadyExists" in str(e)
+                        or "already exists" in str(e).lower()
+                    ):
+                        pass
+                    else:
+                        raise e
+        except Exception as e:
+            logger.error(f"Error ensuring containers exist: {str(e)}", exc_info=True)
+            raise e
+
+    def upload_image(self, file_data: bytes, filename: str) -> Tuple[str, str]:
+        """
+        Upload original image to blob storage
+
+        Args:
+            file_data: Image data as bytes
+            filename: Original filename
+
+        Returns:
+            Tuple of (image_id, blob_name)
+        """
+        try:
+            image_id = str(uuid.uuid4())
+            extension = filename.split(".")[-1] if "." in filename else "jpg"
+            blob_name = f"{image_id}.{extension}"
+
+            optimized_image = ImageProcessor.optimize_image(file_data)
+
+            blob_client = self.blob_service_client.get_blob_client(
+                container=self.images_container, blob=blob_name
+            )
+
+            content_settings = ContentSettings(content_type="image/jpeg")
+            blob_client.upload_blob(
+                optimized_image, overwrite=True, content_settings=content_settings
+            )
+
+            logger.info(f"Image uploaded: {blob_name}")
+            return image_id, blob_name
+        except Exception as e:
+            logger.error(f"Failed to upload image: {str(e)}", exc_info=True)
+            raise Exception(f"Failed to upload image: {str(e)}")
+
+    def generate_and_upload_thumbnails(
+        self, image_data: bytes, image_id: str
+    ) -> Dict[str, str]:
+        """
+        Generate and upload thumbnails for an image
+
+        Args:
+            image_data: Original image data
+            image_id: Unique image identifier
+
+        Returns:
+            Dictionary with thumbnail URLs (small, medium, large)
+        """
+        try:
+            thumbnails = ImageProcessor.generate_thumbnails(image_data)
+            thumbnail_urls = {}
+
+            for size_name, thumbnail_data in thumbnails.items():
+                blob_name = f"{image_id}_{size_name}.jpg"
+
+                blob_client = self.blob_service_client.get_blob_client(
+                    container=self.thumbnails_container, blob=blob_name
+                )
+
+                content_settings = ContentSettings(content_type="image/jpeg")
+                blob_client.upload_blob(
+                    thumbnail_data, overwrite=True, content_settings=content_settings
+                )
+
+                thumbnail_urls[size_name] = blob_name
+
+            logger.info(f"Thumbnails generated and uploaded for image: {image_id}")
+            return thumbnail_urls
+        except Exception as e:
+            logger.error(f"Failed to generate thumbnails: {str(e)}", exc_info=True)
+            raise Exception(f"Failed to generate thumbnails: {str(e)}")
+
+    def generate_sas_url(self, blob_name: str, container: str, expiry_hours: int = 1):
+        """Generate SAS URL for a blob"""
+        return SASTokenGenerator.generate_sas_url(blob_name, container, expiry_hours)
+
+    def delete_blob(self, blob_name: str, container: str) -> bool:
+        """Delete a blob from storage"""
+        try:
+            blob_client = self.blob_service_client.get_blob_client(
+                container=container, blob=blob_name
+            )
+            blob_client.delete_blob()
+            logger.info(f"Blob deleted: {blob_name} from {container}")
+            return True
+        except Exception as e:
+            logger.error(f"Failed to delete blob {blob_name}: {str(e)}", exc_info=True)
+            raise Exception(f"Failed to delete blob: {str(e)}")

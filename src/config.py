@@ -1,0 +1,59 @@
+import os
+import urllib.parse
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+class Config:
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+
+    SECRET_KEY: str = os.environ.get("SECRET_KEY") or "dev-key-please-change-in-prod"
+
+    # Azure Search Configuration
+    AZURE_SEARCH_ADMIN_KEY: str = os.environ.get("AZURE_SEARCH_ADMIN_KEY") or ""
+    AZURE_SEARCH_ENDPOINT: str = os.environ.get("AZURE_SEARCH_ENDPOINT") or ""
+    AZURE_SEARCH_INDEX_NAME: str = os.environ.get("AZURE_SEARCH_INDEX_NAME") or ""
+    AZURE_SEARCH_RECREATE_INDEX: bool = (
+        os.environ.get("AZURE_SEARCH_RECREATE_INDEX", "False").lower() == "True"
+    )
+
+    # Azure Open Ai Configuration
+    AZURE_OPENAI_ENDPOINT: str = os.environ.get("AZURE_OPENAI_ENDPOINT") or ""
+    AZURE_OPENAI_KEY: str = os.environ.get("AZURE_OPENAI_KEY") or ""
+    AZURE_OPENAI_API_VERSION: str = os.environ.get("AZURE_OPENAI_API_VERSION") or ""
+    AZURE_OPENAI_DEPLOYMENT_NAME: str = (
+        os.environ.get("AZURE_OPENAI_DEPLOYMENT_NAME") or ""
+    )
+
+    # Azure Storage Configuration
+    AZURE_STORAGE_CONNECTION_STRING: str = (
+        os.environ.get("AZURE_STORAGE_CONNECTION_STRING") or ""
+    )
+    AZURE_STORAGE_ACCOUNT_NAME: str = os.environ.get("AZURE_STORAGE_ACCOUNT_NAME") or ""
+    AZURE_STORAGE_ACCOUNT_KEY: str = os.environ.get("AZURE_STORAGE_ACCOUNT_KEY") or ""
+
+    AZURE_FUNCTION_URL: str = os.environ.get("AZURE_FUNCTION_URL") or ""
+
+    # MongoDB Configuration
+    USE_LOCAL_MONGO: bool = os.environ.get("MONGO_LOCAL", "True").lower() == "true"
+    MONGO_USER: str = os.environ.get("MONGO_USER") or ""
+    MONGO_PASSWORD: str = os.environ.get("MONGO_PASSWORD") or ""
+    MONGO_HOST: str = os.environ.get("MONGO_HOST") or ""
+    MONGO_DB_NAME: str = os.environ.get("MONGO_DB_NAME") or ""
+
+    if not USE_LOCAL_MONGO and MONGO_USER and MONGO_PASSWORD and MONGO_HOST:
+        escaped_user = urllib.parse.quote_plus(MONGO_USER)
+        escaped_pass = urllib.parse.quote_plus(MONGO_PASSWORD)
+
+        # Construct the final, safe connection URI
+        MONGO_URI = f"mongodb+srv://{escaped_user}:{escaped_pass}@{MONGO_HOST}/"
+    else:
+        # Fallback for local development or simple connection
+        MONGO_URI = "mongodb://localhost:27017/fashion_gpt"
+        print("Using local MongoDB configuration.")
+
+    # Application
+    BASE_URL: str = os.environ.get("BASE_URL") or "http://localhost:8000"
+    PORT: int = 8000
