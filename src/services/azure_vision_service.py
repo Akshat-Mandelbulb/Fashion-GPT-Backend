@@ -1,3 +1,4 @@
+import ast
 import logging
 from typing import List, Optional
 
@@ -8,20 +9,39 @@ from models.analysis_model import FashionAnalysisResult, FashionMetadata
 
 logger = logging.getLogger(__name__)
 
-FASHION_ANALYSIS_PROMPT = """Analyze this fashion image and provide detailed information in the following format:
+FASHION_ANALYSIS_PROMPT = """Act as a fashion analysis API.
+Analyze the provided image and return a JSON object strictly following the schema below.
+Analyse dress, fashion, style, fabric, pattern, color, shade, occasion, season, material, description, tags, additional colors, brand, detailed description.
+Ignore background, environment, people, and other non-fashion elements.
+CRITICAL INSTRUCTION: Your response must contain ONLY the JSON object. Do not include markdown code blocks (```json), do not include bold text, and do not include any conversational filler. Start your response with { and end it with }.
 
-1. PRIMARY COLOR: What is the SPECIFIC main/dominant color of this item? Use precise color names like burgundy, maroon, wine, crimson, navy, teal, olive, charcoal, etc. Do NOT use generic colors like "red" or "blue" - be specific (e.g., burgundy instead of red, navy instead of blue, cream instead of white).
-2. SHADE: What shade or tone is the color? (e.g., light, dark, pastel, vibrant, muted, etc.)
-3. FABRIC/MATERIAL: What fabric or material is this item made of? (e.g., silk, cotton, velvet, chiffon, wool, leather, etc.)
-4. PATTERN/PRINT: What pattern or print does this item have? (e.g., solid, floral, striped, paisley, geometric, embroidered, plain, etc.)
-5. ITEM TYPE: What type of garment/item is this? (e.g., dress, kurta, sherwani, saree, lehenga, shirt, etc.)
-6. STYLE: What is the style? (e.g., traditional, ethnic, formal, casual, modern, vintage, etc.)
-7. OCCASION: What occasion is this suitable for? (e.g., wedding, festive, casual, formal, party, etc.)
-8. DESCRIPTION: Provide a detailed description of the item including any embellishments, design elements, and overall aesthetic.
-9. TAGS: List relevant keywords/tags for this item separated by commas.
-10. ADDITIONAL COLORS: List any secondary/accent colors present.
+{
+    "PRIMARY_COLOR": [],
+    "SHADE": [],
+    "FABRIC_MATERIAL": [],
+    "PATTERN_PRINT": [],
+    "CATEGORY": [],
+    "ITEM_TYPE": [],
+    "STYLE": [],
+    "OCCASION": [],
+    "SEASON": [],
+    "OCASSION": [],
+    "MATERIALS": [],
+    "DESCRIPTION": "",
+    "TAGS": [],
+    "ADDITIONAL_COLORS": [],
+    "BRAND": [],
+    "DETAILED_DESCRIPTION": ''
+}
 
-Please be specific and detailed in your analysis, especially for color, fabric, and pattern."""
+Field Specifications:
+- PRIMARY_COLOR: Use specific names (e.g., burgundy, teal, charcoal, cream) rather than generic terms.
+- SHADE: Specify if the tone is light, dark, pastel, vibrant, or muted.
+- FABRIC_MATERIAL: Identify the material (e.g., silk, velvet, cotton).
+- PATTERN_PRINT: Detail the design (e.g., embroidered, floral, solid).
+- DESCRIPTION: Provide a technical summary of embellishments and aesthetic.
+- DETAILED_DESCRIPTION: Provide overall summary of all attributes.
+- NO BOLD TEXT: Ensure no values within the JSON contain bold formatting."""
 
 
 class AzureVisionService:
@@ -92,20 +112,15 @@ class AzureVisionService:
     ) -> FashionAnalysisResult:
         """Parse Azure Function analysis text into structured metadata"""
         analysis_lower = analysis_text.lower()
+        analysis_dict = ast.literal_eval(analysis_text)
 
-        primary_color = self._extract_field(
-            analysis_text, ["PRIMARY COLOR:", "Primary Color:", "MAIN COLOR:"]
-        )
-        shade = self._extract_field(analysis_text, ["SHADE:", "Shade:", "TONE:"])
-        fabric = self._extract_field(
-            analysis_text, ["FABRIC/MATERIAL:", "FABRIC:", "MATERIAL:", "Fabric:"]
-        )
-        pattern = self._extract_field(
-            analysis_text, ["PATTERN/PRINT:", "PATTERN:", "PRINT:", "Pattern:"]
-        )
+        primary_color: List[str] = analysis_dict.get("PRIMARY_COLOR", [])
+        shade: List[str] = analysis_dict.get("SHADE", [])
+        fabric: List[str] = analysis_dict.get("FABRIC_MATERIAL", [])
+        pattern: List[str] = analysis_dict.get("PATTERN_PRINT", [])
 
         if not primary_color:
-            primary_color = self._extract_first_color(analysis_text)
+            primary_color = [self._extract_first_color(analysis_text)]
 
         if not fabric:
             fabrics = [
@@ -125,7 +140,7 @@ class AzureVisionService:
                 "net",
                 "brocade",
             ]
-            fabric = next((f for f in fabrics if f in analysis_lower), "unknown")
+            fabric = [next((f for f in fabrics if f in analysis_lower), "unknown")]
 
         if not pattern:
             patterns = [
@@ -142,7 +157,7 @@ class AzureVisionService:
                 "abstract",
                 "traditional",
             ]
-            pattern = next((p for p in patterns if p in analysis_lower), "solid")
+            pattern = [next((p for p in patterns if p in analysis_lower), "solid")]
 
         # Extract item type and category
         item_types = [
@@ -168,7 +183,7 @@ class AzureVisionService:
             "suit",
             "blazer",
         ]
-        item_type = next((t for t in item_types if t in analysis_lower), "clothing")
+        item_type = analysis_dict["ITEM_TYPE"]
 
         category_map = {
             "dress": "dresses",
@@ -192,10 +207,12 @@ class AzureVisionService:
             "bag": "accessories",
             "accessory": "accessories",
         }
-        category = category_map.get(item_type, "clothing")
+        category = analysis_dict["CATEGORY"]
 
         # Extract colors from analysis
-        colors = self._extract_colors_from_text(analysis_text)
+        colors = self._extract_colors_from_text(
+            ",".join(analysis_dict["ADDITIONAL_COLORS"])
+        )
 
         # Extract style
         styles = [
@@ -212,11 +229,11 @@ class AzureVisionService:
             "contemporary",
             "minimalistic",
         ]
-        style = next((s for s in styles if s in analysis_lower), "casual")
+        style = analysis_dict.get("STYLE", "casual")
 
         # Extract season
         seasons = ["spring", "summer", "fall", "winter", "all-season"]
-        season = next((s for s in seasons if s in analysis_lower), "all-season")
+        season = analysis_dict.get("SEASON", "all-season")
 
         # Extract occasion
         occasions = [
@@ -234,7 +251,7 @@ class AzureVisionService:
             "workout",
             "festive",
         ]
-        occasion = next((o for o in occasions if o in analysis_lower), "casual")
+        occasion = analysis_dict.get("OCASSION", "casual")
 
         # Extract material
         materials = [
@@ -251,21 +268,21 @@ class AzureVisionService:
             "blend",
             "blended",
         ]
-        material = next((m for m in materials if m in analysis_lower), "unknown")
+        material = analysis_dict.get("MATERIALS", "unknown")
 
         # Extract tags from key phrases
         tags = self._extract_tags_from_analysis(analysis_text)
 
+        brand = analysis_dict.get("BRAND", "unknown")
+
         # Create description (use first 250 chars of analysis)
-        description = (
-            analysis_text[:250].strip() + "..."
-            if len(analysis_text) > 250
-            else analysis_text.strip()
-        )
+        description = analysis_dict.get("DESCRIPTION", "")
+        detailed_description = analysis_dict.get("DETAILED_DESCRIPTION", "")
 
         return FashionAnalysisResult(
             description=description,
-            detailed_description=analysis_text,
+            detailed_description=detailed_description,
+            primary_color=primary_color,
             tags=tags,
             colors=colors,
             item_type=item_type,
@@ -274,7 +291,10 @@ class AzureVisionService:
             season=season,
             occasion=occasion,
             material=material,
-            brand="unknown",
+            brand=brand,
+            shade=shade,
+            fabric=fabric,
+            pattern=pattern,
         )
 
     def _extract_field(self, text: str, markers: List[str]) -> str:

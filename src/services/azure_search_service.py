@@ -1,5 +1,5 @@
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 
 from azure.core.credentials import AzureKeyCredential
 from azure.search.documents import SearchClient
@@ -212,7 +212,9 @@ class AzureSearchService:
             return
 
         try:
-            self.search_client.upload_documents(documents=[document.model_to_dict()])
+            self.search_client.upload_documents(
+                documents=[document.to_azure_search_dict()]
+            )
             logger.info(f"Indexed document: {document.image_id}")
         except Exception as e:
             logger.error(f"Error indexing document: {str(e)}", exc_info=True)
@@ -226,7 +228,7 @@ class AzureSearchService:
         conversation_id: Optional[str] = None,
         collection_id: Optional[str] = None,
         top_k: int = 10,
-    ) -> List[Dict[str, Any]]:
+    ) -> List[ImageMetadata]:
         """
         Perform keyword/text search on fashion items, optionally filtered by conversation or designer ID.
         """
@@ -253,50 +255,17 @@ class AzureSearchService:
                 include_total_count=True,
             )
 
-            documents = []
+            imageMetadataList: List[ImageMetadata] = []
             for result in results:
-                doc = {
-                    "image_id": result.get("image_id"),
-                    "image_url": result.get("image_url", ""),
-                    "description": result.get("description"),
-                    "detailed_description": result.get("detailed_description", ""),
-                    "item_type": result.get("item_type", ""),
-                    "category": result.get("category", ""),
-                    "tags": [
-                        t.strip()
-                        for t in result.get("tags", "").split(",")
-                        if t.strip()
-                    ],
-                    "colors": [
-                        c.strip()
-                        for c in result.get("colors", "").split(",")
-                        if c.strip()
-                    ],
-                    "primary_color": result.get("primary_color", ""),
-                    "shade": result.get("shade", ""),
-                    "fabric": result.get("fabric", ""),
-                    "pattern": result.get("pattern", ""),
-                    "style": result.get("style", ""),
-                    "season": result.get("season", ""),
-                    "occasion": result.get("occasion", ""),
-                    "material": result.get("material", ""),
-                    "brand": result.get("brand", ""),
-                    "designer_id": result.get("designer_id", ""),
-                    "conversation_id": result.get("conversation_id", ""),
-                    "collection_id": result.get("collection_id", ""),
-                    "upload_timestamp": result.get("upload_timestamp", ""),
-                    "filename": result.get("filename", ""),
-                    "original_blob": result.get("original_blob"),
-                    "thumbnail_small": result.get("thumbnail_small"),
-                    "thumbnail_medium": result.get("thumbnail_medium"),
-                    "thumbnail_large": result.get("thumbnail_large"),
-                    "score": result.get("@search.score", 0),
-                }
+                print(
+                    "------------------------------------------------------------------------",
+                    result,
+                )
+                doc = ImageMetadata.from_result_dict(result)
+                imageMetadataList.append(doc)
 
-                documents.append(doc)
-
-            logger.info(f"Found {len(documents)} results.")
-            return documents
+            logger.info(f"Found {len(imageMetadataList)} results.")
+            return imageMetadataList
         except Exception as e:
             logger.error(f"Error searching documents: {str(e)}", exc_info=True)
             raise e
@@ -318,15 +287,13 @@ class AzureSearchService:
             shades: Dict[str, int] = {}
 
             for doc in results:
-                for color in doc.get("colors", []):
+                for color in doc.colors:
                     color_counts[color] = color_counts.get(color, 0) + 1
 
-                primary = doc.get("primary_color", "")
-                if primary:
+                for primary in doc.primary_color:
                     primary_colors[primary] = primary_colors.get(primary, 0) + 1
 
-                shade = doc.get("shade", "")
-                if shade:
+                for shade in doc.shade:
                     shades[shade] = shades.get(shade, 0) + 1
 
             sorted_colors = sorted(
@@ -370,20 +337,16 @@ class AzureSearchService:
             occasions: Dict[str, int] = {}
 
             for doc in results:
-                style = doc.get("style", "")
-                if style:
+                for style in doc.style:
                     styles[style] = styles.get(style, 0) + 1
 
-                fabric = doc.get("fabric", "") or doc.get("material", "")
-                if fabric:
+                for fabric in doc.fabric + doc.material:
                     fabrics[fabric] = fabrics.get(fabric, 0) + 1
 
-                pattern = doc.get("pattern", "")
-                if pattern:
+                for pattern in doc.pattern:
                     patterns[pattern] = patterns.get(pattern, 0) + 1
 
-                occasion = doc.get("occasion", "")
-                if occasion:
+                for occasion in doc.occasion:
                     occasions[occasion] = occasions.get(occasion, 0) + 1
 
             return {
@@ -431,21 +394,16 @@ class AzureSearchService:
             descriptions: List[str] = []
 
             for doc in results:
-                item_type = doc.get("item_type", "")
-                if item_type:
+                for item_type in doc.item_type:
                     item_types[item_type] = item_types.get(item_type, 0) + 1
 
-                category = doc.get("category", "")
-                if category:
+                for category in doc.category:
                     categories[category] = categories.get(category, 0) + 1
 
-                season = doc.get("season", "")
-                if season:
+                for season in doc.season:
                     seasons[season] = seasons.get(season, 0) + 1
 
-                description = doc.get("description", "") or doc.get(
-                    "detailed_description", ""
-                )
+                description = doc.description or doc.detailed_description
                 if description:
                     descriptions.append(description)
                     silhouette_words = [
@@ -466,10 +424,7 @@ class AzureSearchService:
                         if word.lower() in description.lower():
                             silhouettes.append(word.capitalize())
 
-                tags = doc.get("tags", [])
-                if isinstance(tags, str):
-                    tags = [t.strip() for t in tags.split(",") if t.strip()]
-                for tag in tags:
+                for tag in doc.tags:
                     all_tags[tag] = all_tags.get(tag, 0) + 1
 
             sorted_types = sorted(item_types.items(), key=lambda x: x[1], reverse=True)[

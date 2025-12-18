@@ -95,25 +95,25 @@ class ImageMetadata:
     # Descriptions and Categorization
     description: Optional[str] = field(default=None)
     detailed_description: str = field(default="")
-    item_type: str = field(default="")
-    category: str = field(default="")
+    item_type: List[str] = field(default_factory=list)
+    category: List[str] = field(default_factory=list)
 
     # Attributes for Style/Context
     tags: List[str] = field(default_factory=list)  # List of extracted tags
     colors: List[str] = field(default_factory=list)  # List of extracted colors
-    style: str = field(default="")
-    season: str = field(default="")
-    occasion: str = field(default="")
-    material: str = field(default="")
+    style: List[str] = field(default_factory=list)
+    season: List[str] = field(default_factory=list)
+    occasion: List[str] = field(default_factory=list)
+    material: List[str] = field(default_factory=list)
 
     # Material
-    primary_color: str = field(default="")
-    shade: str = field(default="")
-    fabric: str = field(default="")
-    pattern: str = field(default="")
+    primary_color: List[str] = field(default_factory=list)
+    shade: List[str] = field(default_factory=list)
+    fabric: List[str] = field(default_factory=list)
+    pattern: List[str] = field(default_factory=list)
 
     # Brands and Timestamps
-    brand: str = field(default="")
+    brand: List[str] = field(default_factory=list)
     designer_id: str = field(default="")
     conversation_id: Optional[str] = field(default=None)  # New Field
     collection_id: Optional[str] = field(default=None)  # New Field
@@ -135,28 +135,25 @@ class ImageMetadata:
         performing necessary list parsing and type conversions.
         """
 
-        # Helper function to safely split and clean string fields into lists
-        def _parse_list_field(field_name: str) -> List[str]:
-            value = result.get(field_name, "")
-            if isinstance(value, str):
-                return [t.strip() for t in value.split(",") if t.strip()]
-            return []  # Return empty list if not a string
-
         return cls(
             image_id=result.get("image_id"),
             image_url=result.get("image_url", ""),
             description=result.get("description"),
             detailed_description=result.get("detailed_description", ""),
-            item_type=result.get("item_type", ""),
-            category=result.get("category", ""),
+            item_type=cls._parse_list_field(result.get("item_type")),
+            category=cls._parse_list_field(result.get("category")),
+            primary_color=cls._parse_list_field(result.get("primary_color")),
+            shade=cls._parse_list_field(result.get("shade")),
+            fabric=cls._parse_list_field(result.get("fabric")),
+            pattern=cls._parse_list_field(result.get("pattern")),
             # Parsing the comma-separated strings into lists
-            tags=_parse_list_field("tags"),
-            colors=_parse_list_field("colors"),
-            style=result.get("style", ""),
-            season=result.get("season", ""),
-            occasion=result.get("occasion", ""),
-            material=result.get("material", ""),
-            brand=result.get("brand", ""),
+            tags=cls._parse_list_field(result.get("tags")),
+            colors=cls._parse_list_field(result.get("colors")),
+            style=cls._parse_list_field(result.get("style")),
+            season=cls._parse_list_field(result.get("season")),
+            occasion=cls._parse_list_field(result.get("occasion")),
+            material=cls._parse_list_field(result.get("material")),
+            brand=cls._parse_list_field(result.get("brand")),
             designer_id=result.get("designer_id", ""),
             conversation_id=result.get("conversation_id", ""),
             collection_id=result.get("collection_id", ""),
@@ -169,12 +166,39 @@ class ImageMetadata:
             thumbnail_large=result.get("thumbnail_large"),
         )
 
-    def model_to_dict(self) -> Dict[str, Any]:
+    @staticmethod
+    def _parse_list_field(value: Any) -> List[str]:
+        if isinstance(value, str):
+            return [t.strip() for t in value.split(",") if t.strip()]
+        return []
+
+    @staticmethod
+    def _stringify_list_field(value: List[str]) -> str:
+        return ",".join(value) if value else ""
+
+    def to_azure_search_dict(self) -> Dict[str, Any]:
         d = asdict(self)
-        # Convert lists to comma-separated strings for Azure Search
-        d["tags"] = ",".join(self.tags) if self.tags else ""
-        d["colors"] = ",".join(self.colors) if self.colors else ""
+        list_fields = [
+            "item_type",
+            "category",
+            "style",
+            "season",
+            "occasion",
+            "material",
+            "brand",
+            "primary_color",
+            "shade",
+            "fabric",
+            "pattern",
+            "tags",
+            "colors",
+        ]
+        for field in list_fields:
+            d[field] = self._stringify_list_field(getattr(self, field))
         return d
+
+    def model_to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
 
     def to_image_model(
         self, extra_metadata: Optional[ExtraImageMetadata] = None

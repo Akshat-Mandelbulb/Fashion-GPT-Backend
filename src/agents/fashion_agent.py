@@ -1,10 +1,10 @@
 import logging
-from typing import Dict, Iterable, List, Optional
+from typing import Iterable, List, Optional
 
 from openai.types.chat import ChatCompletionContentPartParam, ChatCompletionMessageParam
 
 from agents.base_agent import ProcessQueryReturnType
-from models.image_model import BulkImageUploadResult
+from models.image_model import BulkImageUploadResult, ImageMetadata
 from services.azure_openai_service import AzureOpenAIService
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
@@ -131,7 +131,7 @@ class FashionAgent(BaseAgent):
             raise e
 
     def _concise_search_results(
-        self, search_results: List[Dict[str, str]], user_query: str
+        self, search_results: List[ImageMetadata], user_query: str
     ) -> str:
         """
         Concise search results for the LLM prompt context.
@@ -140,26 +140,15 @@ class FashionAgent(BaseAgent):
         concise_items = []
 
         for idx, item in enumerate(search_results[:10], 1):
-            tags_display = (
-                ", ".join(item.get("tags", []))
-                if isinstance(item.get("tags"), list)
-                else item.get("tags", "N/A")
-            )
-            colors_display = (
-                ", ".join(item.get("colors", []))
-                if isinstance(item.get("colors"), list)
-                else item.get("colors", "N/A")
-            )
-
             item_info = f"""
             Image {idx}:
-            - Description: {item.get('description', 'N/A')}
-            - Type: {item.get('item_type', 'N/A')}
-            - Colors: {colors_display}
-            - Style: {item.get('style', 'N/A')}
-            - Occasion: {item.get('occasion', 'N/A')}
-            - Material: {item.get('material', 'N/A')}
-            - Tags: {tags_display}
+            - Description: {item.description}
+            - Type: {", ".join(item.item_type)}
+            - Colors: {", ".join(item.colors)}
+            - Style: {" ".join(item.style)}
+            - Occasion: {" ".join(item.occasion)}
+            - Material: {" ".join(item.material)}
+            - Tags: {" ".join(item.tags)}
             """
             concise_items.append(item_info.strip())
 
@@ -201,7 +190,7 @@ class FashionAgent(BaseAgent):
 
     @time_execution
     async def _prepare_image_results(
-        self, items: List[Dict[str, str]]
+        self, items: List[ImageMetadata]
     ) -> List[BulkImageUploadResult]:
         """
         Prepare image results with SAS URLs for frontend display.
@@ -211,7 +200,7 @@ class FashionAgent(BaseAgent):
         for item in items:
             try:
                 image_service = ImagesService()
-                image = await image_service.get_image_by_id(item["image_id"])
+                image = await image_service.get_image_by_id(item.image_id or "")
 
                 result = BulkImageUploadResult(
                     filename=image.filename,
