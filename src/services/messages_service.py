@@ -124,18 +124,20 @@ async def add_conversation_message(
         ],
     )
 
+    updated_at = getCurrentEpochInUTC()
+
     update_conversation_ops: Dict[str, Dict[str, int | str]] = {
         "$inc": {
             "message_count": 2,
-            "image_count": len(images) + len(processed_query["images"]),
+            "image_count": len(response_message.images),
         },
-        "$set": {"updated_at": getCurrentEpochInUTC()},
+        "$set": {"updated_at": updated_at},
     }
 
     # Update local conversation object to reflect DB changes and ensure returned object is up-to-date
     conversation.message_count += 2
     conversation.image_count += len(images)
-    conversation.updated_at = getCurrentEpochInUTC()
+    conversation.updated_at = updated_at
 
     if isNewConversation:
         summarizer = SummarizerAgent()
