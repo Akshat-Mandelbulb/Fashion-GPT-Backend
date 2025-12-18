@@ -2,7 +2,7 @@ import logging
 
 from quart import jsonify, request
 
-from models.moodboard_model import MoodboardImageResponse, MoodboardResponse
+from models.moodboard_model import MoodboardResponse
 from services.moodboard_service import MoodboardService
 from utils.exceptions import BadRequestError, ResourceNotFoundError
 
@@ -37,37 +37,20 @@ class MoodboardController:
                 )
 
             service = MoodboardService()
-            moodboard = await service.generate_moodboard(
+            moodboard, images_data = await service.generate_moodboard(
                 conversation_id=conversation_id, collection_id=collection_id, name=name
-            )
-
-            # Serialize for response
-            response = MoodboardResponse(
-                moodboard_id=moodboard.get_id(),
-                name=moodboard.name,
-                color_palette=moodboard.palette_json,
-                style_summary=moodboard.style_summary_json,
-                aesthetic_summary=moodboard.aesthetic_summary,
-                layout=moodboard.layout_json,
-                images=[
-                    MoodboardImageResponse(
-                        image_id=img.image_id,
-                        position_x=img.position_x,
-                        position_y=img.position_y,
-                        width=img.width,
-                        height=img.height,
-                    )
-                    for img in moodboard.images
-                ],
-                total_images=len(moodboard.images),
-                generated_at=moodboard.generated_at,
-                conversation_id=moodboard.conversation_id,
-                collection_id=moodboard.collection_id,
             )
 
             return (
                 jsonify(
-                    {"success": True, "data": to_camel_case_dict(response.model_dump())}
+                    {
+                        "success": True,
+                        "data": to_camel_case_dict(
+                            MoodboardController._create_response(
+                                moodboard, images_data
+                            ).model_dump()
+                        ),
+                    }
                 ),
                 201,
             )
@@ -85,35 +68,69 @@ class MoodboardController:
     @staticmethod
     async def get_moodboard(moodboard_id: str):
         service = MoodboardService()
-        moodboard = await service.get_moodboard(moodboard_id)
+        moodboard, images_data = await service.get_moodboard(moodboard_id)
 
-        response = MoodboardResponse(
+        return (
+            jsonify(
+                {
+                    "success": True,
+                    "data": to_camel_case_dict(
+                        MoodboardController._create_response(
+                            moodboard, images_data
+                        ).model_dump()
+                    ),
+                }
+            ),
+            200,
+        )
+
+    @staticmethod
+    def _create_response(moodboard, images_data):
+        # Create a map for fast lookup of image metadata
+        image_map = {img.image_id: img for img in images_data}
+
+        image_responses = []
+        for mb_img in moodboard.images:
+            img_meta = image_map.get(mb_img.image_id)
+            if img_meta:
+                # Start with full image data
+                img_dict = img_meta.model_to_dict()
+                # Add/Override with moodboard specific layout
+                img_dict.update(
+                    {
+                        "position_x": mb_img.position_x,
+                        "position_y": mb_img.position_y,
+                        "width": mb_img.width,
+                        "height": mb_img.height,
+                        # Ensure annotaions are preserved if any
+                        "annotations": mb_img.annotations,
+                    }
+                )
+                image_responses.append(img_dict)
+            else:
+                # Fallback if image data missing
+                image_responses.append(
+                    {
+                        "image_id": mb_img.image_id,
+                        "position_x": mb_img.position_x,
+                        "position_y": mb_img.position_y,
+                        "width": mb_img.width,
+                        "height": mb_img.height,
+                    }
+                )
+
+        return MoodboardResponse(
             moodboard_id=moodboard.get_id(),
             name=moodboard.name,
             color_palette=moodboard.palette_json,
             style_summary=moodboard.style_summary_json,
             aesthetic_summary=moodboard.aesthetic_summary,
             layout=moodboard.layout_json,
-            images=[
-                MoodboardImageResponse(
-                    image_id=img.image_id,
-                    position_x=img.position_x,
-                    position_y=img.position_y,
-                    width=img.width,
-                    height=img.height,
-                )
-                for img in moodboard.images
-            ],
+            images=image_responses,
             total_images=len(moodboard.images),
             generated_at=moodboard.generated_at,
             conversation_id=moodboard.conversation_id,
             collection_id=moodboard.collection_id,
-        )
-        return (
-            jsonify(
-                {"success": True, "data": to_camel_case_dict(response.model_dump())}
-            ),
-            200,
         )
 
     @staticmethod

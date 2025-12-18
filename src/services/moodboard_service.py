@@ -8,6 +8,7 @@ from models.moodboard_model import Moodboard, MoodboardImage
 from services.azure_search_service import AzureSearchService
 from services.collections_service import get_collection_images
 from services.conversation_service import get_conversation_by_id
+from services.images_service import ImagesService
 from utils.constants import ErrorMessages
 from utils.decorators import time_execution
 from utils.exceptions import ResourceNotFoundError
@@ -112,7 +113,7 @@ class MoodboardService:
         conversation_id: Optional[str] = None,
         collection_id: Optional[str] = None,
         name: str = "Moodboard",
-    ) -> Moodboard:
+    ) -> tuple[Moodboard, List[Image]]:
         """Generate a moodboard from images in a conversation or collection"""
         if not conversation_id and not collection_id:
             raise ValueError("Must provide conversation_id or collection_id")
@@ -183,10 +184,10 @@ class MoodboardService:
         logger.info(
             f"Generated moodboard {moodboard.get_id()} with {len(images)} images"
         )
-        return moodboard
+        return moodboard, images
 
     @time_execution
-    async def get_moodboard(self, moodboard_id: str) -> Moodboard:
+    async def get_moodboard(self, moodboard_id: str) -> tuple[Moodboard, List[Image]]:
         db = get_db()
         moodboards_collection = db.get_collection("moodboards")
         doc = await moodboards_collection.find_one({"moodboard_id": moodboard_id})
@@ -196,7 +197,13 @@ class MoodboardService:
                 ErrorMessages.RESOURCE_NOT_FOUND.format(id=moodboard_id)
             )
 
-        return Moodboard.from_document(doc)
+        moodboard = Moodboard.from_document(doc)
+        image_ids = [img.image_id for img in moodboard.images]
+
+        image_service = ImagesService()
+        images = await image_service.get_images_by_ids(image_ids)
+
+        return moodboard, images
 
     @time_execution
     async def delete_moodboard(self, moodboard_id: str) -> bool:

@@ -78,6 +78,10 @@ class MoodboardRequest(BaseModel):
 class MoodboardImageResponse(BaseModel):
     image_id: str
     url: Optional[str] = None
+    thumbnail_url: Optional[str] = None
+    description: Optional[str] = None
+    tags: List[str] = []
+    colors: List[str] = []
     position_x: int
     position_y: int
     width: int
@@ -85,6 +89,7 @@ class MoodboardImageResponse(BaseModel):
     primary_color: Optional[str] = None
     fabric: Optional[str] = None
     pattern: Optional[str] = None
+    aspect_ratio: Optional[float] = None
 
 
 class MoodboardResponse(BaseModel):
@@ -94,7 +99,7 @@ class MoodboardResponse(BaseModel):
     style_summary: Dict
     aesthetic_summary: Optional[str] = None
     layout: Dict
-    images: List[MoodboardImageResponse]
+    images: List[Dict[str, Any]]
     total_images: int
     generated_at: datetime
     conversation_id: Optional[str] = None
