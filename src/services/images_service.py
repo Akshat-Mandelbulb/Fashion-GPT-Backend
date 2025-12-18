@@ -1,24 +1,26 @@
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Awaitable, Callable, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from werkzeug.datastructures import FileStorage
 
 from database import get_db
+from models.conversations_model import Conversation
 from models.image_model import (
     BulkImageUploadResult,
     ConversationImagesUploadResponse,
     ExtraImageMetadata,
     Image,
     ImageMetadata,
-    ImageUploadResponse,
 )
 from services import conversation_service
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
 from services.azure_vision_service import AzureVisionService
 from utils.constants import ErrorMessages
+from utils.datetime import is_epoch_in_future
+from utils.decorators import time_execution
 from utils.exceptions import ResourceNotFoundError, ValidationError
 from utils.image_processing import ImageProcessor
 from utils.sas_tokens import SASTokenGenerator
@@ -60,16 +62,18 @@ class ImagesService:
 
         logger.debug(f"✅ File validation passed for: {file.filename}")
 
+    @time_execution
     async def _process_single_image_logic(
         self,
         file_data: bytes,
         filename: str,
-        conversation_id: str,
         designer_id: str,
+        conversation_id: Optional[str] = None,
+        collection_id: Optional[str] = None,
         callback: Optional[
             Callable[[ImageMetadata, ExtraImageMetadata], Awaitable[None]]
         ] = None,
-    ) -> ImageUploadResponse:
+    ) -> Image:
         """
         Shared logic for processing a single image.
         """
@@ -77,32 +81,54 @@ class ImagesService:
             f"🔧 Processing single image logic for: {filename}, designer_id: {designer_id}, file_size: {len(file_data)} bytes"
         )
 
+        # 1. Convert to WebP
+        try:
+            logger.info(f"   Converting image {filename} to WebP...")
+            file_data = ImageProcessor.convert_to_webp(file_data)
+            filename = filename.rsplit(".", 1)[0] + ".webp"
+            logger.info(f"   Converted to WebP. New size: {len(file_data)} bytes")
+        except Exception as e:
+            logger.warning(
+                f"   Failed to convert to WebP: {e}. Proceeding with original image."
+            )
+
         # 1.5 Calculate Aspect Ratio
         aspect_ratio = ImageProcessor.get_aspect_ratio(file_data)
         logger.info(f"   Image Aspect Ratio: {aspect_ratio}")
 
-        # 2. Upload to Azure Storage
+        # 2. Upload to Azure Storage (Offload blocking IO)
         storage_service = AzureStorageService()
         logger.info(f"   Uploading image {filename} to Azure Storage...")
-        image_id, blob_name = storage_service.upload_image(file_data, filename)
+
+        # Run synchronous upload in a separate thread
+        image_id, blob_name = await asyncio.to_thread(
+            storage_service.upload_image, file_data, filename
+        )
+
         logger.info(
             f"✅ Image uploaded successfully. Image ID: {image_id}, Blob: {blob_name}"
         )
 
-        logger.info("   Generating and uploading thumbnails...")
-        thumbnail_blobs = await asyncio.to_thread(
-            storage_service.generate_and_upload_thumbnails, file_data, image_id
-        )
-        logger.info(f"✅ Thumbnails generated: {list(thumbnail_blobs.keys())}")
+        # 3. Parallel Execution: Generate Thumbnails & Analyze with Azure Vision
+        logger.info("   Starting parallel tasks: Thumbnails & Vision Analysis...")
 
-        # 3. Analyze with Azure Vision
+        # Prepare arguments for parallel execution
         vision_service = AzureVisionService()
         sas_url, _ = storage_service.generate_sas_url(
             blob_name, "images", expiry_hours=2
         )
 
-        logger.info("   Starting Azure Vision analysis...")
-        analysis = await vision_service.analyze_fashion_image(sas_url)
+        # Execute both tasks concurrently
+        results = await asyncio.gather(
+            asyncio.to_thread(
+                storage_service.generate_and_upload_thumbnails, file_data, image_id
+            ),
+            vision_service.analyze_fashion_image(sas_url),
+        )
+
+        thumbnail_blobs, analysis = results[0], results[1]
+
+        logger.info(f"✅ Thumbnails generated: {list(thumbnail_blobs.keys())}")
         logger.info("✅ Azure Vision analysis completed")
 
         metadata = vision_service.extract_fashion_metadata(analysis, filename)
@@ -128,6 +154,7 @@ class ImagesService:
         search_document = ImageMetadata(
             image_id=image_id,
             conversation_id=conversation_id,
+            collection_id=collection_id,
             image_url=original_url,
             description=analysis.description,
             detailed_description=detailed_description,
@@ -157,9 +184,17 @@ class ImagesService:
             aspect_ratio=aspect_ratio, expiry=original_expiry
         )
 
-        logger.info("   Indexing document in Azure Search...")
-        search_service.index_document(search_document)
-        logger.info("✅ Document indexed successfully")
+        # 4. Index in Azure Search (Background Task)
+        # We don't want to wait for indexing to complete before returning the response
+        async def _background_indexing():
+            try:
+                logger.info("   Indexing document in Azure Search (Background)...")
+                await asyncio.to_thread(search_service.index_document, search_document)
+                logger.info("✅ Document indexed successfully (Background)")
+            except Exception as e:
+                logger.error(f"❌ Background indexing failed: {str(e)}", exc_info=True)
+
+        asyncio.create_task(_background_indexing())
 
         # 5. Prepare Response Data
         thumbnail_urls = {
@@ -178,27 +213,15 @@ class ImagesService:
             logger.debug("Callback execution completed")
 
         logger.info(f"✅ Single image processing logic completed for: {filename}")
-        return ImageUploadResponse(
-            image_id=image_id,
-            analysis=analysis,
-            original_url=original_url,
-            thumbnail_urls=thumbnail_urls,
-            extra_metadata=extra_metadata,
-            message="Image processed successfully",
-        )
+        logger.debug(f"Converting search document to image model")
+        return search_document.to_image_model(extra_metadata)
 
+    @time_execution
     async def upload_conversation_images(
-        self, conversation_id: str, files: List[FileStorage]
+        self, conversation: Conversation, files: List[FileStorage]
     ) -> ConversationImagesUploadResponse:
         logger.info(
-            f"🚀 Starting conversation image upload. Conversation ID: {conversation_id}, Files count: {len(files)}"
-        )
-
-        conversation = await conversation_service.get_conversation_by_id(
-            conversation_id
-        )
-        logger.debug(
-            f"Retrieved conversation for designer_id: {conversation.designer_id}"
+            f"🚀 Starting conversation image upload. Conversation ID: {conversation.get_id()}, Files count: {len(files)}"
         )
 
         async def add_image_to_conversation_images(
@@ -244,7 +267,7 @@ class ImagesService:
                 result = await self._process_single_image_logic(
                     file_data=file_data,
                     filename=filename,
-                    conversation_id=conversation_id,
+                    conversation_id=conversation.get_id(),
                     designer_id=conversation.designer_id,
                     callback=add_image_to_conversation_images,
                 )
@@ -255,11 +278,9 @@ class ImagesService:
 
                 return BulkImageUploadResult(
                     filename=filename,
-                    image_id=result.image_id,
                     status="success",
                     message="Uploaded successfully",
-                    thumbnail_url=result.thumbnail_urls["medium"],
-                    extra_metadata=result.extra_metadata,
+                    image=result,
                 )
             except Exception as e:
                 logger.error(f"❌ Error processing {filename}: {str(e)}", exc_info=True)
@@ -277,11 +298,11 @@ class ImagesService:
         failed = sum(1 for r in results if r.status != "success")
 
         logger.info(
-            f"🏁 Conversation image upload completed. Conversation: {conversation_id}, Total: {len(files)}, Success: {successful}, Failed: {failed}"
+            f"🏁 Conversation image upload completed. Conversation: {conversation.get_id()}, Total: {len(files)}, Success: {successful}, Failed: {failed}"
         )
 
         response = ConversationImagesUploadResponse(
-            conversation_id=conversation_id,
+            conversation_id=conversation.get_id(),
             total=len(files),
             successful=successful,
             failed=failed,
@@ -291,6 +312,7 @@ class ImagesService:
 
         return response
 
+    @time_execution
     async def get_image_by_id(self, image_id: str) -> Image:
         """
         Get an image by its ID.
@@ -311,7 +333,7 @@ class ImagesService:
             raise ResourceNotFoundError(message="Image not found")
 
         expiry = image.get("expiry")
-        if expiry is not None and expiry > datetime.now().timestamp():
+        if is_epoch_in_future(expiry):
             return Image.from_document(image)
 
         blob_name = image_id + "." + image["filename"].split(".")[-1]
@@ -348,3 +370,76 @@ class ImagesService:
         updated_image.original_url = image_url
 
         return updated_image
+
+    @time_execution
+    async def get_images_by_ids(self, image_ids: List[str]) -> List[Image]:
+        """
+        Get multiple images by their IDs.
+
+        Args:
+            image_ids: A list of image IDs to retrieve.
+
+        Returns:
+            List[Image]: A list of image objects.
+        """
+        logger.info(f"Getting images by IDs: {image_ids}")
+        if not image_ids:
+            return []
+
+        db = get_db()
+        images_collection = db["images"]
+
+        # 1. Fetch all documents
+        cursor = images_collection.find({"image_id": {"$in": image_ids}})
+        images_docs = await cursor.to_list(length=len(image_ids))
+
+        results: List[Image] = []
+
+        # 2. Process each image (similar to get_image_by_id but in bulk/loop)
+        # Note: Optimization could be done to bulk update DB, but for now we iterate to reuse logic or keep it simple.
+        # Given SAS token generation might be fast enough, we do it per image.
+
+        for image_doc in images_docs:
+            image_id = image_doc["image_id"]
+            expiry = image_doc.get("expiry")
+
+            # Check if we need to regenerate SAS token
+            if is_epoch_in_future(expiry):
+                results.append(Image.from_document(image_doc))
+                continue
+
+            # Regenerate SAS token
+            blob_name = image_doc.get("original_blob") or (
+                image_id + "." + image_doc["filename"].split(".")[-1]
+            )
+            image_url, new_expiry = SASTokenGenerator.generate_sas_url(
+                blob_name, "images"
+            )
+
+            update_ops: Dict[str, Any] = {
+                "original_url": image_url,
+                "expiry": new_expiry,
+            }
+
+            aspect_ratio = image_doc.get("aspect_ratio")
+            if aspect_ratio is None:
+                try:
+                    # We use the new URL to calculate aspect ratio
+                    aspect_ratio = ImageProcessor.get_aspect_ratio(image_url)
+                    if aspect_ratio:
+                        update_ops["aspect_ratio"] = aspect_ratio
+                except Exception as e:
+                    logger.error(
+                        f"Failed to calculate aspect ratio for image {image_id}: {e}"
+                    )
+
+            # Update DB
+            await images_collection.update_one(
+                {"image_id": image_id}, {"$set": update_ops}
+            )
+
+            # Update local doc
+            image_doc.update(update_ops)
+            results.append(Image.from_document(image_doc))
+
+        return results

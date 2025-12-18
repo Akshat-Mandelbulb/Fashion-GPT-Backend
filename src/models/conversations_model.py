@@ -24,8 +24,7 @@ class Conversation(Document):
     # Meta settings
     meta = {
         "collection": "conversations",
-        # Create an index for faster lookup by designer
-        "indexes": ["conversation_id", "designer_id", "-updated_at"],
+        "indexes": ["designer_id", "-updated_at"],
         "auto_create_index": False,
     }
 

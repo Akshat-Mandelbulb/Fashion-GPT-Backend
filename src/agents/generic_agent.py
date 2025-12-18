@@ -5,6 +5,7 @@ from openai.types.chat import ChatCompletionMessageParam
 
 from models.image_model import BulkImageUploadResult
 from services.azure_openai_service import AzureOpenAIService
+from utils.decorators import time_execution
 
 from .base_agent import AgentType, BaseAgent, ProcessQueryReturnType
 
@@ -15,6 +16,7 @@ class GenericAgent(BaseAgent):
     def __init__(self, openai_service: AzureOpenAIService) -> None:
         self.openai_service = openai_service
 
+    @time_execution
     async def process_query(
         self,
         user_query: str,

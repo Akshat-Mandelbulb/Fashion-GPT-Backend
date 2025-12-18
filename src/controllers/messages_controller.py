@@ -5,6 +5,7 @@ from quart import jsonify, request
 
 from models.message_model import MessageRole
 from services import messages_service
+from utils.decorators import time_execution
 from utils.exceptions import ValidationError
 from utils.helpers import to_camel_case_dict
 
@@ -13,6 +14,7 @@ logger = logging.getLogger(__name__)
 
 class MessagesController:
     @staticmethod
+    @time_execution
     async def add_conversation_message(conversation_id: Optional[str] = None):
         """
         Adds a message to a conversation.
@@ -63,6 +65,7 @@ class MessagesController:
         )
 
     @staticmethod
+    @time_execution
     async def get_conversation_messages(conversation_id: str):
         """
         Retrieves messages for a specific conversation.

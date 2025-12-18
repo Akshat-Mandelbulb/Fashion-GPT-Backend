@@ -1,3 +1,4 @@
+import logging
 from typing import Iterable, List, Optional
 
 from openai.types.chat import ChatCompletionContentPartParam, ChatCompletionMessageParam
@@ -7,6 +8,9 @@ from agents.fashion_agent import FashionAgent
 from agents.generic_agent import GenericAgent
 from models.image_model import BulkImageUploadResult
 from services.azure_openai_service import AzureOpenAIService
+from utils.decorators import time_execution
+
+logger = logging.getLogger(__name__)
 
 
 class MasterOrchestrator(BaseAgent):
@@ -26,6 +30,7 @@ class MasterOrchestrator(BaseAgent):
             ),
         }
 
+    @time_execution
     async def classify_query_agent(
         self, user_query: str, images: Optional[List[BulkImageUploadResult]] = None
     ) -> AgentType:
@@ -36,20 +41,22 @@ class MasterOrchestrator(BaseAgent):
             "generic" or "fashion"
         """
         try:
-            classification_prompt = f"""You are a strict query classifier for a fashion AI.
-            Analyze BOTH the text and the image (if provided).
+            classification_prompt = f"""You are a query classifier for a fashion AI assistant.
+            Classify the following user query as either "generic" or "fashion".
 
-            Respond with 'fashion' ONLY if ALL conditions are met:
-            1. The text is asking about fashion, clothes, or style.
-            2. The image (if present) contains fashion-related items (clothing, accessories, footwear).
-            3. The text and the image are contextually relevant to each other.
+            Generic queries: ONLY simple greetings (hi, hello), thank you, goodbye, etc.
 
-            Respond with 'generic' if:
-            - The text is not about fashion.
-            - The image is NOT fashion-related (e.g., cars, food, documents), even if the text IS about fashion.
-            - There is a mismatch between text and image.
+            Fashion queries: ANY of the following:
+            - Questions about clothes, colors, styles, outfits, fashion advice
+            - Questions about images (analyze, describe, show, tell me about images)
+            - Requests to analyze, describe, or explain uploaded images
+            - Questions about fabrics, patterns, materials
+            - Any mention of "images", "photos", "pictures", "analysis", "uploaded"
+            - Fashion recommendations or suggestions
 
-            Respond with ONLY one word: 'generic' or 'fashion'.
+            IMPORTANT: If the user mentions "images", "pictures", "analysis", "analyze", "describe" or asks about uploaded content, classify as "fashion".
+
+            Respond with ONLY one word: "generic" or "fashion"
             """
 
             content: List[ChatCompletionContentPartParam] = [
@@ -57,13 +64,13 @@ class MasterOrchestrator(BaseAgent):
                 {"type": "text", "text": user_query},
             ]
 
-            if images is not None:
+            if images:
                 for image in images:
-                    if image.thumbnail_url:
+                    if image and image.image and image.image.original_url:
                         content.append(
                             {
                                 "type": "image_url",
-                                "image_url": {"url": image.thumbnail_url},
+                                "image_url": {"url": image.image.original_url},
                             }
                         )
 

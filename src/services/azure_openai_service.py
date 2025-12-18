@@ -5,6 +5,7 @@ from openai import AsyncAzureOpenAI
 from openai.types.chat import ChatCompletionMessageParam
 
 from config import Config
+from utils.decorators import time_execution
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +20,7 @@ class AzureOpenAIService:
             api_version=Config.AZURE_OPENAI_API_VERSION,
         )
 
+    @time_execution
     async def chat_completion_text(
         self, messages: Iterable[ChatCompletionMessageParam], max_tokens: int = 800
     ) -> Tuple[str, int]:
