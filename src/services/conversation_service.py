@@ -180,3 +180,55 @@ async def add_conversation_image(
     )
 
     return image
+
+
+@time_execution
+async def add_conversation_images_bulk(
+    conversation_id: str,
+    images_data: List[ImageMetadata],
+    extra_metadata_list: List[ExtraImageMetadata],
+) -> List[Image]:
+    """Add multiple images to a conversation in bulk"""
+    if not images_data:
+        return []
+
+    db = get_db()
+    images_collection: AsyncIOMotorCollection = db.get_collection("images")
+    conversations_collection: AsyncIOMotorCollection = db.get_collection(
+        "conversations"
+    )
+
+    images_to_insert = []
+    for image_data, extra_metadata in zip(images_data, extra_metadata_list):
+        image = Image(
+            conversation_id=conversation_id,
+            image_id=image_data.image_id,
+            filename=image_data.filename,
+            original_url=image_data.image_url,
+            expiry=extra_metadata.expiry,
+            thumbnail_small_url=image_data.thumbnail_small,
+            thumbnail_medium_url=image_data.thumbnail_medium,
+            thumbnail_large_url=image_data.thumbnail_large,
+            description=image_data.description,
+            tags=image_data.tags,
+            colors=image_data.colors,
+            aspect_ratio=extra_metadata.aspect_ratio,
+            primary_color=image_data.primary_color,
+            shade=image_data.shade,
+            fabric=image_data.fabric,
+            pattern=image_data.pattern,
+        )
+        images_to_insert.append(image)
+
+    if images_to_insert:
+        await asyncio.gather(
+            images_collection.insert_many(
+                [img.model_to_dict() for img in images_to_insert]
+            ),
+            conversations_collection.update_one(
+                {"conversation_id": conversation_id},
+                {"$inc": {"image_count": len(images_to_insert)}},
+            ),
+        )
+
+    return images_to_insert

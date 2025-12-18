@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 from werkzeug.datastructures import FileStorage
 
@@ -63,28 +63,28 @@ class ImagesService:
         logger.debug(f"✅ File validation passed for: {file.filename}")
 
     @time_execution
-    async def _process_single_image_logic(
+    async def _process_image_async(
         self,
         file_data: bytes,
         filename: str,
         designer_id: str,
         conversation_id: Optional[str] = None,
         collection_id: Optional[str] = None,
-        callback: Optional[
-            Callable[[ImageMetadata, ExtraImageMetadata], Awaitable[None]]
-        ] = None,
-    ) -> Image:
+    ) -> Tuple[ImageMetadata, ExtraImageMetadata]:
         """
-        Shared logic for processing a single image.
+        Shared logic for processing a single image asynchronously.
+        Returns metadata instead of the DB model.
         """
         logger.info(
             f"🔧 Processing single image logic for: {filename}, designer_id: {designer_id}, file_size: {len(file_data)} bytes"
         )
 
-        # 1. Convert to WebP
+        # 1. Convert to WebP (CPU Bound - Offload to thread)
         try:
             logger.info(f"   Converting image {filename} to WebP...")
-            file_data = ImageProcessor.convert_to_webp(file_data)
+            file_data = await asyncio.to_thread(
+                ImageProcessor.convert_to_webp, file_data
+            )
             filename = filename.rsplit(".", 1)[0] + ".webp"
             logger.info(f"   Converted to WebP. New size: {len(file_data)} bytes")
         except Exception as e:
@@ -92,11 +92,13 @@ class ImagesService:
                 f"   Failed to convert to WebP: {e}. Proceeding with original image."
             )
 
-        # 1.5 Calculate Aspect Ratio
-        aspect_ratio = ImageProcessor.get_aspect_ratio(file_data)
+        # 1.5 Calculate Aspect Ratio (CPU Bound - Offload to thread)
+        aspect_ratio = await asyncio.to_thread(
+            ImageProcessor.get_aspect_ratio, file_data
+        )
         logger.info(f"   Image Aspect Ratio: {aspect_ratio}")
 
-        # 2. Upload to Azure Storage (Offload blocking IO)
+        # 2. Upload to Azure Storage (IO Bound - Offload to thread)
         storage_service = AzureStorageService()
         logger.info(f"   Uploading image {filename} to Azure Storage...")
 
@@ -196,23 +198,36 @@ class ImagesService:
 
         asyncio.create_task(_background_indexing())
 
-        # 5. Prepare Response Data
-        thumbnail_urls = {
-            size: storage_service.generate_sas_url(blob, "thumbnails", expiry_hours=24)[
-                0
-            ]
-            for size, blob in thumbnail_blobs.items()
-        }
+        logger.info(f"✅ Single image processing logic completed for: {filename}")
+        return search_document, extra_metadata
+
+    @time_execution
+    async def _process_single_image_logic(
+        self,
+        file_data: bytes,
+        filename: str,
+        designer_id: str,
+        conversation_id: Optional[str] = None,
+        collection_id: Optional[str] = None,
+        callback: Optional[
+            Callable[[ImageMetadata, ExtraImageMetadata], Awaitable[None]]
+        ] = None,
+    ) -> Image:
+        """
+        Wrapper for backward compatibility.
+        """
+        search_document, extra_metadata = await self._process_image_async(
+            file_data, filename, designer_id, conversation_id, collection_id
+        )
 
         if callback is not None:
-            logger.debug(f"Executing callback for image_id: {image_id}")
+            logger.debug(f"Executing callback for image_id: {search_document.image_id}")
             if asyncio.iscoroutinefunction(callback):
                 await callback(search_document, extra_metadata)
             else:
                 callback(search_document, extra_metadata)
             logger.debug("Callback execution completed")
 
-        logger.info(f"✅ Single image processing logic completed for: {filename}")
         logger.debug(f"Converting search document to image model")
         return search_document.to_image_model(extra_metadata)
 
@@ -224,16 +239,11 @@ class ImagesService:
             f"🚀 Starting conversation image upload. Conversation ID: {conversation.get_id()}, Files count: {len(files)}"
         )
 
-        async def add_image_to_conversation_images(
-            search_document: ImageMetadata, extra_metadata: ExtraImageMetadata
-        ):
-            await conversation_service.add_conversation_image(
-                conversation_id=conversation.get_id(),
-                image_data=search_document,
-                extra_metadata=extra_metadata,
-            )
-
-        async def process_single(file_storage: FileStorage):
+        async def process_single(
+            file_storage: FileStorage,
+        ) -> Tuple[
+            BulkImageUploadResult, Optional[ImageMetadata], Optional[ExtraImageMetadata]
+        ]:
             filename = file_storage.filename or "unknown"
             try:
                 logger.debug(f"Processing conversation image: {filename}")
@@ -245,10 +255,14 @@ class ImagesService:
                     logger.warning(
                         f"❌ Skipped {filename}: Invalid content type {file_storage.content_type}"
                     )
-                    return BulkImageUploadResult(
-                        filename=filename,
-                        status="failed",
-                        message=ErrorMessages.INVALID_IMAGE_TYPE,
+                    return (
+                        BulkImageUploadResult(
+                            filename=filename,
+                            status="failed",
+                            message=ErrorMessages.INVALID_IMAGE_TYPE,
+                        ),
+                        None,
+                        None,
                     )
 
                 file_data = file_storage.read()
@@ -258,55 +272,100 @@ class ImagesService:
                     logger.warning(
                         f"❌ Skipped {filename}: File size {len(file_data)} exceeds 10MB limit"
                     )
-                    return BulkImageUploadResult(
-                        filename=filename,
-                        status="failed",
-                        message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED,
+                    return (
+                        BulkImageUploadResult(
+                            filename=filename,
+                            status="failed",
+                            message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED,
+                        ),
+                        None,
+                        None,
                     )
 
-                result = await self._process_single_image_logic(
+                search_doc, extra_meta = await self._process_image_async(
                     file_data=file_data,
                     filename=filename,
                     conversation_id=conversation.get_id(),
                     designer_id=conversation.designer_id,
-                    callback=add_image_to_conversation_images,
                 )
 
-                logger.info(
-                    f"✅ Successfully processed conversation image: {filename}, image_id: {result.image_id}"
+                # Return the processed data but don't convert to Image model yet
+                # We will do bulk insert later
+                # But wait, BulkImageUploadResult expects 'image' which is 'Image' model.
+                # Use a temporary placeholder or attach metadata to result?
+                # Actually, I can convert to Image model here but NOT save to DB yet.
+                # However, the BulkImageUploadResult needs an `Image` object.
+                # `search_doc.to_image_model(extra_meta)` creates an ephemeral Image (not saved).
+                # That fits. But we need the metadata to pass to bulk insert.
+
+                # Let's attach metadata to the result or return it separately?
+                # Since we are inside `process_single`, we can return a tuple or a specialized result.
+                # But `tasks` expects `process_single` to return `BulkImageUploadResult`.
+
+                # I'll modify process_single to return (BulkImageUploadResult, Optional[ImageMetadata], Optional[ExtraImageMetadata])
+                img_model = search_doc.to_image_model(extra_meta)
+
+                return (
+                    BulkImageUploadResult(
+                        filename=filename,
+                        status="success",
+                        message="Uploaded successfully",
+                        image=img_model,
+                    ),
+                    search_doc,
+                    extra_meta,
                 )
 
-                return BulkImageUploadResult(
-                    filename=filename,
-                    status="success",
-                    message="Uploaded successfully",
-                    image=result,
-                )
             except Exception as e:
                 logger.error(f"❌ Error processing {filename}: {str(e)}", exc_info=True)
-                return BulkImageUploadResult(
-                    filename=filename, status="failed", message=str(e)
+                return (
+                    BulkImageUploadResult(
+                        filename=filename, status="failed", message=str(e)
+                    ),
+                    None,
+                    None,
                 )
 
+        # 1. Run all image processing in parallel
         tasks = [process_single(f) for f in files]
         logger.debug(f"Created {len(tasks)} tasks for conversation image processing")
 
-        results = await asyncio.gather(*tasks)
+        results_with_metadata = await asyncio.gather(*tasks)
         logger.debug("All conversation image tasks completed")
 
-        successful = sum(1 for r in results if r.status == "success")
-        failed = sum(1 for r in results if r.status != "success")
+        final_results: List[BulkImageUploadResult] = []
+        successful_metadata: List[ImageMetadata] = []
+        successful_extra_metadata: List[ExtraImageMetadata] = []
+
+        for res, meta, extra in results_with_metadata:
+            final_results.append(res)
+            if res.status == "success" and meta and extra:
+                successful_metadata.append(meta)
+                successful_extra_metadata.append(extra)
+
+        # 2. Bulk Insert into Database
+        if successful_metadata:
+            logger.info(
+                f"Inserting {len(successful_metadata)} images into database in bulk..."
+            )
+            await conversation_service.add_conversation_images_bulk(
+                conversation.get_id(), successful_metadata, successful_extra_metadata
+            )
+            logger.info("✅ Bulk insert completed")
+
+        successful_count = len(successful_metadata)
+        failed_count = len(files) - successful_count
 
         logger.info(
-            f"🏁 Conversation image upload completed. Conversation: {conversation.get_id()}, Total: {len(files)}, Success: {successful}, Failed: {failed}"
+            f"🏁 Conversation image upload completed. Conversation: {conversation.get_id()}, Total: {len(files)}, Success: {successful_count}, Failed: {failed_count}"
         )
 
         response = ConversationImagesUploadResponse(
             conversation_id=conversation.get_id(),
             total=len(files),
-            successful=successful,
-            failed=failed,
-            results=results,
+            successful=successful_count,
+            failed=failed_count,
+            results=final_results,
             message=f"Processed {len(files)} images",
         )
 
