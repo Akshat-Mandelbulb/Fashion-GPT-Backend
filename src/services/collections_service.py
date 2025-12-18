@@ -1,26 +1,58 @@
 import asyncio
 import logging
-from typing import List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
+
+from werkzeug.datastructures import FileStorage
 
 from database import get_db
 from models.collections_model import Collection
 from models.image_model import Image
+from services.images_service import ImagesService
 from utils.constants import ErrorMessages
+from utils.decorators import time_execution
 from utils.exceptions import ResourceNotFoundError
 
 logger = logging.getLogger(__name__)
 
 
+@time_execution
 async def create_collection(
-    collection_name: str, user_id: str, collection_description: Optional[str]
+    collection_name: str,
+    user_id: str,
+    collection_description: Optional[str] = None,
+    cover_image: Optional[FileStorage] = None,
 ) -> Collection:
     db = get_db()
 
     collection_collection = db.get_collection("collections")
 
     new_collection = Collection(
-        name=collection_name, description=collection_description, user_id=user_id
+        name=collection_name,
+        description=collection_description,
+        user_id=user_id,
     )
+
+    cover_image_id: Optional[str] = None
+
+    if (
+        cover_image
+        and cover_image.content_type
+        and cover_image.content_type.startswith("image/")
+    ):
+        file_data = cover_image.read()
+
+        image_service = ImagesService()
+        image = await image_service._process_single_image_logic(
+            file_data=file_data,
+            filename=cover_image.filename or "",
+            designer_id=user_id,
+            collection_id=str(new_collection.collection_id),
+        )
+        cover_image_id = image.image_id
+
+    if cover_image_id:
+        new_collection.cover_image_id = cover_image_id
+        new_collection.is_custom_cover_image = True
 
     await collection_collection.insert_one(new_collection.model_to_dict())
     logger.info(f"Created new collection: {new_collection.get_id()}")
@@ -28,6 +60,7 @@ async def create_collection(
     return new_collection
 
 
+@time_execution
 async def get_collections(limit: int, offset: int) -> Tuple[List[Collection], int]:
     db = get_db()
 
@@ -48,15 +81,13 @@ async def get_collections(limit: int, offset: int) -> Tuple[List[Collection], in
 
     cursor = collection_collection.find(skip=offset, limit=limit).sort("updated_at", -1)
 
-    collection_list: List[Collection] = []
-
-    async for document in cursor:
-        collection_instance = Collection.from_document(document)
-        collection_list.append(collection_instance)
+    documents = await cursor.to_list(length=limit)
+    collection_list = [Collection.from_document(doc) for doc in documents]
 
     return collection_list, num_of_documents
 
 
+@time_execution
 async def get_collection_by_id(collection_id: str) -> Collection:
     """
     Retrieves a specific collection by its ID.
@@ -81,6 +112,7 @@ async def get_collection_by_id(collection_id: str) -> Collection:
     )
 
 
+@time_execution
 async def delete_collection(collection_id: str) -> bool:
     """
     Deletes a collection by its ID.
@@ -92,93 +124,264 @@ async def delete_collection(collection_id: str) -> bool:
         bool: True if the collection was deleted, False otherwise.
     """
     db = get_db()
+    collections_collection = db.get_collection("collections")
+    images_collection = db.get_collection("images")
 
-    # Check if collection exists first (optional, but good for specific error)
-    # Or rely on delete_one result.
-
-    collections_images_collection = db.get_collection("collections_images")
-    collection_collection = db.get_collection("collections")
-
-    # Execute deletions in parallel
-    _, result = await asyncio.gather(
-        collections_images_collection.delete_many({"collection_id": collection_id}),
-        collection_collection.delete_one({"collection_id": collection_id}),
+    update_result, delete_result = await asyncio.gather(
+        images_collection.update_many(
+            {"collection_ids": collection_id},
+            {"$pull": {"collection_ids": collection_id}},
+        ),
+        collections_collection.delete_one({"collection_id": collection_id}),
     )
 
-    if result.deleted_count > 0:
-        logger.info(f"Deleted collection: {collection_id}")
+    if delete_result.deleted_count > 0:
+        logger.info(
+            f"Deleted collection: {collection_id} and updated {update_result.modified_count} images."
+        )
         return True
 
-    logger.warning(f"collection not found for deletion: {collection_id}")
+    logger.warning(f"Collection not found for deletion: {collection_id}")
     raise ResourceNotFoundError(
         ErrorMessages.RESOURCE_NOT_FOUND.format(id=collection_id)
     )
 
 
+@time_execution
 async def get_collection_images(
     collection_id: str, limit: int, offset: int
 ) -> Tuple[List[Image], int]:
     db = get_db()
     collections_collection = db.get_collection("collections")
-    images_collection = db.get_collection("images")  # Direct access for batch query
+    images_collection = db.get_collection("images")
 
-    document = await collections_collection.find_one({"collection_id": collection_id})
+    collection_exists = await collections_collection.find_one(
+        {"collection_id": collection_id}, projection={"_id": 1}
+    )
 
-    if not document:
+    if not collection_exists:
         raise ResourceNotFoundError()
 
-    all_image_ids = document.get("images", [])
-    total_count = len(all_image_ids)
+    query_filter = {"collection_ids": collection_id}
+
+    cursor = (
+        images_collection.find(query_filter)
+        .sort("uploaded_at", -1)
+        .skip(offset)
+        .limit(limit)
+    )
+
+    total_count, image_docs = await asyncio.gather(
+        images_collection.count_documents(query_filter),
+        cursor.to_list(length=limit),
+    )
 
     if total_count == 0:
         logger.info("No images found in this collection")
         return [], 0
 
-    target_ids = all_image_ids[offset : offset + limit]
-
-    if not target_ids:
-        return [], total_count
-
-    cursor = images_collection.find({"image_id": {"$in": target_ids}})
-
-    image_docs = await cursor.to_list(length=None)
-    docs_map = {doc["image_id"]: Image.from_document(doc) for doc in image_docs}
-    images = [docs_map[img_id] for img_id in target_ids if img_id in docs_map]
+    images = [Image.from_document(doc) for doc in image_docs]
 
     return images, total_count
 
 
+@time_execution
 async def add_image_to_collection(collection_id: str, image_id: str):
     db = get_db()
-
     images_collection = db.get_collection("images")
     collections_collection = db.get_collection("collections")
 
-    await asyncio.gather(
-        images_collection.update_one(
-            filter={"image_id": image_id},
-            update={"$push": {"collection_ids": collection_id}},
-        ),
-        collections_collection.update_one(
-            filter={"collection_id": collection_id},
-            update={"$push": {"images": image_id}},
-        ),
+    collection_doc = await collections_collection.find_one(
+        {"collection_id": collection_id},
+        projection={"_id": 1, "image_count": 1, "is_custom_cover_image": 1},
     )
 
+    if not collection_doc:
+        raise ResourceNotFoundError()
 
+    result = await images_collection.update_one(
+        filter={"image_id": image_id},
+        update={"$addToSet": {"collection_ids": collection_id}},
+    )
+
+    if result.modified_count > 0:
+        current_image_count = collection_doc.get("image_count", 0)
+        is_custom_cover_image = collection_doc.get("is_custom_cover_image", False)
+
+        update_query: Dict[str, Any] = {"$inc": {"image_count": 1}}
+
+        if current_image_count == 0 and not is_custom_cover_image:
+            update_query["$set"] = {"cover_image_id": image_id}
+
+        await collections_collection.update_one(
+            filter={"collection_id": collection_id},
+            update=update_query,
+        )
+
+
+@time_execution
 async def remove_image_from_collection(collection_id: str, image_id: str):
     db = get_db()
-
     images_collection = db.get_collection("images")
     collections_collection = db.get_collection("collections")
 
-    await asyncio.gather(
-        images_collection.update_one(
-            filter={"image_id": image_id},
-            update={"$pull": {"collection_ids": collection_id}},
-        ),
-        collections_collection.update_one(
-            filter={"collection_id": collection_id},
-            update={"$pull": {"images": image_id}},
-        ),
+    collection_doc = await collections_collection.find_one(
+        {"collection_id": collection_id},
+        projection={"_id": 1, "image_count": 1, "is_custom_cover_image": 1},
     )
+
+    if not collection_doc:
+        raise ResourceNotFoundError()
+
+    result = await images_collection.update_one(
+        filter={"image_id": image_id},
+        update={"$pull": {"collection_ids": collection_id}},
+    )
+
+    if result.modified_count > 0:
+        current_image_count = collection_doc.get("image_count", 0)
+        is_custom_cover_image = collection_doc.get("is_custom_cover_image", False)
+
+        update_query: Dict[str, Any] = {"$inc": {"image_count": -1}}
+
+        if current_image_count == 1 and not is_custom_cover_image:
+            update_query["$unset"] = {"cover_image_id": ""}
+
+        await collections_collection.update_one(
+            filter={"collection_id": collection_id},
+            update=update_query,
+        )
+
+
+@time_execution
+async def manage_image_in_collections(
+    image_id: str, collection_ids_to_add: List[str], collection_ids_to_remove: List[str]
+):
+    db = get_db()
+    images_collection = db.get_collection("images")
+    collections_collection = db.get_collection("collections")
+
+    # 1. Fetch the image to verify existence and get current collections
+    image = await images_collection.find_one({"image_id": image_id})
+    if not image:
+        raise ResourceNotFoundError(
+            ErrorMessages.RESOURCE_NOT_FOUND.format(id=image_id)
+        )
+
+    current_collection_ids = set(image.get("collection_ids", []))
+
+    # 2. Refine the lists based on current state
+    # Add only if not already present
+    actual_to_add = [
+        cid for cid in collection_ids_to_add if cid not in current_collection_ids
+    ]
+    # Remove only if currently present
+    actual_to_remove = [
+        cid for cid in collection_ids_to_remove if cid in current_collection_ids
+    ]
+
+    # Quick exit if nothing to do
+    if not actual_to_add and not actual_to_remove:
+        return
+
+    # 3. Verify existence of all collections involved and fetch their details
+    all_related_collections = set(actual_to_add + actual_to_remove)
+    collection_docs_map = {}
+
+    if all_related_collections:
+        cursor = collections_collection.find(
+            {"collection_id": {"$in": list(all_related_collections)}},
+            projection={
+                "_id": 1,
+                "collection_id": 1,
+                "image_count": 1,
+                "is_custom_cover_image": 1,
+            },
+        )
+        fetched_docs = await cursor.to_list(length=None)
+
+        if len(fetched_docs) != len(all_related_collections):
+            raise ResourceNotFoundError(
+                "One or more provided collections do not exist."
+            )
+
+        collection_docs_map = {doc["collection_id"]: doc for doc in fetched_docs}
+
+    # 4. Update the Image document (Set the new list)
+    new_collection_ids = list(
+        (current_collection_ids - set(actual_to_remove)) | set(actual_to_add)
+    )
+
+    await images_collection.update_one(
+        {"image_id": image_id}, {"$set": {"collection_ids": new_collection_ids}}
+    )
+
+    # 5. Update Collections (Individual updates to handle cover logic)
+    update_tasks = []
+
+    # Handle added collections
+    for collection_id in actual_to_add:
+        doc = collection_docs_map.get(collection_id)
+        if doc:
+            current_image_count = doc.get("image_count", 0)
+            is_custom = doc.get("is_custom_cover_image", False)
+
+            update_query_for_add: Dict[str, Any] = {"$inc": {"image_count": 1}}
+
+            if current_image_count == 0 and not is_custom:
+                update_query_for_add["$set"] = {"cover_image_id": image_id}
+
+            update_tasks.append(
+                collections_collection.update_one(
+                    {"collection_id": collection_id}, update_query_for_add
+                )
+            )
+
+    # Handle removed collections
+    for collection_id in actual_to_remove:
+        doc = collection_docs_map.get(collection_id)
+        if doc:
+            current_image_count = doc.get("image_count", 0)
+            is_custom = doc.get("is_custom_cover_image", False)
+
+            update_query_for_remove: Dict[str, Any] = {"$inc": {"image_count": -1}}
+
+            if current_image_count == 1 and not is_custom:
+                update_query_for_remove["$unset"] = {"cover_image_id": ""}
+
+            update_tasks.append(
+                collections_collection.update_one(
+                    {"collection_id": collection_id}, update_query_for_remove
+                )
+            )
+
+    if update_tasks:
+        await asyncio.gather(*update_tasks)
+
+
+@time_execution
+async def get_image_collection_ids(image_id: str) -> List[str]:
+    """
+    Retrieves the list of collection IDs that an image belongs to.
+
+    Args:
+        image_id (str): The ID of the image.
+
+    Returns:
+        List[str]: A list of collection IDs.
+    """
+    db = get_db()
+    images_collection = db.get_collection("images")
+
+    image = await images_collection.find_one(
+        {"image_id": image_id}, projection={"collection_ids": 1}
+    )
+
+    if not image:
+        raise ResourceNotFoundError(
+            ErrorMessages.RESOURCE_NOT_FOUND.format(id=image_id)
+        )
+
+    raw_ids: List[str] = image.get("collection_ids", [])
+
+    return raw_ids

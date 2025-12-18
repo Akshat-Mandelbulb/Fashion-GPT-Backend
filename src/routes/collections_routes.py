@@ -70,3 +70,15 @@ async def remove_image_from_collection(collection_id: str, image_id: str):
     return await CollectionsController.remove_image_from_collection(
         collection_id, image_id
     )
+
+
+@collection_bp.post("/manage-image")
+async def manage_image_in_collections():
+    logger.info("📡 Endpoint hit: POST /collections/manage-image")
+    return await CollectionsController.manage_image_in_collections()
+
+
+@collection_bp.get("/image/<string:image_id>")
+async def get_image_collection_ids(image_id: str):
+    logger.info(f"📡 Endpoint hit: GET /collections/image/{image_id}")
+    return await CollectionsController.get_image_collection_ids(image_id)

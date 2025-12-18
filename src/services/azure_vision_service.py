@@ -79,7 +79,6 @@ class AzureVisionService:
                     logger.error(
                         f"❌ Azure Function returned error status: {response.status_code}"
                     )
-                    logger.error(f"   Response: {response.text}")
                     return self._get_fallback_analysis()
 
         except Exception as e:

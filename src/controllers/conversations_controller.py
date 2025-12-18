@@ -4,6 +4,7 @@ from quart import jsonify, request
 
 from services import conversation_service
 from utils.constants import ErrorMessages
+from utils.decorators import time_execution
 from utils.exceptions import ValidationError
 from utils.helpers import to_camel_case_dict
 
@@ -12,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 class ConversationsController:
     @staticmethod
+    @time_execution
     async def get_conversations():
         """
         Retrieves a list of conversations with pagination.
@@ -65,6 +67,7 @@ class ConversationsController:
         )
 
     @staticmethod
+    @time_execution
     async def get_conversation_by_id(conversation_id: str):
         """
         Retrieves a specific conversation by its ID.
@@ -92,6 +95,7 @@ class ConversationsController:
         )
 
     @staticmethod
+    @time_execution
     async def create_conversation():
         """
         Creates a new conversation.
@@ -120,6 +124,7 @@ class ConversationsController:
         )
 
     @staticmethod
+    @time_execution
     async def delete_conversation(conversation_id: str):
         """
         Deletes a conversation by its ID.

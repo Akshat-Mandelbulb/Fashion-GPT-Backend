@@ -2,7 +2,7 @@ import uuid
 from typing import Any, Dict, List, Optional, Type
 
 from mongoengine import Document
-from mongoengine.fields import BooleanField, IntField, ListField, StringField, UUIDField
+from mongoengine.fields import BooleanField, IntField, StringField, UUIDField
 from pydantic import BaseModel, Field
 from typing_extensions import Self
 
@@ -16,14 +16,14 @@ class Collection(Document):
     is_shared = BooleanField(default=False)
     created_at = IntField(default=lambda: getCurrentEpochInUTC())
     updated_at = IntField(default=lambda: getCurrentEpochInUTC())
-    images = ListField(StringField())
-    cover_image_url = StringField()
-    description = StringField()
+    image_count = IntField(default=0)
+    is_custom_cover_image = BooleanField(default=False)
+    cover_image_id = StringField(required=False, default=None, null=True)
+    description = StringField(null=True)
 
     meta = {
         "collection": "collections",
         "indexes": [
-            "collection_id",
             "user_id",
         ],
         "auto_create_index": False,
@@ -74,3 +74,16 @@ class CreateCollectionRequest(BaseModel):
     name: str = Field(..., max_length=50, description="Name of the collection")
     userId: str = Field(..., description="ID of the user owning the collection")
     description: Optional[str] = Field(None, max_length=300)
+
+    class Config:
+        populate_by_name = True
+
+
+class ManageCollectionImageRequest(BaseModel):
+    imageId: str = Field(..., description="ID of the image to manage")
+    collectionIdsToAdd: List[str] = Field(
+        default=[], description="List of collection IDs to add the image to"
+    )
+    collectionIdsToRemove: List[str] = Field(
+        default=[], description="List of collection IDs to remove the image from"
+    )

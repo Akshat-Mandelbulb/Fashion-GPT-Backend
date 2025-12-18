@@ -42,13 +42,13 @@ class SummarizerAgent:
                 }
             ]
 
-            if images is not None:
+            if images:
                 for image in images:
-                    if image.thumbnail_url:
+                    if image and image.image and image.image.original_url:
                         content.append(
                             {
                                 "type": "image_url",
-                                "image_url": {"url": image.thumbnail_url},
+                                "image_url": {"url": image.image.original_url},
                             }
                         )
 
