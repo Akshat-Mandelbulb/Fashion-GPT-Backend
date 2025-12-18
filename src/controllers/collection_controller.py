@@ -1,0 +1,187 @@
+import logging
+
+from quart import jsonify, request
+
+from models.collections_model import CreateCollectionRequest
+from services import collections_service
+from utils.constants import ErrorMessages
+from utils.exceptions import InvalidRequestError, ValidationError
+from utils.helpers import to_camel_case_dict
+
+logger = logging.getLogger(__name__)
+
+
+class CollectionsController:
+    @staticmethod
+    async def create_collection():
+        logger.info("Received request to get collections.")
+
+        raw_data = await request.get_json() or {}
+
+        if not raw_data:
+            raise InvalidRequestError()
+
+        validated_data = CreateCollectionRequest(**raw_data)
+
+        new_collection = await collections_service.create_collection(
+            collection_name=validated_data.name,
+            user_id=validated_data.userId,
+            collection_description=validated_data.description,
+        )
+
+        return (
+            jsonify(
+                {
+                    "success": True,
+                    "data": to_camel_case_dict(new_collection.model_to_dict()),
+                }
+            ),
+            201,
+        )
+
+    @staticmethod
+    async def get_collections():
+        limit = request.args.get("limit", default=20, type=int)
+        offset = request.args.get("offset", default=0, type=int)
+
+        # --- Validation ---
+        # 1. Check for negative values
+        if limit < 1 or offset < 0:
+            logger.warning(
+                f"Invalid pagination parameters: limit={limit}, offset={offset}"
+            )
+            raise ValidationError()
+
+        # 2. Enforce a maximum limit (Security/Performance)
+        MAX_LIMIT = 50
+        if limit > MAX_LIMIT:
+            logger.warning(f"Requested limit {limit} exceeds maximum {MAX_LIMIT}")
+            raise ValidationError(
+                ErrorMessages.LIMIT_EXCEEDED.format(limit=limit, max_limit=MAX_LIMIT)
+            )
+
+        collections, total = await collections_service.get_collections(limit, offset)
+        logger.info(f"Successfully retrieved {len(collections)} collections.")
+
+        response_data = {
+            "total": total,
+            "size": len(collections),
+            "limit": limit,
+            "offset": offset,
+            "results": [collection.model_to_dict() for collection in collections],
+        }
+
+        return (
+            jsonify(
+                {
+                    "success": True,
+                    "data": to_camel_case_dict(response_data),
+                }
+            ),
+            200,
+        )
+
+    @staticmethod
+    async def get_collection_by_id(collection_id: str):
+        """
+        Retrieves a specific collection by its ID.
+
+        Args:
+            collection_id (str): The ID of the collection to retrieve.
+
+        Returns:
+            Response: JSON response containing the collection data.
+        """
+        logger.info(f"Received request to get collection by ID: {collection_id}")
+        # Exceptions will be caught by global error handler
+        collection = await collections_service.get_collection_by_id(collection_id)
+        logger.info(f"Successfully retrieved collection: {collection_id}")
+        return (
+            jsonify(
+                {
+                    "success": True,
+                    "data": to_camel_case_dict(collection.model_to_dict()),
+                }
+            ),
+            200,
+        )
+
+    @staticmethod
+    async def delete_collection(collection_id: str):
+        """
+        Deletes a collection by its ID.
+
+        Args:
+            collection_id (str): The ID of the collection to delete.
+
+        Returns:
+            Response: JSON response indicating success or failure.
+        """
+        logger.info(f"Received request to delete collection: {collection_id}")
+        # Exceptions will be caught by global error handler
+        await collections_service.delete_collection(collection_id)
+        logger.info(f"Successfully deleted collection: {collection_id}")
+        return (
+            "",
+            204,
+        )
+
+    @staticmethod
+    async def get_collection_images(collection_id: str):
+        limit = request.args.get("limit", default=20, type=int)
+        offset = request.args.get("offset", default=0, type=int)
+
+        # --- Validation ---
+        # 1. Check for negative values
+        if limit < 1 or offset < 0:
+            logger.warning(
+                f"Invalid pagination parameters: limit={limit}, offset={offset}"
+            )
+            raise ValidationError()
+
+        # 2. Enforce a maximum limit (Security/Performance)
+        MAX_LIMIT = 50
+        if limit > MAX_LIMIT:
+            logger.warning(f"Requested limit {limit} exceeds maximum {MAX_LIMIT}")
+            raise ValidationError(
+                ErrorMessages.LIMIT_EXCEEDED.format(limit=limit, max_limit=MAX_LIMIT)
+            )
+
+        images, total = await collections_service.get_collection_images(
+            collection_id, limit, offset
+        )
+        logger.info(f"Successfully retrieved {len(images)} collections.")
+
+        response_data = {
+            "total": total,
+            "size": len(images),
+            "limit": limit,
+            "offset": offset,
+            "results": [image.model_to_dict() for image in images],
+        }
+
+        return (
+            jsonify(
+                {
+                    "success": True,
+                    "data": to_camel_case_dict(response_data),
+                }
+            ),
+            200,
+        )
+
+    @staticmethod
+    async def add_image_to_collection(collection_id: str, image_id: str):
+        await collections_service.add_image_to_collection(collection_id, image_id)
+        return (
+            "",
+            204,
+        )
+
+    @staticmethod
+    async def remove_image_from_collection(collection_id: str, image_id: str):
+        await collections_service.remove_image_from_collection(collection_id, image_id)
+        return (
+            "",
+            204,
+        )

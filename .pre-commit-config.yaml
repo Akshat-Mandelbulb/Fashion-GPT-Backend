@@ -8,17 +8,24 @@ repos:
       - id: check-yaml
       - id: check-added-large-files
 
-  # # Code Formatting (Black)
-  # - repo: https://github.com/psf/black
-  #   rev: 25.11.0
-  #   hooks:
-  #       - id: black
+  - repo: https://github.com/PyCQA/autoflake
+    rev: v2.3.1
+    hooks:
+      - id: autoflake
+        args: [--remove-all-unused-imports, --in-place]
 
   # Import Sorting (Isort)
   - repo: https://github.com/pycqa/isort
     rev: 7.0.0
     hooks:
       - id: isort
+        args: ["--profile", "black"]
+
+  # Code Formatting (Black)
+  - repo: https://github.com/psf/black
+    rev: 25.11.0
+    hooks:
+      - id: black
 
   # Type Checking (Mypy)
   - repo: https://github.com/pre-commit/mirrors-mypy
@@ -30,12 +37,6 @@ repos:
         language: system
         types: [python]
         args: ["--strict"]
-
-  - repo: https://github.com/PyCQA/autoflake
-    rev: v2.3.1
-    hooks:
-      - id: autoflake
-        args: [--remove-all-unused-imports, --in-place]
 
   # # 🧪 Local Hook for Running Pytest
   # - repo: local

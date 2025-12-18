@@ -13,7 +13,9 @@ class SASTokenGenerator:
     """Generate SAS tokens for secure blob access"""
 
     @staticmethod
-    def generate_sas_url(blob_name: str, container_name: str, expiry_hours: int = 1) -> Tuple[str, int]:
+    def generate_sas_url(
+        blob_name: str, container_name: str, expiry_hours: int = 1
+    ) -> Tuple[str, int]:
         """
         Generate a SAS URL for a blob with specified expiry time
 
@@ -33,12 +35,14 @@ class SASTokenGenerator:
                 container_name=container_name,
                 blob_name=blob_name,
                 permission=BlobSasPermissions(read=True),
-                expiry=expiry
+                expiry=expiry,
             )
 
             blob_url = f"https://{Config.AZURE_STORAGE_ACCOUNT_NAME}.blob.core.windows.net/{container_name}/{blob_name}?{sas_token}"
-            logger.info(f"Generated SAS URL for blob: {blob_name} with expiry: {expiry}")
-            expiry_epoch = int(expiry.timestamp()*1000)
+            logger.info(
+                f"Generated SAS URL for blob: {blob_name} with expiry: {expiry}"
+            )
+            expiry_epoch = int(expiry.timestamp() * 1000)
             return blob_url, expiry_epoch
 
         except Exception as e:

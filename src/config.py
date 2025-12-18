@@ -15,16 +15,22 @@ class Config:
     AZURE_SEARCH_ADMIN_KEY: str = os.environ.get("AZURE_SEARCH_ADMIN_KEY") or ""
     AZURE_SEARCH_ENDPOINT: str = os.environ.get("AZURE_SEARCH_ENDPOINT") or ""
     AZURE_SEARCH_INDEX_NAME: str = os.environ.get("AZURE_SEARCH_INDEX_NAME") or ""
-    AZURE_SEARCH_RECREATE_INDEX: bool = os.environ.get("AZURE_SEARCH_RECREATE_INDEX", "False").lower() == "True"
+    AZURE_SEARCH_RECREATE_INDEX: bool = (
+        os.environ.get("AZURE_SEARCH_RECREATE_INDEX", "False").lower() == "True"
+    )
 
     # Azure Open Ai Configuration
     AZURE_OPENAI_ENDPOINT: str = os.environ.get("AZURE_OPENAI_ENDPOINT") or ""
     AZURE_OPENAI_KEY: str = os.environ.get("AZURE_OPENAI_KEY") or ""
     AZURE_OPENAI_API_VERSION: str = os.environ.get("AZURE_OPENAI_API_VERSION") or ""
-    AZURE_OPENAI_DEPLOYMENT_NAME: str = os.environ.get("AZURE_OPENAI_DEPLOYMENT_NAME") or ""
+    AZURE_OPENAI_DEPLOYMENT_NAME: str = (
+        os.environ.get("AZURE_OPENAI_DEPLOYMENT_NAME") or ""
+    )
 
     # Azure Storage Configuration
-    AZURE_STORAGE_CONNECTION_STRING: str = os.environ.get("AZURE_STORAGE_CONNECTION_STRING") or ""
+    AZURE_STORAGE_CONNECTION_STRING: str = (
+        os.environ.get("AZURE_STORAGE_CONNECTION_STRING") or ""
+    )
     AZURE_STORAGE_ACCOUNT_NAME: str = os.environ.get("AZURE_STORAGE_ACCOUNT_NAME") or ""
     AZURE_STORAGE_ACCOUNT_KEY: str = os.environ.get("AZURE_STORAGE_ACCOUNT_KEY") or ""
 

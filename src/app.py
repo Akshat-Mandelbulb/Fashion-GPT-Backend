@@ -3,6 +3,7 @@ from quart_cors import cors
 
 from config import Config
 from database import close_db, init_db
+from routes.collections_routes import collection_bp
 from routes.conversations_routes import conversation_bp
 from routes.images_routes import images_bp
 from utils.constants import ErrorCodes
@@ -12,12 +13,12 @@ from utils.logger_config import setup_logger
 # Setup logger
 logger = setup_logger()
 
+
 def create_app() -> Quart:
     """
     Creates and configures the Quart application.
     """
     app = Quart(__name__)
-
 
     @app.before_serving
     async def startup():
@@ -43,6 +44,7 @@ def create_app() -> Quart:
     # NOTE: Ensure your blueprints are also imported from 'quart' inside those files
     api_v1.register_blueprint(conversation_bp)
     api_v1.register_blueprint(images_bp)
+    api_v1.register_blueprint(collection_bp)
 
     app.register_blueprint(api_v1)
     logger.info("Blueprints registered.")
@@ -57,17 +59,20 @@ def create_app() -> Quart:
     @app.errorhandler(Exception)
     async def handle_generic_error(error):
         logger.error(f"Unhandled exception: {error}", exc_info=True)
-        response = jsonify({
-            "success": False,
-            "error": {
-                "code": ErrorCodes.INTERNAL_SERVER_ERROR,
-                "message": str(error) if error else "An unexpected error occurred."
+        response = jsonify(
+            {
+                "success": False,
+                "error": {
+                    "code": ErrorCodes.INTERNAL_SERVER_ERROR,
+                    "message": str(error) if error else "An unexpected error occurred.",
+                },
             }
-        })
+        )
         response.status_code = 500
         return response
 
     return app
+
 
 # --- FIX FOR "APP NOT FOUND" ---
 # Create the app instance globally so Uvicorn can find 'src.app:app'

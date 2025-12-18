@@ -13,17 +13,24 @@ class AgentType(Enum):
     FASHION = "fashion"
     FASHION_NO_IMAGES = "fashion_no_images"
 
+
 class ProcessQueryReturnType(TypedDict):
     answer: str
     tokens_used: int
     images: List[BulkImageUploadResult]
     agent_type: AgentType
 
+
 class BaseAgent(ABC):
     """Abstract Base Class for all specialized agents."""
 
     @abstractmethod
-    async def process_query(self, user_query: str, conversation_history: List[ChatCompletionMessageParam] = [], images: Optional[List[BulkImageUploadResult]] = None) -> ProcessQueryReturnType:
+    async def process_query(
+        self,
+        user_query: str,
+        conversation_history: List[ChatCompletionMessageParam] = [],
+        images: Optional[List[BulkImageUploadResult]] = None,
+    ) -> ProcessQueryReturnType:
         """
         Processes a query and returns a structured response.
 
