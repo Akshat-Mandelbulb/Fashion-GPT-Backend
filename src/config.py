@@ -57,3 +57,5 @@ class Config:
     # Application
     BASE_URL: str = os.environ.get("BASE_URL") or "http://localhost:8000"
     PORT: int = 8000
+
+    MAX_CONTENT_LENGTH: int = 20 * 1024 * 1024
