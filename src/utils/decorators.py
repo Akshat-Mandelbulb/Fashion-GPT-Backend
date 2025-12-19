@@ -34,7 +34,7 @@ def time_execution(func: Callable[P, R]) -> Callable[P, R]:
                 end_time = time.time()
                 execution_time = end_time - start_time
                 logger.info(
-                    f"Function '{func.__name__}' execution time: {execution_time:.4f} seconds"
+                    f"⌚ Function '{func.__name__}' execution time: {execution_time:.4f} seconds"
                 )
 
         return cast(Callable[P, R], wrapper)
@@ -50,7 +50,7 @@ def time_execution(func: Callable[P, R]) -> Callable[P, R]:
                 end_time = time.time()
                 execution_time = end_time - start_time
                 logger.info(
-                    f"Function '{func.__name__}' execution time: {execution_time:.4f} seconds"
+                    f"⌚ Function '{func.__name__}' execution time: {execution_time:.4f} seconds"
                 )
 
         return cast(Callable[P, R], wrapper)
