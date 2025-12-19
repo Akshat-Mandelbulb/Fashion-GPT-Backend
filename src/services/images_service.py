@@ -81,15 +81,15 @@ class ImagesService:
 
         # 1. Convert to WebP (CPU Bound - Offload to thread)
         try:
-            logger.info(f"   Converting image {filename} to WebP...")
+            logger.info(f"   Optimizing and converting image {filename} to WebP...")
             file_data = await asyncio.to_thread(
-                ImageProcessor.convert_to_webp, file_data
+                ImageProcessor.optimize_image, file_data
             )
             filename = filename.rsplit(".", 1)[0] + ".webp"
-            logger.info(f"   Converted to WebP. New size: {len(file_data)} bytes")
+            logger.info(f"   Optimized to WebP. New size: {len(file_data)} bytes")
         except Exception as e:
             logger.warning(
-                f"   Failed to convert to WebP: {e}. Proceeding with original image."
+                f"   Failed to optimize to WebP: {e}. Proceeding with original image."
             )
 
         # 1.5 Calculate Aspect Ratio (CPU Bound - Offload to thread)

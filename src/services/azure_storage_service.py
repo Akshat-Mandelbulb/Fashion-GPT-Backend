@@ -57,8 +57,7 @@ class AzureStorageService:
         """
         try:
             image_id = str(uuid.uuid4())
-            extension = filename.split(".")[-1] if "." in filename else "jpg"
-            blob_name = f"{image_id}.{extension}"
+            blob_name = f"{image_id}.webp"
 
             optimized_image = ImageProcessor.optimize_image(file_data)
 
@@ -66,7 +65,9 @@ class AzureStorageService:
                 container=self.images_container, blob=blob_name
             )
 
-            content_settings = ContentSettings(content_type="image/jpeg")
+            content_settings = ContentSettings(
+                content_type="image/webp", cache_control="public, max-age=31536000"
+            )
             blob_client.upload_blob(
                 optimized_image, overwrite=True, content_settings=content_settings
             )

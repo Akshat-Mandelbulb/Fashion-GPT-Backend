@@ -71,14 +71,14 @@ class ImageProcessor:
             while quality > 50:
                 buffer.seek(0)
                 buffer.truncate()
-                image.save(buffer, format="JPEG", quality=quality, optimize=True)
+                image.save(buffer, format="WEBP", quality=quality, optimize=True)
 
                 if buffer.tell() <= max_size_mb * 1024 * 1024:
                     break
 
                 quality -= 5
 
-            logger.info(f"Optimized image. Final quality: {quality}")
+            logger.info(f"Optimized image to WebP. Final quality: {quality}")
             return buffer.getvalue()
 
         except Exception as e:
@@ -116,30 +116,3 @@ class ImageProcessor:
         except Exception as e:
             logger.error(f"Failed to get aspect ratio: {str(e)}", exc_info=True)
             return None
-
-    @staticmethod
-    def convert_to_webp(image_data: bytes, quality: int = 80) -> bytes:
-        """
-        Convert image to WebP format
-
-        Args:
-            image_data: Original image as bytes
-            quality: WebP quality (0-100)
-
-        Returns:
-            WebP image as bytes
-        """
-        try:
-            image: Image.Image = Image.open(BytesIO(image_data))
-
-            # Convert to RGB if necessary (WebP doesn't support all modes directly like P with transparency sometimes issues, but mostly it handles RGBA)
-            # However, for safety and consistency:
-            if image.mode in ("P", "CMYK"):
-                image = image.convert("RGB")
-
-            buffer = BytesIO()
-            image.save(buffer, format="WEBP", quality=quality, optimize=True)
-            return buffer.getvalue()
-        except Exception as e:
-            logger.error(f"Failed to convert to WebP: {str(e)}", exc_info=True)
-            raise ValueError(f"Failed to convert to WebP: {str(e)}")
