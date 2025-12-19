@@ -257,10 +257,6 @@ class AzureSearchService:
 
             imageMetadataList: List[ImageMetadata] = []
             for result in results:
-                print(
-                    "------------------------------------------------------------------------",
-                    result,
-                )
                 doc = ImageMetadata.from_result_dict(result)
                 imageMetadataList.append(doc)
 
