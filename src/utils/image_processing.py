@@ -38,7 +38,7 @@ class ImageProcessor:
                 thumbnail.thumbnail(dimensions, Image.Resampling.LANCZOS)
 
                 buffer = BytesIO()
-                thumbnail.save(buffer, format="JPEG", quality=85, optimize=True)
+                thumbnail.save(buffer, format="WEBP", quality=85, optimize=True)
                 thumbnails[size_name] = buffer.getvalue()
 
             logger.info(f"Generated {len(thumbnails)} thumbnails.")
@@ -72,7 +72,7 @@ class ImageProcessor:
             while quality > 50:
                 buffer.seek(0)
                 buffer.truncate()
-                image.save(buffer, format="JPEG", quality=quality, optimize=True)
+                image.save(buffer, format="WEBP", quality=quality, optimize=True)
 
                 if buffer.tell() <= max_size_mb * 1024 * 1024:
                     break
