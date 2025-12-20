@@ -15,7 +15,9 @@ class AzureStorageService:
     """Handle all Azure Blob Storage operations"""
 
     def __init__(self):
-        self.blob_service_client = BlobServiceClient.from_connection_string(Config.AZURE_STORAGE_CONNECTION_STRING)
+        self.blob_service_client = BlobServiceClient.from_connection_string(
+            Config.AZURE_STORAGE_CONNECTION_STRING
+        )
         self.images_container = "images"
         self.thumbnails_container = "thumbnails"
         self._ensure_containers_exist()
@@ -25,11 +27,16 @@ class AzureStorageService:
         try:
             for container_name in [self.images_container, self.thumbnails_container]:
                 try:
-                    container_client = self.blob_service_client.get_container_client(container_name)
+                    container_client = self.blob_service_client.get_container_client(
+                        container_name
+                    )
                     container_client.create_container()
                     logger.info(f"Container created: {container_name}")
                 except Exception as e:
-                    if "ContainerAlreadyExists" in str(e) or "already exists" in str(e).lower():
+                    if (
+                        "ContainerAlreadyExists" in str(e)
+                        or "already exists" in str(e).lower()
+                    ):
                         pass
                     else:
                         raise e
@@ -37,7 +44,7 @@ class AzureStorageService:
             logger.error(f"Error ensuring containers exist: {str(e)}", exc_info=True)
             raise e
 
-    def upload_image(self, file_data: bytes, filename: str) -> Tuple[str,str]:
+    def upload_image(self, file_data: bytes, filename: str) -> Tuple[str, str]:
         """
         Upload original image to blob storage
 
@@ -55,10 +62,14 @@ class AzureStorageService:
 
             optimized_image = ImageProcessor.optimize_image(file_data)
 
-            blob_client = self.blob_service_client.get_blob_client(container=self.images_container, blob=blob_name)
+            blob_client = self.blob_service_client.get_blob_client(
+                container=self.images_container, blob=blob_name
+            )
 
             content_settings = ContentSettings(content_type="image/jpeg")
-            blob_client.upload_blob(optimized_image, overwrite=True, content_settings=content_settings)
+            blob_client.upload_blob(
+                optimized_image, overwrite=True, content_settings=content_settings
+            )
 
             logger.info(f"Image uploaded: {blob_name}")
             return image_id, blob_name
@@ -66,7 +77,9 @@ class AzureStorageService:
             logger.error(f"Failed to upload image: {str(e)}", exc_info=True)
             raise Exception(f"Failed to upload image: {str(e)}")
 
-    def generate_and_upload_thumbnails(self, image_data: bytes, image_id:str) -> Dict[str,str]:
+    def generate_and_upload_thumbnails(
+        self, image_data: bytes, image_id: str
+    ) -> Dict[str, str]:
         """
         Generate and upload thumbnails for an image
 
@@ -85,15 +98,12 @@ class AzureStorageService:
                 blob_name = f"{image_id}_{size_name}.jpg"
 
                 blob_client = self.blob_service_client.get_blob_client(
-                    container=self.thumbnails_container,
-                    blob=blob_name
+                    container=self.thumbnails_container, blob=blob_name
                 )
 
-                content_settings = ContentSettings(content_type='image/jpeg')
+                content_settings = ContentSettings(content_type="image/jpeg")
                 blob_client.upload_blob(
-                    thumbnail_data,
-                    overwrite=True,
-                    content_settings=content_settings
+                    thumbnail_data, overwrite=True, content_settings=content_settings
                 )
 
                 thumbnail_urls[size_name] = blob_name
@@ -112,8 +122,7 @@ class AzureStorageService:
         """Delete a blob from storage"""
         try:
             blob_client = self.blob_service_client.get_blob_client(
-                container=container,
-                blob=blob_name
+                container=container, blob=blob_name
             )
             blob_client.delete_blob()
             logger.info(f"Blob deleted: {blob_name} from {container}")

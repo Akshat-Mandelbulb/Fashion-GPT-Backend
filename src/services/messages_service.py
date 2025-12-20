@@ -1,7 +1,6 @@
 import asyncio
 import logging
-from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple, cast
+from typing import Dict, List, Optional, Tuple, cast
 
 import pymongo
 from motor.motor_asyncio import AsyncIOMotorCollection
@@ -11,17 +10,24 @@ from werkzeug.datastructures import FileStorage
 from agents.summarizer_agent import SummarizerAgent
 from database import get_db
 from models.conversations_model import Conversation
-from models.image_model import BulkImageUploadResult
-from models.message_model import Message, MessageRole
+from models.image_model import BulkImageUploadResult, Image
+from models.message_model import Message, MessageResponse, MessageRole
 from orchestrator.master_orchestrator import MasterOrchestrator
 from services import conversation_service
 from services.images_service import ImagesService
+from utils.datetime import getCurrentEpochInUTC
+from utils.decorators import time_execution
 from utils.exceptions import ResourceNotFoundError
 
 logger = logging.getLogger(__name__)
 
 
-async def add_conversation_message(text: str, conversation_id: Optional[str] = None, files: Optional[List[FileStorage]] = None) -> Tuple[Message, Message, Optional[Conversation]]:
+@time_execution
+async def add_conversation_message(
+    text: str,
+    conversation_id: Optional[str] = None,
+    files: Optional[List[FileStorage]] = None,
+) -> Tuple[MessageResponse, MessageResponse, Optional[Conversation]]:
     """
     Adds a message to a conversation and generates a response.
 
@@ -42,7 +48,9 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
 
     if conversation_id is not None:
         # 2. Attempt to find the existing conversation
-        conversation_dict = await conversation_collection.find_one(filter={"_id": conversation_id})
+        conversation_dict = await conversation_collection.find_one(
+            filter={"conversation_id": conversation_id}
+        )
 
         if conversation_dict is not None:
             # 3. If found, load it
@@ -53,29 +61,47 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
         # 5. Create a new conversation
         logger.info("Creating new conversation for message.")
         conversation = await conversation_service.create_conversation()
-        conversation_id = conversation._id
+        conversation_id = conversation.get_id()
         isNewConversation = True
 
     image_service = ImagesService()
 
     images: List[BulkImageUploadResult] = []
 
-    if files is not None:
+    if files is not None and len(files) > 0:
         assert conversation_id is not None
-        upload_response = await image_service.upload_conversation_images(conversation_id, files)
-        images = [result for result in upload_response.results if result.status == "success"]
+        upload_response = await image_service.upload_conversation_images(
+            conversation, files
+        )
+        images = [
+            result for result in upload_response.results if result.status == "success"
+        ]
 
     new_message = Message(
-        conversation_id=conversation_id, role=MessageRole.USER.value, text=text, images=[img.model_to_dict_for_response() for img in images]
+        conversation_id=conversation_id,
+        role=MessageRole.USER.value,
+        text=text,
+        images=[img.image.image_id for img in images if img.image is not None],
     )
 
-    previous_messages: List[Message] = []
+    previous_messages: List[MessageResponse] = []
 
     if not isNewConversation:
-        previous_messages = await get_conversation_messages(conversation_id or "")
+        previous_messages_raw = await get_conversation_messages(
+            conversation_id or "",
+            conversation_exist=True,
+            limit=20,
+            sort_order="desc",
+        )
+        # Reverse to put back in chronological order for the agent context
+        previous_messages_raw.reverse()
+        previous_messages = previous_messages_raw
 
     conversation_history: List[ChatCompletionMessageParam] = [
-        cast(ChatCompletionMessageParam, {"role": message.role.value, "content": message.text})
+        cast(
+            ChatCompletionMessageParam,
+            {"role": message.role.value, "content": message.text},
+        )
         for message in previous_messages[-10:]
     ]
 
@@ -83,77 +109,147 @@ async def add_conversation_message(text: str, conversation_id: Optional[str] = N
 
     logger.info(f"Processing query for conversation: {conversation_id}")
 
-    processed_query = await orchestrator.process_query(text, conversation_history, images=images)
+    processed_query = await orchestrator.process_query(
+        text, conversation_history, images=images
+    )
 
-    response_message = Message(conversation_id=conversation_id, role=MessageRole.ASSISTANT.value, text=processed_query["answer"], images=[img.model_to_dict_for_response() for img in processed_query["images"]])
-
-    # Calculate current timestamp for updated_at
-    current_time = int(datetime.now().timestamp() * 1000)
+    response_message = Message(
+        conversation_id=conversation_id,
+        role=MessageRole.ASSISTANT.value,
+        text=processed_query["answer"],
+        images=[
+            img.image.image_id
+            for img in processed_query["images"]
+            if img.image is not None
+        ],
+    )
 
     update_conversation_ops: Dict[str, Dict[str, int | str]] = {
-        "$inc": {"message_count": 2, "image_count": len(images) + len(processed_query["images"])},
-        "$set": {"updated_at": current_time}
+        "$inc": {
+            "message_count": 2,
+            "image_count": len(images) + len(processed_query["images"]),
+        },
+        "$set": {"updated_at": getCurrentEpochInUTC()},
     }
 
     # Update local conversation object to reflect DB changes and ensure returned object is up-to-date
     conversation.message_count += 2
     conversation.image_count += len(images)
-    conversation.updated_at = current_time
+    conversation.updated_at = getCurrentEpochInUTC()
 
     if isNewConversation:
         summarizer = SummarizerAgent()
-        summary = await summarizer.process_query(text, processed_query["answer"], images=images)
+        summary = await summarizer.process_query(
+            text, processed_query["answer"], images=images
+        )
         conversation.title = summary
-        update_conversation_ops["$set"]["title"] = summary
+        asyncio.gather(
+            conversation_collection.update_one(
+                {"conversation_id": conversation_id}, {"$set": {"title": summary}}
+            )
+        )
 
     messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
     await asyncio.gather(
-        messages_collection.insert_many(message.model_to_dict(_id_check=False) for message in [new_message, response_message]),
-        # Update conversation message count in db
+        messages_collection.insert_many(
+            message.model_to_dict() for message in [new_message, response_message]
+        ),
         conversation_collection.update_one(
-            {"_id": conversation_id},
-            update_conversation_ops
-        )
+            {"conversation_id": conversation_id}, update_conversation_ops
+        ),
     )
     logger.info("Messages saved to database: ", response_message.model_to_dict())
 
-    response: Tuple[Message, Message, Optional[Conversation]] = (new_message, response_message, conversation if isNewConversation else None)
+    response: Tuple[MessageResponse, MessageResponse, Optional[Conversation]] = (
+        new_message.to_message_response([img.image for img in images if img.image]),
+        response_message.to_message_response(
+            [img.image for img in processed_query["images"] if img.image]
+        ),
+        conversation if isNewConversation else None,
+    )
 
     return response
 
 
-async def get_conversation_messages(conversation_id: str) -> List[Message]:
+@time_execution
+async def get_conversation_messages(
+    conversation_id: str,
+    conversation_exist: Optional[bool] = None,
+    limit: Optional[int] = None,
+    offset: int = 0,
+    sort_order: str = "asc",
+) -> List[MessageResponse]:
     """
     Retrieves messages for a specific conversation.
 
     Args:
         conversation_id (str): The ID of the conversation.
-        limit (int): The number of messages to retrieve.
+        conversation_exist (Optional[bool]): Optimization flag if we already know conversation exists.
+        limit (Optional[int]): The number of messages to retrieve.
         offset (int): The offset for pagination.
+        sort_order (str): "asc" or "desc".
 
     Returns:
-        Tuple[List[Message], int]: A tuple containing a list of message objects and the total count of messages.
+        List[Message]: A list of message objects.
     """
     db = get_db()
     conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
 
-    conversation = await conversation_collection.find_one(filter={"_id": conversation_id})
+    if not conversation_exist:
+        conversation = await conversation_collection.find_one(
+            filter={"conversation_id": conversation_id}
+        )
 
-    if conversation is None:
-        logger.warning(f"Conversation not found: {conversation_id}")
-        raise ResourceNotFoundError(f"Conversation with ID {conversation_id} not found.")
+        if conversation is None:
+            logger.warning(f"Conversation not found: {conversation_id}")
+            raise ResourceNotFoundError(
+                f"Conversation with ID {conversation_id} not found."
+            )
 
     messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
 
+    sort_direction = pymongo.ASCENDING if sort_order == "asc" else pymongo.DESCENDING
     cursor = messages_collection.find(
         {"conversation_id": conversation_id},
-        sort=[("created_at", pymongo.ASCENDING)],
+        sort=[("created_at", sort_direction)],
     )
 
-    message_list: List[Message] = []
+    if offset > 0:
+        cursor.skip(offset)
+    if limit is not None:
+        cursor.limit(limit)
 
-    async for document in cursor:
-        message = Message.from_document(document)
-        message_list.append(message)
+    documents = await cursor.to_list(length=limit)
+    messages = [Message.from_document(doc) for doc in documents]
 
-    return message_list
+    # Helper to extract image ID safely
+    # 1. Collect all image IDs
+    all_image_ids = set()
+    for msg in messages:
+        if msg.images:
+            for image_id in msg.images:
+                all_image_ids.add(image_id)
+
+    # 2. Fetch all images
+    image_map: Dict[str, Image] = {}
+    if all_image_ids:
+        images_service = ImagesService()
+        images = await images_service.get_images_by_ids(list(all_image_ids))
+        image_map = {img.image_id: img for img in images}
+
+    # 3. Convert to MessageResponse
+    message_responses = []
+    for msg in messages:
+        msg_images = []
+        if msg.images:
+            for img_id in msg.images:
+                if img_id in image_map:
+                    msg_images.append(image_map[img_id])
+                else:
+                    logger.warning(
+                        f"Image {img_id} found in message {msg.message_id} but not in database."
+                    )
+
+        message_responses.append(msg.to_message_response(msg_images))
+
+    return message_responses

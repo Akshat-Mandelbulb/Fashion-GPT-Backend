@@ -5,8 +5,10 @@ from openai import AsyncAzureOpenAI
 from openai.types.chat import ChatCompletionMessageParam
 
 from config import Config
+from utils.decorators import time_execution
 
 logger = logging.getLogger(__name__)
+
 
 class AzureOpenAIService:
     """Handle Azure OpenAI operations for chat completions"""
@@ -15,11 +17,13 @@ class AzureOpenAIService:
         self.client = AsyncAzureOpenAI(
             azure_endpoint=Config.AZURE_OPENAI_ENDPOINT,
             api_key=Config.AZURE_OPENAI_KEY,
-            api_version=Config.AZURE_OPENAI_API_VERSION
+            api_version=Config.AZURE_OPENAI_API_VERSION,
         )
-        pass
 
-    async def chat_completion_text(self, messages: Iterable[ChatCompletionMessageParam], max_tokens: int = 800) -> Tuple[str,int]:
+    @time_execution
+    async def chat_completion_text(
+        self, messages: Iterable[ChatCompletionMessageParam], max_tokens: int = 800
+    ) -> Tuple[str, int]:
         """
         Generate chat completion using GPT-4 (text only)
 
@@ -35,7 +39,7 @@ class AzureOpenAIService:
                 model=Config.AZURE_OPENAI_DEPLOYMENT_NAME,
                 messages=messages,
                 max_tokens=max_tokens,
-                temperature=0.7
+                temperature=0.7,
             )
 
             answer = response.choices[0].message.content or ""
@@ -43,7 +47,6 @@ class AzureOpenAIService:
 
             if response.usage is not None:
                 tokens_used = response.usage.total_tokens
-                pass
 
             logger.info(f"GPT-4 text completion Tokens Used: {tokens_used}")
 

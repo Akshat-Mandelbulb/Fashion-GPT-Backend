@@ -1,6 +1,6 @@
 import logging
 from io import BytesIO
-from typing import Dict, Optional, Tuple
+from typing import Dict, Optional
 
 import requests
 from PIL import Image
@@ -11,11 +11,7 @@ logger = logging.getLogger(__name__)
 class ImageProcessor:
     """Handle image processing operations like resizing and thumbnail generation"""
 
-    THUMBNAIL_SIZES = {
-        "small": (200, 200),
-        "medium": (400, 400),
-        "large": (800, 800)
-    }
+    THUMBNAIL_SIZES = {"small": (200, 200), "medium": (400, 400), "large": (800, 800)}
 
     @staticmethod
     def generate_thumbnails(image_data: bytes) -> Dict[str, bytes]:
@@ -33,15 +29,15 @@ class ImageProcessor:
         try:
             image: Image.Image = Image.open(BytesIO(image_data))
 
-            if image.mode in ('RGBA', 'LA', 'P'):
-                image = image.convert('RGB')
+            if image.mode in ("RGBA", "LA", "P"):
+                image = image.convert("RGB")
 
             for size_name, dimensions in ImageProcessor.THUMBNAIL_SIZES.items():
                 thumbnail = image.copy()
                 thumbnail.thumbnail(dimensions, Image.Resampling.LANCZOS)
 
                 buffer = BytesIO()
-                thumbnail.save(buffer, format='JPEG', quality=85, optimize=True)
+                thumbnail.save(buffer, format="JPEG", quality=85, optimize=True)
                 thumbnails[size_name] = buffer.getvalue()
 
             logger.info(f"Generated {len(thumbnails)} thumbnails.")
@@ -66,8 +62,8 @@ class ImageProcessor:
         try:
             image: Image.Image = Image.open(BytesIO(image_data))
 
-            if image.mode in ('RGBA', 'LA', 'P'):
-                image = image.convert('RGB')
+            if image.mode in ("RGBA", "LA", "P"):
+                image = image.convert("RGB")
 
             buffer = BytesIO()
             quality = 90
@@ -75,7 +71,7 @@ class ImageProcessor:
             while quality > 50:
                 buffer.seek(0)
                 buffer.truncate()
-                image.save(buffer, format='JPEG', quality=quality, optimize=True)
+                image.save(buffer, format="JPEG", quality=quality, optimize=True)
 
                 if buffer.tell() <= max_size_mb * 1024 * 1024:
                     break
@@ -102,7 +98,7 @@ class ImageProcessor:
         """
         try:
             if isinstance(source, str):
-                if source.startswith(('http://', 'https://')):
+                if source.startswith(("http://", "https://")):
                     response = requests.get(source)
                     response.raise_for_status()
                     img = Image.open(BytesIO(response.content))
@@ -113,9 +109,37 @@ class ImageProcessor:
 
             width, height = img.size
 
-            if(height == 0): return None
+            if height == 0:
+                return None
 
             return round(width / height, 2)
         except Exception as e:
             logger.error(f"Failed to get aspect ratio: {str(e)}", exc_info=True)
             return None
+
+    @staticmethod
+    def convert_to_webp(image_data: bytes, quality: int = 80) -> bytes:
+        """
+        Convert image to WebP format
+
+        Args:
+            image_data: Original image as bytes
+            quality: WebP quality (0-100)
+
+        Returns:
+            WebP image as bytes
+        """
+        try:
+            image: Image.Image = Image.open(BytesIO(image_data))
+
+            # Convert to RGB if necessary (WebP doesn't support all modes directly like P with transparency sometimes issues, but mostly it handles RGBA)
+            # However, for safety and consistency:
+            if image.mode in ("P", "CMYK"):
+                image = image.convert("RGB")
+
+            buffer = BytesIO()
+            image.save(buffer, format="WEBP", quality=quality, optimize=True)
+            return buffer.getvalue()
+        except Exception as e:
+            logger.error(f"Failed to convert to WebP: {str(e)}", exc_info=True)
+            raise ValueError(f"Failed to convert to WebP: {str(e)}")

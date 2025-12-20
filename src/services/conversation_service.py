@@ -1,18 +1,20 @@
 import asyncio
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 from motor.motor_asyncio import AsyncIOMotorCollection
 
 from database import get_db
-from models.conversations_model import Conversation, ConversationImage
-from models.image_model import ExtraImageMetadata, ImageMetadata
+from models.conversations_model import Conversation
+from models.image_model import ExtraImageMetadata, Image, ImageMetadata
 from utils.constants import ErrorMessages
-from utils.exceptions import ResourceNotFoundError, ValidationError
+from utils.decorators import time_execution
+from utils.exceptions import ResourceNotFoundError
 
 logger = logging.getLogger(__name__)
 
 
+@time_execution
 async def get_conversations(limit: int, offset: int) -> Tuple[List[Conversation], int]:
     """
     Retrieves a list of conversations with pagination.
@@ -36,28 +38,29 @@ async def get_conversations(limit: int, offset: int) -> Tuple[List[Conversation]
         return [], 0
 
     if offset > num_of_documents:
-        logger.warning(f"Offset {offset} is out of range. Total documents: {num_of_documents}")
+        logger.warning(
+            f"Offset {offset} is out of range. Total documents: {num_of_documents}"
+        )
         return [], 0
 
     # Find conversations with pagination
-    cursor = conversation_collection.find(skip=offset, limit=limit).sort("updated_at", -1)
+    cursor = conversation_collection.find(skip=offset, limit=limit).sort(
+        "updated_at", -1
+    )
 
-    conversation_list: List[Conversation] = []
-
-    # Convert cursor to list of Conversation objects
-    async for document in cursor:
-        conversation_instance = Conversation.from_document(document)
-        conversation_list.append(conversation_instance)
+    documents = await cursor.to_list(length=limit)
+    conversation_list = [Conversation.from_document(doc) for doc in documents]
 
     return conversation_list, num_of_documents
 
 
-async def get_conversation_by_id(id: str) -> Conversation:
+@time_execution
+async def get_conversation_by_id(conversation_id: str) -> Conversation:
     """
     Retrieves a specific conversation by its ID.
 
     Args:
-        id (str): The ID of the conversation.
+        conversation_id (str): The ID of the conversation.
 
     Returns:
         Conversation: The conversation object.
@@ -65,17 +68,20 @@ async def get_conversation_by_id(id: str) -> Conversation:
     db = get_db()
     conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
 
-    document = await conversation_collection.find_one({"_id": id})
+    document = await conversation_collection.find_one(
+        {"conversation_id": conversation_id}
+    )
 
     if document:
         return Conversation.from_document(document)
 
-    logger.warning(f"Conversation not found: {id}")
+    logger.warning(f"Conversation not found: {conversation_id}")
     raise ResourceNotFoundError(
-        ErrorMessages.RESOURCE_NOT_FOUND.format(id=id)
+        ErrorMessages.RESOURCE_NOT_FOUND.format(id=conversation_id)
     )
 
 
+@time_execution
 async def create_conversation(
     title: Optional[str] = None, designer_id: Optional[str] = None
 ) -> Conversation:
@@ -94,18 +100,19 @@ async def create_conversation(
 
     new_conversation = Conversation(title=title, designer_id=designer_id)
 
-    await conversation_collection.insert_one(new_conversation.model_to_dict(_id_check=False))
+    await conversation_collection.insert_one(new_conversation.model_to_dict())
 
-    logger.info(f"Created new conversation: {new_conversation._id}")
+    logger.info(f"Created new conversation: {new_conversation.conversation_id}")
     return new_conversation
 
 
-async def delete_conversation(id: str) -> bool:
+@time_execution
+async def delete_conversation(conversation_id: str) -> bool:
     """
     Deletes a conversation by its ID.
 
     Args:
-        id (str): The ID of the conversation to delete.
+        conversation_id (str): The ID of the conversation to delete.
 
     Returns:
         bool: True if the conversation was deleted, False otherwise.
@@ -120,25 +127,28 @@ async def delete_conversation(id: str) -> bool:
 
     # Execute deletions in parallel
     _, result = await asyncio.gather(
-        messages_collection.delete_many({"conversation_id": id}),
-        conversation_collection.delete_one({"_id": id})
+        messages_collection.delete_many({"conversation_id": conversation_id}),
+        conversation_collection.delete_one({"conversation_id": conversation_id}),
     )
 
     if result.deleted_count > 0:
-        logger.info(f"Deleted conversation: {id}")
+        logger.info(f"Deleted conversation: {conversation_id}")
         return True
 
-    logger.warning(f"Conversation not found for deletion: {id}")
+    logger.warning(f"Conversation not found for deletion: {conversation_id}")
     raise ResourceNotFoundError(
-        ErrorMessages.RESOURCE_NOT_FOUND.format(id=id)
+        ErrorMessages.RESOURCE_NOT_FOUND.format(id=conversation_id)
     )
 
 
-async def add_conversation_image(conversation_id: str, image_data: ImageMetadata, extra_metadata: ExtraImageMetadata) -> ConversationImage:
+@time_execution
+async def add_conversation_image(
+    conversation_id: str, image_data: ImageMetadata, extra_metadata: ExtraImageMetadata
+) -> Image:
     """Add an image to a conversation"""
     db = get_db()
 
-    image = ConversationImage(
+    image = Image(
         conversation_id=conversation_id,
         image_id=image_data.image_id,
         filename=image_data.filename,
@@ -150,15 +160,23 @@ async def add_conversation_image(conversation_id: str, image_data: ImageMetadata
         description=image_data.description,
         tags=image_data.tags,
         colors=image_data.colors,
-        aspect_ratio=extra_metadata.aspect_ratio
+        aspect_ratio=extra_metadata.aspect_ratio,
+        primary_color=image_data.primary_color,
+        shade=image_data.shade,
+        fabric=image_data.fabric,
+        pattern=image_data.pattern,
     )
 
-    conversation_images_collection: AsyncIOMotorCollection = db.get_collection("conversation_images")
-    conversations_collection: AsyncIOMotorCollection = db.get_collection("conversations")
+    images_collection: AsyncIOMotorCollection = db.get_collection("images")
+    conversations_collection: AsyncIOMotorCollection = db.get_collection(
+        "conversations"
+    )
 
     await asyncio.gather(
-        conversation_images_collection.insert_one(image.model_to_dict(_id_check=False)),
-        conversations_collection.update_one({"_id": conversation_id}, {"$inc": {"image_count": 1}})
+        images_collection.insert_one(image.model_to_dict()),
+        conversations_collection.update_one(
+            {"conversation_id": conversation_id}, {"$inc": {"image_count": 1}}
+        ),
     )
 
     return image

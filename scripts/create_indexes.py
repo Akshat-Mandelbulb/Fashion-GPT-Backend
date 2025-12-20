@@ -3,7 +3,7 @@ import os
 import sys
 
 # Add src directory to path so we can import database module
-sys.path.append(os.path.join(os.path.dirname(__file__), '../src'))
+sys.path.append(os.path.join(os.path.dirname(__file__), "../src"))
 
 import pymongo
 
@@ -31,10 +31,24 @@ async def create_indexes():
     print("Creating indexes for 'conversation_images' collection...")
     images = db.get_collection("conversation_images")
     # Compound index for conversation_id and image_id
-    await images.create_index([("conversation_id", pymongo.ASCENDING), ("image_id", pymongo.ASCENDING)])
+    await images.create_index(
+        [("conversation_id", pymongo.ASCENDING), ("image_id", pymongo.ASCENDING)]
+    )
     print("Indexes created for 'conversation_images'.")
 
+    print("Creating indexes for 'collections' collection...")
+    collections = db.get_collection("collections")
+    await collections.create_index([("collection_id", pymongo.ASCENDING)], unique=True)
+    await collections.create_index([("user_id", pymongo.ASCENDING)])
+    print("Indexes created for 'collections'.")
+
+    print("Creating indexes for 'images' collection...")
+    images_coll = db.get_collection("images")
+    await images_coll.create_index([("collection_ids", pymongo.ASCENDING)])
+    print("Indexes created for 'images'.")
+
     print("All indexes created successfully.")
+
 
 if __name__ == "__main__":
     loop = asyncio.get_event_loop()
