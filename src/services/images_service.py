@@ -115,36 +115,25 @@ class ImagesService:
         )
 
         # Execute both tasks concurrently
-        results = await asyncio.gather(
+        thumbnail_blobs, analysis = await asyncio.gather(
             asyncio.to_thread(
                 storage_service.generate_and_upload_thumbnails, file_data, image_id
             ),
             vision_service.analyze_fashion_image(sas_url),
         )
 
-        thumbnail_blobs, analysis = results[0], results[1]
-
         logger.info(f"✅ Thumbnails generated: {list(thumbnail_blobs.keys())}")
         logger.info("✅ Azure Vision analysis completed")
-
-        metadata = vision_service.extract_fashion_metadata(analysis, filename)
-        logger.debug(
-            f"Extracted metadata - Type: {metadata.item_type}, Category: {metadata.category}, Style: {metadata.style}"
-        )
-
-        # 4. Index in Azure Search
-        search_service = AzureSearchService()
-
-        colors_str = ", ".join(analysis.colors) if analysis.colors else "unknown"
-        tags_str = ", ".join(analysis.tags) if analysis.tags else ""
-        detailed_description = (
-            f"{analysis.description}. Tags: {tags_str}. Colors: {colors_str}"
-        )
-        logger.debug(f"Detailed description: {detailed_description[:100]}...")
 
         original_url, original_expiry = storage_service.generate_sas_url(
             blob_name, "images", expiry_hours=24
         )
+        thumbnail_urls = {
+            size: storage_service.generate_sas_url(blob, "thumbnails", expiry_hours=24)[
+                0
+            ]
+            for size, blob in thumbnail_blobs.items()
+        }
         logger.debug(f"Generated SAS URL for image with 24h expiry")
 
         search_document = ImageMetadata(
@@ -153,32 +142,34 @@ class ImagesService:
             collection_id=collection_id,
             image_url=original_url,
             description=analysis.description,
-            detailed_description=detailed_description,
-            item_type=metadata.item_type,
-            category=metadata.category,
+            detailed_description=analysis.detailed_description,
+            item_type=analysis.item_type,
+            category=analysis.category,
             tags=analysis.tags,
             colors=analysis.colors,
-            style=metadata.style,
-            season=metadata.season,
-            occasion=metadata.occasion,
-            material=metadata.material,
-            brand=metadata.brand,
-            fabric=metadata.fabric,
-            pattern=metadata.pattern,
-            primary_color=metadata.primary_color,
-            shade=metadata.shade,
+            style=analysis.style,
+            season=analysis.season,
+            occasion=analysis.occasion,
+            material=analysis.material,
+            brand=analysis.brand,
+            fabric=analysis.fabric,
+            pattern=analysis.pattern,
+            primary_color=analysis.primary_color,
+            shade=analysis.shade,
             designer_id=designer_id,
             upload_timestamp=datetime.now(timezone.utc).isoformat(),
             filename=filename,
             original_blob=blob_name,
-            thumbnail_small=thumbnail_blobs["small"],
-            thumbnail_medium=thumbnail_blobs["medium"],
-            thumbnail_large=thumbnail_blobs["large"],
+            thumbnail_small=thumbnail_urls["small"],
+            thumbnail_medium=thumbnail_urls["medium"],
+            thumbnail_large=thumbnail_urls["large"],
             expiry=original_expiry,
             aspect_ratio=image_properties.aspect_ratio,
             height=image_properties.height,
             width=image_properties.width,
         )
+
+        search_service = AzureSearchService()
 
         # 4. Index in Azure Search (Background Task)
         # We don't want to wait for indexing to complete before returning the response
@@ -191,14 +182,6 @@ class ImagesService:
                 logger.error(f"❌ Background indexing failed: {str(e)}", exc_info=True)
 
         asyncio.create_task(_background_indexing())
-
-        # 5. Prepare Response Data
-        thumbnail_urls = {
-            size: storage_service.generate_sas_url(blob, "thumbnails", expiry_hours=24)[
-                0
-            ]
-            for size, blob in thumbnail_blobs.items()
-        }
 
         if callback is not None:
             logger.debug(f"Executing callback for image_id: {image_id}")

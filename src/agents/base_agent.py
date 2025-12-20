@@ -1,10 +1,11 @@
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from enum import Enum
-from typing import List, Optional, TypedDict, final
+from typing import List, Optional, final
 
 from openai.types.chat import ChatCompletionMessageParam
 
-from models.image_model import BulkImageUploadResult
+from models.image_model import BulkImageUploadResult, Image
 
 
 @final
@@ -14,10 +15,11 @@ class AgentType(Enum):
     FASHION_NO_IMAGES = "fashion_no_images"
 
 
-class ProcessQueryReturnType(TypedDict):
+@dataclass
+class ProcessQueryReturnType:
     answer: str
     tokens_used: int
-    images: List[BulkImageUploadResult]
+    images: List[Image]
     agent_type: AgentType
 
 

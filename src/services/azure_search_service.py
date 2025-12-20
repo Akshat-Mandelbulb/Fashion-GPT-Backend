@@ -1,5 +1,5 @@
 import logging
-from typing import Dict, List, Optional
+from typing import List, Optional
 
 from azure.core.credentials import AzureKeyCredential
 from azure.search.documents import SearchClient
@@ -209,7 +209,9 @@ class AzureSearchService:
     def index_document(self, document: ImageMetadata):
         """Index a fashion item document"""
         try:
-            self.search_client.upload_documents(documents=[document.model_to_dict()])
+            self.search_client.upload_documents(
+                documents=[document.to_azure_search_dict()]
+            )
             logger.info(f"Indexed document: {document.image_id}")
         except Exception as e:
             logger.error(f"Error indexing document: {str(e)}", exc_info=True)
@@ -222,7 +224,7 @@ class AzureSearchService:
         designer_id: Optional[str] = None,
         conversation_id: Optional[str] = None,
         top_k: int = 10,
-    ) -> List[Dict[str, str]]:
+    ) -> List[ImageMetadata]:
         """
         Perform keyword/text search on fashion items, optionally filtered by conversation or designer ID.
         """
@@ -244,51 +246,12 @@ class AzureSearchService:
                 include_total_count=True,
             )
 
-            documents = []
+            imageMetadataList: List[ImageMetadata] = []
             for result in results:
-                doc = {
-                    "image_id": result.get("image_id"),
-                    "image_url": result.get("image_url", ""),
-                    "description": result.get("description"),
-                    "detailed_description": result.get("detailed_description", ""),
-                    "item_type": result.get("item_type", ""),
-                    "category": result.get("category", ""),
-                    "tags": [
-                        t.strip()
-                        for t in result.get("tags", "").split(",")
-                        if t.strip()
-                    ],
-                    "colors": [
-                        c.strip()
-                        for c in result.get("colors", "").split(",")
-                        if c.strip()
-                    ],
-                    "primary_color": result.get("primary_color", ""),
-                    "shade": result.get("shade", ""),
-                    "fabric": result.get("fabric", ""),
-                    "pattern": result.get("pattern", ""),
-                    "style": result.get("style", ""),
-                    "season": result.get("season", ""),
-                    "occasion": result.get("occasion", ""),
-                    "material": result.get("material", ""),
-                    "brand": result.get("brand", ""),
-                    "designer_id": result.get("designer_id", ""),
-                    "conversation_id": result.get(
-                        "conversation_id", ""
-                    ),  # Add new field
-                    "upload_timestamp": result.get("upload_timestamp", ""),
-                    "filename": result.get("filename", ""),
-                    "original_blob": result.get("original_blob"),
-                    "thumbnail_small": result.get("thumbnail_small"),
-                    "thumbnail_medium": result.get("thumbnail_medium"),
-                    "thumbnail_large": result.get("thumbnail_large"),
-                    "score": result.get("@search.score", 0),
-                }
+                imageMetadataList.append(ImageMetadata.from_result_dict(result))
 
-                documents.append(doc)
-
-            logger.info(f"Found {len(documents)} results.")
-            return documents
+            logger.info(f"Found {len(imageMetadataList)} results.")
+            return imageMetadataList
         except Exception as e:
             logger.error(f"Error searching documents: {str(e)}", exc_info=True)
             raise e

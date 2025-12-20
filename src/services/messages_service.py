@@ -116,18 +116,14 @@ async def add_conversation_message(
     response_message = Message(
         conversation_id=conversation_id,
         role=MessageRole.ASSISTANT.value,
-        text=processed_query["answer"],
-        images=[
-            img.image.image_id
-            for img in processed_query["images"]
-            if img.image is not None
-        ],
+        text=processed_query.answer,
+        images=[img.image_id for img in processed_query.images],
     )
 
     update_conversation_ops: Dict[str, Dict[str, int | str]] = {
         "$inc": {
             "message_count": 2,
-            "image_count": len(images) + len(processed_query["images"]),
+            "image_count": len(images) + len(processed_query.images),
         },
         "$set": {"updated_at": getCurrentEpochInUTC()},
     }
@@ -140,7 +136,7 @@ async def add_conversation_message(
     if isNewConversation:
         summarizer = SummarizerAgent()
         summary = await summarizer.process_query(
-            text, processed_query["answer"], images=images
+            text, processed_query.answer, images=images
         )
         conversation.title = summary
         asyncio.gather(
@@ -162,9 +158,7 @@ async def add_conversation_message(
 
     response: Tuple[MessageResponse, MessageResponse, Optional[Conversation]] = (
         new_message.to_message_response([img.image for img in images if img.image]),
-        response_message.to_message_response(
-            [img.image for img in processed_query["images"] if img.image]
-        ),
+        response_message.to_message_response([img for img in processed_query.images]),
         conversation if isNewConversation else None,
     )
 
