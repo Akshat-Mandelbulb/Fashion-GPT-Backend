@@ -10,9 +10,9 @@ from models.conversations_model import Conversation
 from models.image_model import (
     BulkImageUploadResult,
     ConversationImagesUploadResponse,
-    ExtraImageMetadata,
     Image,
     ImageMetadata,
+    ImageProperties,
 )
 from services import conversation_service
 from services.azure_search_service import AzureSearchService
@@ -70,9 +70,7 @@ class ImagesService:
         designer_id: str,
         conversation_id: Optional[str] = None,
         collection_id: Optional[str] = None,
-        callback: Optional[
-            Callable[[ImageMetadata, ExtraImageMetadata], Awaitable[None]]
-        ] = None,
+        callback: Optional[Callable[[ImageMetadata], Awaitable[None]]] = None,
     ) -> Image:
         """
         Shared logic for processing a single image.
@@ -81,20 +79,18 @@ class ImagesService:
             f"🔧 Processing single image logic for: {filename}, designer_id: {designer_id}, file_size: {len(file_data)} bytes"
         )
 
+        image_properties = ImageProperties()
+
         # 1. Convert to WebP
         try:
             logger.info(f"   Converting image {filename} to WebP...")
-            file_data = ImageProcessor.convert_to_webp(file_data)
+            file_data, image_properties = ImageProcessor.convert_to_webp(file_data)
             filename = filename.rsplit(".", 1)[0] + ".webp"
             logger.info(f"   Converted to WebP. New size: {len(file_data)} bytes")
         except Exception as e:
             logger.warning(
                 f"   Failed to convert to WebP: {e}. Proceeding with original image."
             )
-
-        # 1.5 Calculate Aspect Ratio
-        aspect_ratio = ImageProcessor.get_aspect_ratio(file_data)
-        logger.info(f"   Image Aspect Ratio: {aspect_ratio}")
 
         # 2. Upload to Azure Storage (Offload blocking IO)
         storage_service = AzureStorageService()
@@ -178,10 +174,10 @@ class ImagesService:
             thumbnail_small=thumbnail_blobs["small"],
             thumbnail_medium=thumbnail_blobs["medium"],
             thumbnail_large=thumbnail_blobs["large"],
-        )
-
-        extra_metadata = ExtraImageMetadata(
-            aspect_ratio=aspect_ratio, expiry=original_expiry
+            expiry=original_expiry,
+            aspect_ratio=image_properties.aspect_ratio,
+            height=image_properties.height,
+            width=image_properties.width,
         )
 
         # 4. Index in Azure Search (Background Task)
@@ -207,14 +203,14 @@ class ImagesService:
         if callback is not None:
             logger.debug(f"Executing callback for image_id: {image_id}")
             if asyncio.iscoroutinefunction(callback):
-                await callback(search_document, extra_metadata)
+                await callback(search_document)
             else:
-                callback(search_document, extra_metadata)
+                callback(search_document)
             logger.debug("Callback execution completed")
 
         logger.info(f"✅ Single image processing logic completed for: {filename}")
         logger.debug(f"Converting search document to image model")
-        return search_document.to_image_model(extra_metadata)
+        return search_document.to_image_model()
 
     @time_execution
     async def upload_conversation_images(
@@ -224,13 +220,10 @@ class ImagesService:
             f"🚀 Starting conversation image upload. Conversation ID: {conversation.get_id()}, Files count: {len(files)}"
         )
 
-        async def add_image_to_conversation_images(
-            search_document: ImageMetadata, extra_metadata: ExtraImageMetadata
-        ):
+        async def add_image_to_conversation_images(search_document: ImageMetadata):
             await conversation_service.add_conversation_image(
                 conversation_id=conversation.get_id(),
                 image_data=search_document,
-                extra_metadata=extra_metadata,
             )
 
         async def process_single(file_storage: FileStorage):
@@ -344,28 +337,11 @@ class ImagesService:
             "expiry": expiry,
         }
 
-        aspect_ratio = image.get("aspect_ratio")
-
-        if aspect_ratio is None:
-            logger.info(
-                f"Aspect ratio missing for image {image_id}. Calculating and updating DB."
-            )
-            try:
-                aspect_ratio = ImageProcessor.get_aspect_ratio(image_url)
-                if aspect_ratio:
-                    update_image_operation["aspect_ratio"] = aspect_ratio
-            except Exception as e:
-                logger.error(
-                    f"Failed to calculate aspect ratio for image {image_id}: {e}"
-                )
-                aspect_ratio = None
-
         await images_collection.update_one(
             {"image_id": image_id}, {"$set": update_image_operation}
         )
 
         updated_image = Image.from_document(image)
-        updated_image.aspect_ratio = aspect_ratio
         updated_image.expiry = expiry
         updated_image.original_url = image_url
 
@@ -420,18 +396,6 @@ class ImagesService:
                 "original_url": image_url,
                 "expiry": new_expiry,
             }
-
-            aspect_ratio = image_doc.get("aspect_ratio")
-            if aspect_ratio is None:
-                try:
-                    # We use the new URL to calculate aspect ratio
-                    aspect_ratio = ImageProcessor.get_aspect_ratio(image_url)
-                    if aspect_ratio:
-                        update_ops["aspect_ratio"] = aspect_ratio
-                except Exception as e:
-                    logger.error(
-                        f"Failed to calculate aspect ratio for image {image_id}: {e}"
-                    )
 
             # Update DB
             await images_collection.update_one(

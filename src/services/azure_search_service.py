@@ -169,6 +169,20 @@ class AzureSearchService:
                     name="designer_id", type=SearchFieldDataType.String, filterable=True
                 ),
                 SimpleField(
+                    name="aspect_ratio",
+                    type=SearchFieldDataType.Double,
+                    filterable=True,
+                ),
+                SimpleField(
+                    name="expiry", type=SearchFieldDataType.Int64, filterable=True
+                ),
+                SimpleField(
+                    name="height", type=SearchFieldDataType.Double, filterable=True
+                ),
+                SimpleField(
+                    name="width", type=SearchFieldDataType.Double, filterable=True
+                ),
+                SimpleField(
                     name="upload_timestamp",
                     type=SearchFieldDataType.DateTimeOffset,
                     filterable=True,
