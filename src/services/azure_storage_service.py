@@ -46,7 +46,8 @@ class AzureStorageService:
 
     def upload_image(self, file_data: bytes, filename: str) -> Tuple[str, str]:
         """
-        Upload original image to blob storage
+        Upload image to blob storage.
+        Enforces WebP conversion for all images.
 
         Args:
             file_data: Image data as bytes
@@ -56,22 +57,23 @@ class AzureStorageService:
             Tuple of (image_id, blob_name)
         """
         try:
-            image_id = str(uuid.uuid4())
-            extension = filename.split(".")[-1] if "." in filename else "jpg"
-            blob_name = f"{image_id}.{extension}"
+            # Enforce WebP conversion
+            logger.info(f"Converting image {filename} to WebP before upload...")
+            webp_data, _ = ImageProcessor.convert_to_webp(file_data)
 
-            optimized_image = ImageProcessor.optimize_image(file_data)
+            image_id = str(uuid.uuid4())
+            blob_name = f"{image_id}.webp"
 
             blob_client = self.blob_service_client.get_blob_client(
                 container=self.images_container, blob=blob_name
             )
 
-            content_settings = ContentSettings(content_type="image/jpeg")
+            content_settings = ContentSettings(content_type="image/webp")
             blob_client.upload_blob(
-                optimized_image, overwrite=True, content_settings=content_settings
+                webp_data, overwrite=True, content_settings=content_settings
             )
 
-            logger.info(f"Image uploaded: {blob_name}")
+            logger.info(f"Image uploaded as WebP: {blob_name}")
             return image_id, blob_name
         except Exception as e:
             logger.error(f"Failed to upload image: {str(e)}", exc_info=True)
@@ -95,13 +97,13 @@ class AzureStorageService:
             thumbnail_urls = {}
 
             for size_name, thumbnail_data in thumbnails.items():
-                blob_name = f"{image_id}_{size_name}.jpg"
+                blob_name = f"{image_id}_{size_name}.webp"
 
                 blob_client = self.blob_service_client.get_blob_client(
                     container=self.thumbnails_container, blob=blob_name
                 )
 
-                content_settings = ContentSettings(content_type="image/jpeg")
+                content_settings = ContentSettings(content_type="image/webp")
                 blob_client.upload_blob(
                     thumbnail_data, overwrite=True, content_settings=content_settings
                 )

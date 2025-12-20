@@ -9,9 +9,12 @@ from utils.datetime import getCurrentEpochInUTC
 
 
 @dataclass
-class ExtraImageMetadata:
-    aspect_ratio: Optional[float] = field(default=None)
-    expiry: Optional[int] = field(default=None)
+class ImageProperties:
+    """A data class representing basic properties of an image."""
+
+    width: Optional[int] = None
+    height: Optional[int] = None
+    aspect_ratio: Optional[float] = None
 
 
 class Image(Document):
@@ -33,6 +36,9 @@ class Image(Document):
     aspect_ratio = FloatField(default=None)
     collection_ids = ListField(StringField(), default=[])
     uploaded_at = IntField(default=lambda: getCurrentEpochInUTC())
+    height = FloatField(default=None)
+    width = FloatField(default=None)
+    aspect_ratio = FloatField(default=None)
 
     meta = {
         "collection": "images",
@@ -125,6 +131,12 @@ class ImageMetadata:
     thumbnail_small: Optional[str] = field(default=None)
     thumbnail_medium: Optional[str] = field(default=None)
     thumbnail_large: Optional[str] = field(default=None)
+    expiry: Optional[int] = field(default=None)
+
+    # Image Properties
+    aspect_ratio: Optional[float] = field(default=None)
+    height: Optional[int] = field(default=None)
+    width: Optional[int] = field(default=None)
 
     # --- Utility Method to Create Instance from Raw Dictionary ---
 
@@ -176,9 +188,7 @@ class ImageMetadata:
         d["colors"] = ",".join(self.colors) if self.colors else ""
         return d
 
-    def to_image_model(
-        self, extra_metadata: Optional[ExtraImageMetadata] = None
-    ) -> Image:
+    def to_image_model(self) -> Image:
         """
         Converts an ImageMetadata dataclass object into an Image MongoEngine Document.
         """
@@ -212,11 +222,9 @@ class ImageMetadata:
             conversation_id=self.conversation_id,
             filename=self.filename,
             original_url=self.image_url,
-            # Thumbnails
             thumbnail_small_url=self.thumbnail_small or "",
             thumbnail_medium_url=self.thumbnail_medium or "",
             thumbnail_large_url=self.thumbnail_large or "",
-            # Analysis / Metadata
             description=self.description or "",
             tags=self.tags,
             colors=self.colors,
@@ -224,11 +232,11 @@ class ImageMetadata:
             shade=self.shade,
             fabric=self.fabric,
             pattern=self.pattern,
-            # Collections
             collection_ids=collection_ids_list,
-            # Extra Metadata (Aspect Ratio, Expiry)
-            aspect_ratio=extra_metadata.aspect_ratio if extra_metadata else None,
-            expiry=extra_metadata.expiry if extra_metadata else None,
+            aspect_ratio=self.aspect_ratio,
+            expiry=self.expiry,
+            height=self.height,
+            width=self.width,
         )
 
         # Only set uploaded_at if we successfully parsed it, otherwise rely on default

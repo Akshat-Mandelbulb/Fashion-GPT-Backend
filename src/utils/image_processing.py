@@ -1,9 +1,10 @@
 import logging
 from io import BytesIO
-from typing import Dict, Optional
+from typing import Dict, Tuple
 
-import requests
 from PIL import Image
+
+from models.image_model import ImageProperties
 
 logger = logging.getLogger(__name__)
 
@@ -86,39 +87,9 @@ class ImageProcessor:
             raise ValueError(f"Failed to optimize image: {str(e)}")
 
     @staticmethod
-    def get_aspect_ratio(source: str | bytes) -> Optional[float]:
-        """
-        Get the aspect ratio (width/height) of the image
-
-        Args:
-            source: Image source as string
-
-        Returns:
-            Optional[float]: Aspect ratio
-        """
-        try:
-            if isinstance(source, str):
-                if source.startswith(("http://", "https://")):
-                    response = requests.get(source)
-                    response.raise_for_status()
-                    img = Image.open(BytesIO(response.content))
-                else:
-                    img = Image.open(source)
-            else:
-                img = Image.open(BytesIO(source))
-
-            width, height = img.size
-
-            if height == 0:
-                return None
-
-            return round(width / height, 2)
-        except Exception as e:
-            logger.error(f"Failed to get aspect ratio: {str(e)}", exc_info=True)
-            return None
-
-    @staticmethod
-    def convert_to_webp(image_data: bytes, quality: int = 80) -> bytes:
+    def convert_to_webp(
+        image_data: bytes, quality: int = 80
+    ) -> Tuple[bytes, ImageProperties]:
         """
         Convert image to WebP format
 
@@ -139,7 +110,14 @@ class ImageProcessor:
 
             buffer = BytesIO()
             image.save(buffer, format="WEBP", quality=quality, optimize=True)
-            return buffer.getvalue()
+
+            height = image.height
+            width = image.width
+            aspect_ratio = round(width / height, 2) if height else 0
+
+            return buffer.getvalue(), ImageProperties(
+                width=width, height=height, aspect_ratio=aspect_ratio
+            )
         except Exception as e:
             logger.error(f"Failed to convert to WebP: {str(e)}", exc_info=True)
             raise ValueError(f"Failed to convert to WebP: {str(e)}")

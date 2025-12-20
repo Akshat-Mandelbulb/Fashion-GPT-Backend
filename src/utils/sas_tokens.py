@@ -36,6 +36,7 @@ class SASTokenGenerator:
                 blob_name=blob_name,
                 permission=BlobSasPermissions(read=True),
                 expiry=expiry,
+                content_type="image/webp",
             )
 
             blob_url = f"https://{Config.AZURE_STORAGE_ACCOUNT_NAME}.blob.core.windows.net/{container_name}/{blob_name}?{sas_token}"
