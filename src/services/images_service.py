@@ -8,6 +8,7 @@ from werkzeug.datastructures import FileStorage
 from database import get_db
 from models.conversations_model import Conversation
 from models.image_model import (
+    AiSearchImage,
     BulkImageUploadResult,
     ConversationImagesUploadResponse,
     Image,
@@ -176,7 +177,10 @@ class ImagesService:
         async def _background_indexing():
             try:
                 logger.info("   Indexing document in Azure Search (Background)...")
-                await asyncio.to_thread(search_service.index_document, search_document)
+                await asyncio.to_thread(
+                    search_service.index_document,
+                    AiSearchImage.from_image_metadata(search_document),
+                )
                 logger.info("✅ Document indexed successfully (Background)")
             except Exception as e:
                 logger.error(f"❌ Background indexing failed: {str(e)}", exc_info=True)

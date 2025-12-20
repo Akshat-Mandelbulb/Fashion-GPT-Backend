@@ -12,7 +12,7 @@ from azure.search.documents.indexes.models import (
 )
 
 from config import Config
-from models.image_model import ImageMetadata
+from models.image_model import AiSearchImage
 from utils.decorators import time_execution
 
 logger = logging.getLogger(__name__)
@@ -62,7 +62,6 @@ class AzureSearchService:
         try:
             fields = [
                 SimpleField(name="image_id", type=SearchFieldDataType.String, key=True),
-                SimpleField(name="image_url", type=SearchFieldDataType.String),
                 SearchableField(
                     name="description", type=SearchFieldDataType.String, searchable=True
                 ),
@@ -165,36 +164,6 @@ class AzureSearchService:
                     type=SearchFieldDataType.String,
                     filterable=True,
                 ),
-                SimpleField(
-                    name="designer_id", type=SearchFieldDataType.String, filterable=True
-                ),
-                SimpleField(
-                    name="aspect_ratio",
-                    type=SearchFieldDataType.Double,
-                    filterable=True,
-                ),
-                SimpleField(
-                    name="expiry", type=SearchFieldDataType.Int64, filterable=True
-                ),
-                SimpleField(
-                    name="height", type=SearchFieldDataType.Double, filterable=True
-                ),
-                SimpleField(
-                    name="width", type=SearchFieldDataType.Double, filterable=True
-                ),
-                SimpleField(
-                    name="upload_timestamp",
-                    type=SearchFieldDataType.DateTimeOffset,
-                    filterable=True,
-                    sortable=True,
-                ),
-                SimpleField(
-                    name="filename", type=SearchFieldDataType.String, filterable=True
-                ),
-                SimpleField(name="original_blob", type=SearchFieldDataType.String),
-                SimpleField(name="thumbnail_small", type=SearchFieldDataType.String),
-                SimpleField(name="thumbnail_medium", type=SearchFieldDataType.String),
-                SimpleField(name="thumbnail_large", type=SearchFieldDataType.String),
             ]
 
             index = SearchIndex(name=index_name, fields=fields)
@@ -206,12 +175,10 @@ class AzureSearchService:
             raise e
 
     @time_execution
-    def index_document(self, document: ImageMetadata):
+    def index_document(self, document: AiSearchImage):
         """Index a fashion item document"""
         try:
-            self.search_client.upload_documents(
-                documents=[document.to_azure_search_dict()]
-            )
+            self.search_client.upload_documents(documents=[document.asDict()])
             logger.info(f"Indexed document: {document.image_id}")
         except Exception as e:
             logger.error(f"Error indexing document: {str(e)}", exc_info=True)
@@ -224,7 +191,7 @@ class AzureSearchService:
         designer_id: Optional[str] = None,
         conversation_id: Optional[str] = None,
         top_k: int = 10,
-    ) -> List[ImageMetadata]:
+    ) -> List[AiSearchImage]:
         """
         Perform keyword/text search on fashion items, optionally filtered by conversation or designer ID.
         """
@@ -246,12 +213,12 @@ class AzureSearchService:
                 include_total_count=True,
             )
 
-            imageMetadataList: List[ImageMetadata] = []
+            images: List[AiSearchImage] = []
             for result in results:
-                imageMetadataList.append(ImageMetadata.from_result_dict(result))
+                images.append(AiSearchImage.from_search_result(result))
 
-            logger.info(f"Found {len(imageMetadataList)} results.")
-            return imageMetadataList
+            logger.info(f"Found {len(images)} results.")
+            return images
         except Exception as e:
             logger.error(f"Error searching documents: {str(e)}", exc_info=True)
             raise e

@@ -4,7 +4,7 @@ from typing import Iterable, List, Optional
 from openai.types.chat import ChatCompletionContentPartParam, ChatCompletionMessageParam
 
 from agents.base_agent import ProcessQueryReturnType
-from models.image_model import BulkImageUploadResult, ImageMetadata
+from models.image_model import AiSearchImage, BulkImageUploadResult, ImageMetadata
 from services.azure_openai_service import AzureOpenAIService
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
@@ -64,7 +64,7 @@ class FashionAgent(BaseAgent):
 
             concise_info = ""
             if search_results:
-                concise_info = self._concise_search_results(search_results, user_query)
+                concise_info = self._concise_search_results(search_results)
             else:
                 concise_info = (
                     "No specific items found in the catalog matching this query."
@@ -129,9 +129,7 @@ class FashionAgent(BaseAgent):
         except Exception as e:
             raise e
 
-    def _concise_search_results(
-        self, search_results: List[ImageMetadata], user_query: str
-    ) -> str:
+    def _concise_search_results(self, search_results: List[AiSearchImage]) -> str:
         """
         Concise search results for the LLM prompt context.
         (Logic extracted and cleaned from original orchestrator.)
