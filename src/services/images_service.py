@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from werkzeug.datastructures import FileStorage
 
@@ -15,7 +15,6 @@ from models.image_model import (
     ImageMetadata,
     ImageProperties,
 )
-from services import conversation_service
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
 from services.azure_vision_service import AzureVisionService
@@ -72,7 +71,6 @@ class ImagesService:
         image_hash: Optional[str] = None,
         conversation_id: Optional[str] = None,
         collection_id: Optional[str] = None,
-        callback: Optional[Callable[[ImageMetadata], Awaitable[None]]] = None,
     ) -> Image:
         """
         Shared logic for processing a single image.
@@ -189,14 +187,6 @@ class ImagesService:
 
         asyncio.create_task(_background_indexing())
 
-        if callback is not None:
-            logger.debug(f"Executing callback for image_id: {image_id}")
-            if asyncio.iscoroutinefunction(callback):
-                await callback(search_document)
-            else:
-                callback(search_document)
-            logger.debug("Callback execution completed")
-
         logger.info(f"✅ Single image processing logic completed for: {filename}")
         logger.debug(f"Converting search document to image model")
         image = search_document.to_image_model()
@@ -231,12 +221,6 @@ class ImagesService:
         logger.info(
             f"🚀 Starting conversation image upload. Conversation ID: {conversation.get_id()}, Files count: {len(files)}"
         )
-
-        async def add_image_to_conversation_images(search_document: ImageMetadata):
-            await conversation_service.add_conversation_image(
-                conversation_id=conversation.get_id(),
-                image_data=search_document,
-            )
 
         async def process_single(file_storage: FileStorage):
             filename = file_storage.filename or "unknown"
@@ -288,7 +272,6 @@ class ImagesService:
                     image_hash=image_hash,
                     conversation_id=conversation.get_id(),
                     designer_id=conversation.designer_id,
-                    callback=add_image_to_conversation_images,
                 )
 
                 logger.info(
@@ -319,6 +302,26 @@ class ImagesService:
         logger.info(
             f"🏁 Conversation image upload completed. Conversation: {conversation.get_id()}, Total: {len(files)}, Success: {successful}, Failed: {failed}"
         )
+
+        async def _background_images_to_db():
+            db = get_db()
+
+            images = [
+                r.image.model_to_dict()
+                for r in results
+                if r.status == "success" and r.image is not None
+            ]
+
+            images_collection = db.get_collection("images")
+            conversations_collection = db.get_collection("conversations")
+
+            await images_collection.insert_many(images)
+            await conversations_collection.update_one(
+                {"conversation_id": conversation.get_id()},
+                {"$inc": {"image_count": len(images)}},
+            )
+
+        asyncio.create_task(_background_images_to_db())
 
         response = ConversationImagesUploadResponse(
             conversation_id=conversation.get_id(),
