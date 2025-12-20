@@ -165,7 +165,7 @@ async def get_collection_images(
     query_filter = {"collection_ids": collection_id}
 
     cursor = (
-        images_collection.find(query_filter)
+        images_collection.find(query_filter, projection={"hash": 0})
         .sort("uploaded_at", -1)
         .skip(offset)
         .limit(limit)
@@ -262,7 +262,9 @@ async def manage_image_in_collections(
     collections_collection = db.get_collection("collections")
 
     # 1. Fetch the image to verify existence and get current collections
-    image = await images_collection.find_one({"image_id": image_id})
+    image = await images_collection.find_one(
+        {"image_id": image_id}, projection={"hash": 0}
+    )
     if not image:
         raise ResourceNotFoundError(
             ErrorMessages.RESOURCE_NOT_FOUND.format(id=image_id)
@@ -374,7 +376,7 @@ async def get_image_collection_ids(image_id: str) -> List[str]:
     images_collection = db.get_collection("images")
 
     image = await images_collection.find_one(
-        {"image_id": image_id}, projection={"collection_ids": 1}
+        {"image_id": image_id}, projection={"collection_ids": 1, "hash": 0}
     )
 
     if not image:

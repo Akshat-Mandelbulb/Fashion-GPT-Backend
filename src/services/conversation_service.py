@@ -167,6 +167,7 @@ async def add_conversation_image(
         pattern=image_data.pattern,
         height=image_data.height,
         width=image_data.width,
+        hash=image_data.hash,
     )
 
     images_collection: AsyncIOMotorCollection = db.get_collection("images")

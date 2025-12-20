@@ -165,7 +165,7 @@ class CollectionsController:
             "size": len(images),
             "limit": limit,
             "offset": offset,
-            "results": [image.model_to_dict() for image in images],
+            "results": [image.model_to_dict(["hash"]) for image in images],
         }
 
         return (

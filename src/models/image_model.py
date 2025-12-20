@@ -39,6 +39,7 @@ class Image(Document):
     height = FloatField(default=None)
     width = FloatField(default=None)
     aspect_ratio = FloatField(default=None)
+    hash = StringField(default="")
 
     meta = {
         "collection": "images",
@@ -137,6 +138,8 @@ class ImageMetadata:
     aspect_ratio: Optional[float] = field(default=None)
     height: Optional[int] = field(default=None)
     width: Optional[int] = field(default=None)
+
+    hash: Optional[str] = field(default=None)
 
     # --- Utility Method to Create Instance from Raw Dictionary ---
 

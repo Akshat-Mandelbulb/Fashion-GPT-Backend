@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 from werkzeug.datastructures import FileStorage
 
@@ -69,6 +69,7 @@ class ImagesService:
         file_data: bytes,
         filename: str,
         designer_id: str,
+        image_hash: Optional[str] = None,
         conversation_id: Optional[str] = None,
         collection_id: Optional[str] = None,
         callback: Optional[Callable[[ImageMetadata], Awaitable[None]]] = None,
@@ -168,6 +169,7 @@ class ImagesService:
             aspect_ratio=image_properties.aspect_ratio,
             height=image_properties.height,
             width=image_properties.width,
+            hash=image_hash,
         )
 
         search_service = AzureSearchService()
@@ -197,7 +199,30 @@ class ImagesService:
 
         logger.info(f"✅ Single image processing logic completed for: {filename}")
         logger.debug(f"Converting search document to image model")
-        return search_document.to_image_model()
+        image = search_document.to_image_model()
+        image.hash = image_hash
+        return image
+
+    @time_execution
+    async def find_similar_image(
+        self, image_data: bytes
+    ) -> Tuple[Optional[str], Optional[Image]]:
+        db = get_db()
+        images_collection = db.get_collection("images")
+
+        image_hash = ImageProcessor.create_cryptographic_hash(image_data)
+
+        if not image_hash:
+            logger.warning("Image hash generation failed.")
+            return image_hash, None
+
+        existing_image = await images_collection.find_one(
+            {"hash": image_hash}, projection={"hash": 0}
+        )
+
+        return image_hash, (
+            Image.from_document(existing_image) if existing_image else None
+        )
 
     @time_execution
     async def upload_conversation_images(
@@ -234,6 +259,19 @@ class ImagesService:
                 file_data = file_storage.read()
                 logger.debug(f"Read {len(file_data)} bytes from {filename}")
 
+                image_hash, existing_image = await self.find_similar_image(file_data)
+
+                if existing_image:
+                    logger.info(
+                        f"✅ Skipped {filename}: Duplicate image found with ID {existing_image.image_id}"
+                    )
+                    return BulkImageUploadResult(
+                        filename=filename,
+                        status="success",
+                        message="Duplicate image, upload skipped",
+                        image=existing_image,
+                    )
+
                 if len(file_data) > 10 * 1024 * 1024:
                     logger.warning(
                         f"❌ Skipped {filename}: File size {len(file_data)} exceeds 10MB limit"
@@ -247,6 +285,7 @@ class ImagesService:
                 result = await self._process_single_image_logic(
                     file_data=file_data,
                     filename=filename,
+                    image_hash=image_hash,
                     conversation_id=conversation.get_id(),
                     designer_id=conversation.designer_id,
                     callback=add_image_to_conversation_images,
@@ -307,7 +346,9 @@ class ImagesService:
         db = get_db()
 
         images_collection = db["images"]
-        image = await images_collection.find_one({"image_id": image_id})
+        image = await images_collection.find_one(
+            {"image_id": image_id}, projection={"hash": 0}
+        )
 
         if image is None:
             raise ResourceNotFoundError(message="Image not found")
@@ -353,7 +394,9 @@ class ImagesService:
         images_collection = db["images"]
 
         # 1. Fetch all documents
-        cursor = images_collection.find({"image_id": {"$in": image_ids}})
+        cursor = images_collection.find(
+            {"image_id": {"$in": image_ids}}, projection={"hash": 0}
+        )
         images_docs = await cursor.to_list(length=len(image_ids))
 
         results: List[Image] = []
