@@ -1,3 +1,4 @@
+import hashlib
 import logging
 from io import BytesIO
 from typing import Dict, Tuple
@@ -121,3 +122,22 @@ class ImageProcessor:
         except Exception as e:
             logger.error(f"Failed to convert to WebP: {str(e)}", exc_info=True)
             raise ValueError(f"Failed to convert to WebP: {str(e)}")
+
+    @staticmethod
+    def create_cryptographic_hash(image_bytes, algorithm="sha256") -> str | None:
+        """
+        Generates a hexadecimal cryptographic hash from image bytes.
+
+        Args:
+            image_bytes: The image data as a bytes object.
+            algorithm: The hashing algorithm to use (e.g., 'md5', 'sha256', 'sha512').
+
+        Returns:
+            The hash as a hexadecimal string.
+        """
+        try:
+            hash_func = hashlib.new(algorithm)
+            hash_func.update(image_bytes)
+            return hash_func.hexdigest()
+        except ValueError:
+            return None

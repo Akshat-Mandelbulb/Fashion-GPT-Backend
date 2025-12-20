@@ -39,6 +39,7 @@ class Image(Document):
     height = FloatField(default=None)
     width = FloatField(default=None)
     aspect_ratio = FloatField(default=None)
+    hash = StringField(default="")
 
     meta = {
         "collection": "images",
@@ -105,8 +106,8 @@ class ImageMetadata:
     category: List[str] = field(default_factory=list)
 
     # Attributes for Style/Context
-    tags: List[str] = field(default_factory=list)  # List of extracted tags
-    colors: List[str] = field(default_factory=list)  # List of extracted colors
+    tags: List[str] = field(default_factory=list)
+    colors: List[str] = field(default_factory=list)
     style: List[str] = field(default_factory=list)
     season: List[str] = field(default_factory=list)
     occasion: List[str] = field(default_factory=list)
@@ -121,8 +122,8 @@ class ImageMetadata:
     # Brands and Timestamps
     brand: List[str] = field(default_factory=list)
     designer_id: str = field(default="")
-    conversation_id: Optional[str] = field(default=None)  # New Field
-    collection_id: Optional[str] = field(default=None)  # New Field
+    conversation_id: Optional[str] = field(default=None)
+    collection_id: Optional[str] = field(default=None)
     upload_timestamp: str = field(default="")
     filename: str = field(default="")
 
@@ -138,7 +139,7 @@ class ImageMetadata:
     height: Optional[int] = field(default=None)
     width: Optional[int] = field(default=None)
 
-    # --- Utility Method to Create Instance from Raw Dictionary ---
+    hash: Optional[str] = field(default=None)
 
     @classmethod
     def from_result_dict(cls, result: Dict[str, Any]) -> "ImageMetadata":

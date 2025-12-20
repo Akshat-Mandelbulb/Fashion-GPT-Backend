@@ -40,7 +40,7 @@ class MessageResponse:
             "conversation_id": self.conversation_id,
             "role": self.role.value,
             "text": self.text,
-            "images": [image.model_to_dict() for image in self.images],
+            "images": [image.model_to_dict(["hash"]) for image in self.images],
             "created_at": self.created_at,
         }
 
