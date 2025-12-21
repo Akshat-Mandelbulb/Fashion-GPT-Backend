@@ -70,7 +70,7 @@ async def add_conversation_message(
 
     if files is not None and len(files) > 0:
         assert conversation_id is not None
-        upload_response = await image_service.upload_conversation_images(
+        upload_response = await image_service.upload_and_analyse_images(
             conversation, files
         )
         images = [

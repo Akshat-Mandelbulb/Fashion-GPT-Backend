@@ -106,7 +106,7 @@ class Message(Document):
         Converts the database model to the response dataclass.
 
         Args:
-            images: A list of hydrated ImageResponse objects.
+            images: A list of hydrated Image objects.
                     Since the Message model only stores image IDs,
                     the actual image data must be fetched and passed in.
         """

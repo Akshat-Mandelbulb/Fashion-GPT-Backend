@@ -10,8 +10,8 @@ from models.conversations_model import Conversation
 from models.image_model import (
     AiSearchImage,
     BulkImageUploadResult,
+    BulkUploadResponse,
     BulkUploadStatus,
-    ConversationImagesUploadResponse,
     Image,
     ImageMetadata,
     ImageProperties,
@@ -212,153 +212,187 @@ class ImagesService:
             Image.from_document(existing_image) if existing_image else None
         )
 
+    async def _process_single_image_upload(
+        self, file_storage: FileStorage, conversation: Conversation
+    ) -> BulkImageUploadResult:
+        """
+        Process a single image upload for a conversation.
+        """
+        filename = file_storage.filename or "unknown"
+        try:
+            logger.debug(f"Processing conversation image: {filename}")
+
+            if (
+                file_storage.content_type is None
+                or not file_storage.content_type.startswith("image/")
+            ):
+                logger.warning(
+                    f"❌ Skipped {filename}: Invalid content type {file_storage.content_type}"
+                )
+                return BulkImageUploadResult(
+                    filename=filename,
+                    status=BulkUploadStatus.FAILED,
+                    message=ErrorMessages.INVALID_IMAGE_TYPE,
+                )
+
+            file_data = file_storage.read()
+            logger.debug(f"Read {len(file_data)} bytes from {filename}")
+
+            image_hash, existing_image = await self.find_similar_image(file_data)
+
+            if existing_image:
+                logger.info(
+                    f"✅ Skipped {filename}: Duplicate image found with ID {existing_image.image_id}"
+                )
+                return BulkImageUploadResult(
+                    filename=filename,
+                    status=BulkUploadStatus.DUPLICATE,
+                    message="Duplicate image, upload skipped",
+                    image=existing_image,
+                )
+
+            if len(file_data) > 10 * 1024 * 1024:
+                logger.warning(
+                    f"❌ Skipped {filename}: File size {len(file_data)} exceeds 10MB limit"
+                )
+                return BulkImageUploadResult(
+                    filename=filename,
+                    status=BulkUploadStatus.FAILED,
+                    message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED,
+                )
+
+            result = await self._process_single_image_logic(
+                file_data=file_data,
+                filename=filename,
+                image_hash=image_hash,
+                conversation_id=conversation.get_id(),
+                designer_id=conversation.designer_id,
+            )
+
+            logger.info(
+                f"✅ Successfully processed conversation image: {filename}, image_id: {result.image_id}"
+            )
+
+            return BulkImageUploadResult(
+                filename=filename,
+                status=BulkUploadStatus.SUCCESS,
+                message="Uploaded successfully",
+                image=result,
+            )
+        except Exception as e:
+            logger.error(f"❌ Error processing {filename}: {str(e)}", exc_info=True)
+            return BulkImageUploadResult(
+                filename=filename, status=BulkUploadStatus.FAILED, message=str(e)
+            )
+
+    async def _batch_upsert_images_to_db(
+        self, results: List[BulkImageUploadResult], conversation: Conversation
+    ):
+        """
+        Batch insert or update images in the database after processing.
+        """
+        db = get_db()
+        inserting_images: List[Dict[str, Any]] = []
+        updating_images: List[Dict[str, int | str]] = []
+
+        for r in results:
+            if (
+                r.status == BulkUploadStatus.SUCCESS
+                or r.status == BulkUploadStatus.DUPLICATE
+            ) and r.image is not None:
+                image = r.image
+
+                if r.status == BulkUploadStatus.DUPLICATE:
+                    updating_images.append(
+                        {
+                            "image_id": image.image_id,
+                            "image_reference_count": image.image_reference_count + 1,
+                        }
+                    )
+                    continue
+
+                image.image_reference_count += 1
+                image_dict = image.model_to_dict()
+                inserting_images.append(image_dict)
+
+        if inserting_images:
+            images_collection = db.get_collection("images")
+            await images_collection.insert_many(inserting_images)
+
+        if updating_images:
+            images_collection = db.get_collection("images")
+            await images_collection.update_many(
+                {"image_id": {"$in": [i["image_id"] for i in updating_images]}},
+                {"$inc": {"image_reference_count": 1}},
+            )
+
+        if inserting_images or updating_images:
+            conversations_collection = db.get_collection("conversations")
+            await conversations_collection.update_one(
+                {"conversation_id": conversation.get_id()},
+                {"$inc": {"image_count": len(inserting_images)}},
+            )
+
     @time_execution
-    async def upload_conversation_images(
+    async def upload_and_analyse_images(
         self, conversation: Conversation, files: List[FileStorage]
-    ) -> ConversationImagesUploadResponse:
+    ) -> BulkUploadResponse:
         logger.info(
             f"🚀 Starting conversation image upload. Conversation ID: {conversation.get_id()}, Files count: {len(files)}"
         )
 
-        @time_execution
-        async def process_single(file_storage: FileStorage):
-            filename = file_storage.filename or "unknown"
-            try:
-                logger.debug(f"Processing conversation image: {filename}")
-
-                if (
-                    file_storage.content_type is None
-                    or not file_storage.content_type.startswith("image/")
-                ):
-                    logger.warning(
-                        f"❌ Skipped {filename}: Invalid content type {file_storage.content_type}"
-                    )
-                    return BulkImageUploadResult(
-                        filename=filename,
-                        status=BulkUploadStatus.FAILED,
-                        message=ErrorMessages.INVALID_IMAGE_TYPE,
-                    )
-
-                file_data = file_storage.read()
-                logger.debug(f"Read {len(file_data)} bytes from {filename}")
-
-                image_hash, existing_image = await self.find_similar_image(file_data)
-
-                if existing_image:
-                    logger.info(
-                        f"✅ Skipped {filename}: Duplicate image found with ID {existing_image.image_id}"
-                    )
-                    return BulkImageUploadResult(
-                        filename=filename,
-                        status=BulkUploadStatus.DUPLICATE,
-                        message="Duplicate image, upload skipped",
-                        image=existing_image,
-                    )
-
-                if len(file_data) > 10 * 1024 * 1024:
-                    logger.warning(
-                        f"❌ Skipped {filename}: File size {len(file_data)} exceeds 10MB limit"
-                    )
-                    return BulkImageUploadResult(
-                        filename=filename,
-                        status=BulkUploadStatus.FAILED,
-                        message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED,
-                    )
-
-                result = await self._process_single_image_logic(
-                    file_data=file_data,
-                    filename=filename,
-                    image_hash=image_hash,
-                    conversation_id=conversation.get_id(),
-                    designer_id=conversation.designer_id,
-                )
-
-                logger.info(
-                    f"✅ Successfully processed conversation image: {filename}, image_id: {result.image_id}"
-                )
-
-                return BulkImageUploadResult(
-                    filename=filename,
-                    status=BulkUploadStatus.SUCCESS,
-                    message="Uploaded successfully",
-                    image=result,
-                )
-            except Exception as e:
-                logger.error(f"❌ Error processing {filename}: {str(e)}", exc_info=True)
-                return BulkImageUploadResult(
-                    filename=filename, status=BulkUploadStatus.FAILED, message=str(e)
-                )
-
-        tasks = [process_single(f) for f in files]
-        logger.debug(f"Created {len(tasks)} tasks for conversation image processing")
+        tasks = [self._process_single_image_upload(f, conversation) for f in files]
+        logger.debug(f"Created {len(tasks)} tasks for image processing")
 
         results = await asyncio.gather(*tasks)
-        logger.debug("All conversation image tasks completed")
+        logger.debug("All image tasks completed")
 
         successful = sum(1 for r in results if r.status == BulkUploadStatus.SUCCESS)
         failed = sum(1 for r in results if r.status != BulkUploadStatus.FAILED)
 
         logger.info(
-            f"🏁 Conversation image upload completed. Conversation: {conversation.get_id()}, Total: {len(files)}, Success: {successful}, Failed: {failed}"
+            f"🏁 Image upload completed. Total: {len(files)}, Success: {successful}, Failed: {failed}"
         )
 
-        async def _background_images_to_db():
-            db = get_db()
+        asyncio.create_task(self._batch_upsert_images_to_db(results, conversation))
 
-            inserting_images: List[Dict[str, Any]] = []
-            updating_images: List[Dict[str, int | str]] = []
-
-            for r in results:
-                if (
-                    r.status == BulkUploadStatus.SUCCESS
-                    or r.status == BulkUploadStatus.DUPLICATE
-                ) and r.image is not None:
-                    image = r.image
-
-                    if r.status == BulkUploadStatus.DUPLICATE:
-                        updating_images.append(
-                            {
-                                "image_id": image.image_id,
-                                "image_reference_count": image.image_reference_count
-                                + 1,
-                            }
-                        )
-                        continue
-
-                    image.image_reference_count += 1
-                    image_dict = image.model_to_dict()
-                    inserting_images.append(image_dict)
-
-            if inserting_images:
-                images_collection = db.get_collection("images")
-                await images_collection.insert_many(inserting_images)
-
-            if updating_images:
-                images_collection = db.get_collection("images")
-                await images_collection.update_many(
-                    {"image_id": {"$in": [i["image_id"] for i in updating_images]}},
-                    {"$inc": {"image_reference_count": 1}},
-                )
-
-            if inserting_images or updating_images:
-                conversations_collection = db.get_collection("conversations")
-                await conversations_collection.update_one(
-                    {"conversation_id": conversation.get_id()},
-                    {"$inc": {"image_count": len(inserting_images)}},
-                )
-
-        asyncio.create_task(_background_images_to_db())
-
-        response = ConversationImagesUploadResponse(
-            conversation_id=conversation.get_id(),
+        response = BulkUploadResponse(
             total=len(files),
             successful=successful,
             failed=failed,
-            results=results,
             message=f"Processed {len(files)} images",
+            results=results,
         )
 
         return response
+
+    async def _ensure_image_access(self, image_doc: Dict[str, Any]) -> Image:
+        """
+        Ensure the image document has a valid SAS token, regenerating it if necessary.
+        Updates the database if a new token is generated.
+        """
+        image_id = image_doc["image_id"]
+        expiry = image_doc.get("expiry")
+
+        if is_epoch_in_future(expiry):
+            return Image.from_document(image_doc)
+
+        blob_name = image_doc.get("original_blob") or (
+            image_id + "." + image_doc["filename"].split(".")[-1]
+        )
+        image_url, new_expiry = SASTokenGenerator.generate_sas_url(blob_name, "images")
+
+        update_ops: Dict[str, Any] = {
+            "original_url": image_url,
+            "expiry": new_expiry,
+        }
+
+        db = get_db()
+        images_collection = db.get_collection("images")
+        await images_collection.update_one({"image_id": image_id}, {"$set": update_ops})
+
+        image_doc.update(update_ops)
+        return Image.from_document(image_doc)
 
     @time_execution
     async def get_image_by_id(self, image_id: str) -> Image:
@@ -375,34 +409,14 @@ class ImagesService:
         db = get_db()
 
         images_collection = db["images"]
-        image = await images_collection.find_one(
+        image_doc = await images_collection.find_one(
             {"image_id": image_id}, projection={"hash": 0}
         )
 
-        if image is None:
+        if image_doc is None:
             raise ResourceNotFoundError(message="Image not found")
 
-        expiry = image.get("expiry")
-        if is_epoch_in_future(expiry):
-            return Image.from_document(image)
-
-        blob_name = image_id + "." + image["filename"].split(".")[-1]
-        image_url, expiry = SASTokenGenerator.generate_sas_url(blob_name, "images")
-
-        update_image_operation: Dict[str, str | int | float] = {
-            "original_url": image_url,
-            "expiry": expiry,
-        }
-
-        await images_collection.update_one(
-            {"image_id": image_id}, {"$set": update_image_operation}
-        )
-
-        updated_image = Image.from_document(image)
-        updated_image.expiry = expiry
-        updated_image.original_url = image_url
-
-        return updated_image
+        return await self._ensure_image_access(image_doc)
 
     @time_execution
     async def get_images_by_ids(self, image_ids: List[str]) -> List[Image]:
@@ -422,47 +436,13 @@ class ImagesService:
         db = get_db()
         images_collection = db["images"]
 
-        # 1. Fetch all documents
         cursor = images_collection.find(
             {"image_id": {"$in": image_ids}}, projection={"hash": 0}
         )
         images_docs = await cursor.to_list(length=len(image_ids))
 
         results: List[Image] = []
-
-        # 2. Process each image (similar to get_image_by_id but in bulk/loop)
-        # Note: Optimization could be done to bulk update DB, but for now we iterate to reuse logic or keep it simple.
-        # Given SAS token generation might be fast enough, we do it per image.
-
         for image_doc in images_docs:
-            image_id = image_doc["image_id"]
-            expiry = image_doc.get("expiry")
-
-            # Check if we need to regenerate SAS token
-            if is_epoch_in_future(expiry):
-                results.append(Image.from_document(image_doc))
-                continue
-
-            # Regenerate SAS token
-            blob_name = image_doc.get("original_blob") or (
-                image_id + "." + image_doc["filename"].split(".")[-1]
-            )
-            image_url, new_expiry = SASTokenGenerator.generate_sas_url(
-                blob_name, "images"
-            )
-
-            update_ops: Dict[str, Any] = {
-                "original_url": image_url,
-                "expiry": new_expiry,
-            }
-
-            # Update DB
-            await images_collection.update_one(
-                {"image_id": image_id}, {"$set": update_ops}
-            )
-
-            # Update local doc
-            image_doc.update(update_ops)
-            results.append(Image.from_document(image_doc))
+            results.append(await self._ensure_image_access(image_doc))
 
         return results

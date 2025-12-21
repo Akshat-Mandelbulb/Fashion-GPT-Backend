@@ -390,35 +390,3 @@ class BulkUploadResponse:
 
     def model_to_dict(self) -> Dict[str, Any]:
         return asdict(self)
-
-
-@dataclass
-class ConversationImagesUploadRequest:
-    conversation_id: str
-
-    def model_to_dict(self) -> Dict[str, Any]:
-        return asdict(self)
-
-
-@dataclass
-class ConversationImagesUploadResponse:
-    conversation_id: str
-    total: int
-    successful: int
-    failed: int
-    results: List[BulkImageUploadResult]
-    message: str
-
-    def model_to_dict(self) -> Dict[str, Any]:
-        return asdict(self)
-
-
-@dataclass
-class ImageResponse:
-    image_id: str
-    url: str
-    expiry: int
-    aspect_ratio: Optional[float]
-
-    def model_to_dict(self) -> Dict[str, Any]:
-        return asdict(self)
