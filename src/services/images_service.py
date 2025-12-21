@@ -296,7 +296,7 @@ class ImagesService:
         """
         db = get_db()
         inserting_images: List[Dict[str, Any]] = []
-        updating_images: List[Dict[str, int | str]] = []
+        updating_images_count: Dict[str, int] = {}
 
         for r in results:
             if (
@@ -306,11 +306,9 @@ class ImagesService:
                 image = r.image
 
                 if r.status == BulkUploadStatus.DUPLICATE:
-                    updating_images.append(
-                        {
-                            "image_id": image.image_id,
-                            "image_reference_count": image.image_reference_count + 1,
-                        }
+                    img_id = image.image_id
+                    updating_images_count[img_id] = (
+                        updating_images_count.get(img_id, 0) + 1
                     )
                     continue
 
@@ -322,14 +320,10 @@ class ImagesService:
             images_collection = db.get_collection("images")
             await images_collection.insert_many(inserting_images)
 
-        if updating_images:
-            images_collection = db.get_collection("images")
-            await images_collection.update_many(
-                {"image_id": {"$in": [i["image_id"] for i in updating_images]}},
-                {"$inc": {"image_reference_count": 1}},
-            )
+        if updating_images_count:
+            await cls.update_reference_counts(updating_images_count)
 
-        if inserting_images or updating_images:
+        if inserting_images:
             conversations_collection = db.get_collection("conversations")
             await conversations_collection.update_one(
                 {"conversation_id": conversation.get_id()},
@@ -455,7 +449,9 @@ class ImagesService:
         return results
 
     @staticmethod
-    async def decrement_reference_counts(image_id_dict: dict[str, int]):
+    async def update_reference_counts(
+        image_id_dict: dict[str, int], increment: bool = True
+    ):
         if not image_id_dict:
             return
 
@@ -463,7 +459,10 @@ class ImagesService:
 
         images_collection = db.get_collection("images")
         operations = [
-            UpdateOne({"image_id": img_id}, {"$inc": {"image_reference_count": -count}})
+            UpdateOne(
+                {"image_id": img_id},
+                {"$inc": {"image_reference_count": count * 1 if increment else -1}},
+            )
             for img_id, count in image_id_dict.items()
         ]
         await images_collection.bulk_write(operations)

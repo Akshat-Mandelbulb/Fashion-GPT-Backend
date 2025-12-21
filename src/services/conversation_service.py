@@ -128,7 +128,7 @@ async def delete_conversation(conversation_id: str) -> bool:
             image_counts = await get_image_ids_by_conversation(conversation_id)
 
             if image_counts:
-                await ImagesService.decrement_reference_counts(image_counts)
+                await ImagesService.update_reference_counts(image_counts, False)
 
             await delete_messages_by_conversation(conversation_id)
             logger.info(f"Background cleanup finished for: {conversation_id}")
