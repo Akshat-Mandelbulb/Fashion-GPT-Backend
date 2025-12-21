@@ -3,6 +3,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from pymongo import UpdateOne
 from werkzeug.datastructures import FileStorage
 
 from database import get_db
@@ -452,3 +453,17 @@ class ImagesService:
             results.append(await cls._ensure_image_access(image_doc))
 
         return results
+
+    @staticmethod
+    async def decrement_reference_counts(image_id_dict: dict[str, int]):
+        if not image_id_dict:
+            return
+
+        db = get_db()
+
+        images_collection = db.get_collection("images")
+        operations = [
+            UpdateOne({"image_id": img_id}, {"$inc": {"image_reference_count": -count}})
+            for img_id, count in image_id_dict.items()
+        ]
+        await images_collection.bulk_write(operations)

@@ -3,10 +3,14 @@ import logging
 from typing import List, Optional, Tuple
 
 from motor.motor_asyncio import AsyncIOMotorCollection
-from pymongo import UpdateOne
 
 from database import get_db
 from models.conversations_model import Conversation
+from services.images_service import ImagesService
+from services.messages_service import (
+    delete_messages_by_conversation,
+    get_image_ids_by_conversation,
+)
 from utils.constants import ErrorMessages
 from utils.decorators import time_execution
 from utils.exceptions import ResourceNotFoundError
@@ -108,56 +112,30 @@ async def create_conversation(
 
 @time_execution
 async def delete_conversation(conversation_id: str) -> bool:
-    """
-    Deletes a conversation by its ID.
-
-    Args:
-        conversation_id (str): The ID of the conversation to delete.
-
-    Returns:
-        bool: True if the conversation was deleted, False otherwise.
-    """
     db = get_db()
-
-    async def _background_delete_task():
-        messages_collection = db.get_collection("messages")
-        images_collection = db.get_collection("images")
-
-        messages_cursor = messages_collection.find(
-            {"conversation_id": conversation_id}, {"images": 1}
-        )
-        messages = await messages_cursor.to_list(length=None)
-
-        image_id_dict: dict[str, int] = {}
-
-        for msg in messages:
-            images = msg.get("images", [])
-            for img_id in images:
-                image_id_dict[img_id] = image_id_dict.get(img_id, 0) + 1
-
-        if image_id_dict:
-            operations = [
-                UpdateOne(
-                    {"image_id": key}, {"$inc": {"image_reference_count": -count}}
-                )
-                for key, count in image_id_dict.items()
-            ]
-            await images_collection.bulk_write(operations)
-
-        await messages_collection.delete_many({"conversation_id": conversation_id})
-
-    asyncio.create_task(_background_delete_task())
-
     conversation_collection = db.get_collection("conversations")
+
     result = await conversation_collection.delete_one(
         {"conversation_id": conversation_id}
     )
 
-    if result.deleted_count > 0:
-        logger.info(f"Deleted conversation: {conversation_id}")
-        return True
+    if result.deleted_count == 0:
+        logger.warning(f"Conversation not found: {conversation_id}")
+        raise ResourceNotFoundError(f"Conversation {conversation_id} not found")
 
-    logger.warning(f"Conversation not found for deletion: {conversation_id}")
-    raise ResourceNotFoundError(
-        ErrorMessages.RESOURCE_NOT_FOUND.format(id=conversation_id)
-    )
+    async def _background_cleanup():
+        try:
+            image_counts = await get_image_ids_by_conversation(conversation_id)
+
+            if image_counts:
+                await ImagesService.decrement_reference_counts(image_counts)
+
+            await delete_messages_by_conversation(conversation_id)
+            logger.info(f"Background cleanup finished for: {conversation_id}")
+        except Exception as e:
+            logger.error(f"Failed background cleanup for {conversation_id}: {e}")
+
+    asyncio.create_task(_background_cleanup())
+
+    logger.info(f"Deleted conversation record: {conversation_id}")
+    return True

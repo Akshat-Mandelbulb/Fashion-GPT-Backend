@@ -15,6 +15,7 @@ from models.message_model import Message, MessageResponse, MessageRole
 from orchestrator.master_orchestrator import MasterOrchestrator
 from services import conversation_service
 from services.images_service import ImagesService
+from utils.constants import ErrorMessages
 from utils.datetime import getCurrentEpochInUTC
 from utils.decorators import time_execution
 from utils.exceptions import ResourceNotFoundError
@@ -246,3 +247,51 @@ async def get_conversation_messages(
         message_responses.append(msg.to_message_response(msg_images))
 
     return message_responses
+
+
+@time_execution
+async def delete_message_by_id(message_id: str) -> bool:
+    db = get_db()
+
+    messages_collection = db.get_collection("messages")
+    result = await messages_collection.delete_one({"message_id": message_id})
+
+    if result.deleted_count > 0:
+        logger.info(f"Deleted message: {message_id}")
+        return True
+
+    logger.warning(f"Message not found for deletion: {message_id}")
+    raise ResourceNotFoundError(ErrorMessages.RESOURCE_NOT_FOUND.format(id=message_id))
+
+
+@time_execution
+async def delete_messages_by_conversation(conversation_id: str):
+    db = get_db()
+    messages_collection = db.get_collection("messages")
+    await messages_collection.delete_many({"conversation_id": conversation_id})
+
+
+@time_execution
+async def get_image_ids_by_conversation(conversation_id: str) -> dict[str, int]:
+    """
+    Retrieves the image IDs and their counts for a specific conversation.
+
+    Args:
+        conversation_id (str): The ID of the conversation.
+
+    Returns:
+        dict[str, int]: A dictionary where keys are image IDs and values are their counts.
+    """
+    db = get_db()
+    messages_collection = db.get_collection("messages")
+    # Projection for performance: only fetch 'images' field
+    cursor = messages_collection.find(
+        {"conversation_id": conversation_id}, {"images": 1}
+    )
+
+    image_counts: dict[str, int] = {}
+
+    async for msg in cursor:
+        for img_id in msg.get("images", []):
+            image_counts[img_id] = image_counts.get(img_id, 0) + 1
+    return image_counts
