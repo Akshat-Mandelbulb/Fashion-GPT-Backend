@@ -1,8 +1,9 @@
 import logging
 import uuid
-from typing import Dict, Tuple
+from typing import Dict, Optional, Tuple
 
-from azure.storage.blob import BlobServiceClient, ContentSettings
+from azure.storage.blob import ContentSettings
+from azure.storage.blob.aio import BlobServiceClient
 
 from config import Config
 from utils.image_processing import ImageProcessor
@@ -15,22 +16,30 @@ class AzureStorageService:
     """Handle all Azure Blob Storage operations"""
 
     def __init__(self):
+        self.blob_service_client: Optional[BlobServiceClient]
+        self.images_container = "images"
+        self.thumbnails_container = "thumbnails"
+
+    @classmethod
+    async def create(cls) -> "AzureStorageService":
+        self = cls()
         self.blob_service_client = BlobServiceClient.from_connection_string(
             Config.AZURE_STORAGE_CONNECTION_STRING
         )
-        self.images_container = "images"
-        self.thumbnails_container = "thumbnails"
-        self._ensure_containers_exist()
+        await self._ensure_containers_exist()
+        return self
 
-    def _ensure_containers_exist(self):
+    async def _ensure_containers_exist(self):
         """Create containers if they don't exist (lazy creation)"""
+        if not self.blob_service_client:
+            raise ValueError("Blob service client not initialized")
         try:
             for container_name in [self.images_container, self.thumbnails_container]:
                 try:
                     container_client = self.blob_service_client.get_container_client(
                         container_name
                     )
-                    container_client.create_container()
+                    await container_client.create_container()
                     logger.info(f"Container created: {container_name}")
                 except Exception as e:
                     if (
@@ -44,7 +53,7 @@ class AzureStorageService:
             logger.error(f"Error ensuring containers exist: {str(e)}", exc_info=True)
             raise e
 
-    def upload_image(self, file_data: bytes, filename: str) -> Tuple[str, str]:
+    async def upload_image(self, file_data: bytes, filename: str) -> Tuple[str, str]:
         """
         Upload image to blob storage.
         Enforces WebP conversion for all images.
@@ -56,8 +65,10 @@ class AzureStorageService:
         Returns:
             Tuple of (image_id, blob_name)
         """
+        if not self.blob_service_client:
+            raise ValueError("Blob service client not initialized")
+
         try:
-            # Enforce WebP conversion
             logger.info(f"Converting image {filename} to WebP before upload...")
             webp_data, _ = ImageProcessor.convert_to_webp(file_data)
 
@@ -69,7 +80,7 @@ class AzureStorageService:
             )
 
             content_settings = ContentSettings(content_type="image/webp")
-            blob_client.upload_blob(
+            await blob_client.upload_blob(
                 webp_data, overwrite=True, content_settings=content_settings
             )
 
@@ -79,7 +90,7 @@ class AzureStorageService:
             logger.error(f"Failed to upload image: {str(e)}", exc_info=True)
             raise Exception(f"Failed to upload image: {str(e)}")
 
-    def generate_and_upload_thumbnails(
+    async def generate_and_upload_thumbnails(
         self, image_data: bytes, image_id: str
     ) -> Dict[str, str]:
         """
@@ -92,6 +103,9 @@ class AzureStorageService:
         Returns:
             Dictionary with thumbnail URLs (small, medium, large)
         """
+        if not self.blob_service_client:
+            raise ValueError("Blob service client not initialized")
+
         try:
             thumbnails = ImageProcessor.generate_thumbnails(image_data)
             thumbnail_urls = {}
@@ -104,7 +118,7 @@ class AzureStorageService:
                 )
 
                 content_settings = ContentSettings(content_type="image/webp")
-                blob_client.upload_blob(
+                await blob_client.upload_blob(
                     thumbnail_data, overwrite=True, content_settings=content_settings
                 )
 
@@ -122,6 +136,9 @@ class AzureStorageService:
 
     def delete_blob(self, blob_name: str, container: str) -> bool:
         """Delete a blob from storage"""
+        if not self.blob_service_client:
+            raise ValueError("Blob service client not initialized")
+
         try:
             blob_client = self.blob_service_client.get_blob_client(
                 container=container, blob=blob_name

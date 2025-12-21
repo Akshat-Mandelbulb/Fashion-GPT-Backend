@@ -2,8 +2,8 @@ import logging
 from typing import List, Optional
 
 from azure.core.credentials import AzureKeyCredential
-from azure.search.documents import SearchClient
-from azure.search.documents.indexes import SearchIndexClient
+from azure.search.documents.aio import SearchClient
+from azure.search.documents.indexes.aio import SearchIndexClient
 from azure.search.documents.indexes.models import (
     SearchableField,
     SearchFieldDataType,
@@ -20,27 +20,38 @@ logger = logging.getLogger(__name__)
 
 class AzureSearchService:
     def __init__(self):
+        self.credential: Optional[AzureKeyCredential] = None
+        self.index_client: Optional[SearchIndexClient] = None
+        self.search_client: Optional[SearchClient] = None
+
+    @classmethod
+    async def create(cls) -> "AzureSearchService":
+        """The actual async entry point."""
+        self = cls()
+        # Perform async operations
         self.credential = AzureKeyCredential(Config.AZURE_SEARCH_ADMIN_KEY)
         self.index_client = SearchIndexClient(
             endpoint=Config.AZURE_SEARCH_ENDPOINT, credential=self.credential
         )
 
-        self.current_index_name = Config.AZURE_SEARCH_INDEX_NAME
-
-        self._ensure_index_exists(self.current_index_name)
+        await self._ensure_index_exists(Config.AZURE_SEARCH_INDEX_NAME)
 
         self.search_client = SearchClient(
             endpoint=Config.AZURE_SEARCH_ENDPOINT,
-            index_name=self.current_index_name,
+            index_name=Config.AZURE_SEARCH_INDEX_NAME,
             credential=self.credential,
         )
 
-    def _ensure_index_exists(self, index_name: str):
+        return self
+
+    async def _ensure_index_exists(self, index_name: str):
         """Create search index if it doesn't exist or recreate if flag is set"""
+        if not self.index_client:
+            raise ValueError("Index client not initialized")
+
         try:
-            existing_indexes = [
-                index.name for index in self.index_client.list_indexes()
-            ]
+            list_indexes = self.index_client.list_indexes()
+            existing_indexes = [index.name async for index in list_indexes]
 
             if index_name in existing_indexes:
                 if (
@@ -59,6 +70,9 @@ class AzureSearchService:
 
     def create_index(self, index_name: str):
         """Create the fashion search index with rich metadata fields"""
+        if not self.index_client:
+            raise ValueError("Index client not initialized")
+
         try:
             fields = [
                 SimpleField(name="image_id", type=SearchFieldDataType.String, key=True),
@@ -175,17 +189,20 @@ class AzureSearchService:
             raise e
 
     @time_execution
-    def index_document(self, document: AiSearchImage):
+    async def index_document(self, document: AiSearchImage):
         """Index a fashion item document"""
+        if not self.search_client:
+            raise ValueError("Search client not initialized")
+
         try:
-            self.search_client.upload_documents(documents=[document.asDict()])
+            await self.search_client.upload_documents(documents=[document.asDict()])
             logger.info(f"Indexed document: {document.image_id}")
         except Exception as e:
             logger.error(f"Error indexing document: {str(e)}", exc_info=True)
             raise e
 
     @time_execution
-    def search(
+    async def search(
         self,
         query_text: str,
         designer_id: Optional[str] = None,
@@ -195,6 +212,9 @@ class AzureSearchService:
         """
         Perform keyword/text search on fashion items, optionally filtered by conversation or designer ID.
         """
+        if not self.search_client:
+            raise ValueError("Search client not initialized")
+
         try:
             filters = []
             if designer_id:
@@ -206,7 +226,7 @@ class AzureSearchService:
 
             logger.info(f"Searching for '{query_text}' with filter: {search_filter}")
 
-            results = self.search_client.search(
+            results = await self.search_client.search(
                 search_text=query_text if query_text else "*",
                 filter=search_filter,
                 top=top_k,
@@ -214,7 +234,7 @@ class AzureSearchService:
             )
 
             images: List[AiSearchImage] = []
-            for result in results:
+            async for result in results:
                 images.append(AiSearchImage.from_search_result(result))
 
             logger.info(f"Found {len(images)} results.")
@@ -224,10 +244,15 @@ class AzureSearchService:
             raise e
 
     @time_execution
-    def delete_document(self, image_id: str):
+    async def delete_document(self, image_id: str):
         """Delete a document from the index"""
+        if not self.search_client:
+            raise ValueError("Search client not initialized")
+
         try:
-            self.search_client.delete_documents(documents=[{"image_id": image_id}])
+            await self.search_client.delete_documents(
+                documents=[{"image_id": image_id}]
+            )
             logger.info(f"Deleted document: {image_id}")
         except Exception as e:
             logger.error(f"Error deleting document {image_id}: {str(e)}", exc_info=True)

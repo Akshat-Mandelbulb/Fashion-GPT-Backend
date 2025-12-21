@@ -106,7 +106,7 @@ async def add_conversation_message(
         for message in previous_messages[-10:]
     ]
 
-    orchestrator = MasterOrchestrator(conversation_id)
+    orchestrator = await MasterOrchestrator.create(conversation_id)
 
     logger.info(f"Processing query for conversation: {conversation_id}")
 

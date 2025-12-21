@@ -37,8 +37,18 @@ class FashionAgent(BaseAgent):
         self.openai_service = openai_service
         self.conversation_id = conversation_id
 
-        self.search_service = AzureSearchService()
-        self.storage_service = AzureStorageService()
+        self.search_service: Optional[AzureSearchService] = None
+        self.storage_service: Optional[AzureStorageService] = None
+
+    @classmethod
+    async def create(
+        cls, openai_service: AzureOpenAIService, conversation_id: Optional[str] = None
+    ) -> "FashionAgent":
+        self = cls(openai_service, conversation_id)
+        self.search_service = await AzureSearchService.create()
+        self.storage_service = await AzureStorageService.create()
+
+        return self
 
     @time_execution
     async def process_query(
@@ -57,8 +67,13 @@ class FashionAgent(BaseAgent):
         Returns:
             Dict with 'answer', 'tokens_used', 'images', and 'agent_type'.
         """
+        if not self.search_service:
+            raise ValueError("Search service not initialized")
+        if not self.storage_service:
+            raise ValueError("Storage service not initialized")
+
         try:
-            search_results = self.search_service.search(
+            search_results = await self.search_service.search(
                 query_text=user_query, conversation_id=self.conversation_id, top_k=10
             )
 

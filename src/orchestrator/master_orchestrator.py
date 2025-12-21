@@ -1,5 +1,5 @@
 import logging
-from typing import Iterable, List, Optional
+from typing import Dict, Iterable, List, Optional
 
 from openai.types.chat import ChatCompletionContentPartParam, ChatCompletionMessageParam
 
@@ -23,12 +23,20 @@ class MasterOrchestrator(BaseAgent):
         self.openai_service = AzureOpenAIService()
         self.conversation_id = conversation_id
 
+        self.agents: Optional[Dict[AgentType, BaseAgent | None]] = None
+
+    @classmethod
+    async def create(cls, conversation_id: Optional[str]) -> "MasterOrchestrator":
+        self = cls(conversation_id)
+
         self.agents = {
             AgentType.GENERIC: GenericAgent(openai_service=self.openai_service),
-            AgentType.FASHION: FashionAgent(
+            AgentType.FASHION: await FashionAgent.create(
                 openai_service=self.openai_service, conversation_id=conversation_id
             ),
         }
+
+        return self
 
     @time_execution
     async def classify_query_agent(
@@ -104,11 +112,20 @@ class MasterOrchestrator(BaseAgent):
         """
         Main orchestration method: classifies the query and delegates execution.
         """
+        if not self.agents:
+            raise Exception("Agents not initialized")
+
         query_agent = await self.classify_query_agent(
             user_query=user_query, images=images
         )
 
-        agent = self.agents.get(query_agent) or self.agents[AgentType.GENERIC]
+        agent = self.agents.get(query_agent, self.agents.get(AgentType.GENERIC))
+
+        if not agent:
+            logger.error(
+                f"Failed to find agent. query_agent={query_agent}, Agents={self.agents}"
+            )
+            raise Exception("Agent not found")
 
         return await agent.process_query(
             user_query, conversation_history, images=images
