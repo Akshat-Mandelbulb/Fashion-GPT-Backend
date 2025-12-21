@@ -121,6 +121,13 @@ async def add_conversation_message(
         images=[img.image_id for img in processed_query.images],
     )
 
+    update_image_reference_count: Dict[str, int] = {}
+
+    for img in processed_query.images:
+        update_image_reference_count[img.image_id] = (
+            update_image_reference_count.get(img.image_id, 0) + 1
+        )
+
     update_conversation_ops: Dict[str, Dict[str, int | str]] = {
         "$inc": {
             "message_count": 2,
@@ -148,6 +155,7 @@ async def add_conversation_message(
 
     messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
     await asyncio.gather(
+        ImagesService.update_reference_counts(update_image_reference_count),
         messages_collection.insert_many(
             message.model_to_dict() for message in [new_message, response_message]
         ),
