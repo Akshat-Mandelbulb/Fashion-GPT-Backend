@@ -34,10 +34,8 @@ class ImagesService:
     Service to handle image related operations including upload, analysis, and indexing.
     """
 
-    def __init__(self):
-        pass
-
-    def _validate_file(self, file: FileStorage):
+    @classmethod
+    def _validate_file(cls, file: FileStorage):
         """
         Validate the uploaded file.
 
@@ -63,9 +61,10 @@ class ImagesService:
 
         logger.debug(f"✅ File validation passed for: {file.filename}")
 
+    @classmethod
     @time_execution
     async def _process_single_image_logic(
-        self,
+        cls,
         file_data: bytes,
         filename: str,
         designer_id: str,
@@ -191,9 +190,10 @@ class ImagesService:
         image.hash = image_hash
         return image
 
+    @classmethod
     @time_execution
     async def find_similar_image(
-        self, image_data: bytes
+        cls, image_data: bytes
     ) -> Tuple[Optional[str], Optional[Image]]:
         db = get_db()
         images_collection = db.get_collection("images")
@@ -212,8 +212,9 @@ class ImagesService:
             Image.from_document(existing_image) if existing_image else None
         )
 
+    @classmethod
     async def _process_single_image_upload(
-        self, file_storage: FileStorage, conversation: Conversation
+        cls, file_storage: FileStorage, conversation: Conversation
     ) -> BulkImageUploadResult:
         """
         Process a single image upload for a conversation.
@@ -238,7 +239,7 @@ class ImagesService:
             file_data = file_storage.read()
             logger.debug(f"Read {len(file_data)} bytes from {filename}")
 
-            image_hash, existing_image = await self.find_similar_image(file_data)
+            image_hash, existing_image = await cls.find_similar_image(file_data)
 
             if existing_image:
                 logger.info(
@@ -261,7 +262,7 @@ class ImagesService:
                     message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED,
                 )
 
-            result = await self._process_single_image_logic(
+            result = await cls._process_single_image_logic(
                 file_data=file_data,
                 filename=filename,
                 image_hash=image_hash,
@@ -285,8 +286,9 @@ class ImagesService:
                 filename=filename, status=BulkUploadStatus.FAILED, message=str(e)
             )
 
+    @classmethod
     async def _batch_upsert_images_to_db(
-        self, results: List[BulkImageUploadResult], conversation: Conversation
+        cls, results: List[BulkImageUploadResult], conversation: Conversation
     ):
         """
         Batch insert or update images in the database after processing.
@@ -333,15 +335,16 @@ class ImagesService:
                 {"$inc": {"image_count": len(inserting_images)}},
             )
 
+    @classmethod
     @time_execution
     async def upload_and_analyse_images(
-        self, conversation: Conversation, files: List[FileStorage]
+        cls, conversation: Conversation, files: List[FileStorage]
     ) -> BulkUploadResponse:
         logger.info(
             f"🚀 Starting conversation image upload. Conversation ID: {conversation.get_id()}, Files count: {len(files)}"
         )
 
-        tasks = [self._process_single_image_upload(f, conversation) for f in files]
+        tasks = [cls._process_single_image_upload(f, conversation) for f in files]
         logger.debug(f"Created {len(tasks)} tasks for image processing")
 
         results = await asyncio.gather(*tasks)
@@ -354,7 +357,7 @@ class ImagesService:
             f"🏁 Image upload completed. Total: {len(files)}, Success: {successful}, Failed: {failed}"
         )
 
-        asyncio.create_task(self._batch_upsert_images_to_db(results, conversation))
+        asyncio.create_task(cls._batch_upsert_images_to_db(results, conversation))
 
         response = BulkUploadResponse(
             total=len(files),
@@ -366,7 +369,8 @@ class ImagesService:
 
         return response
 
-    async def _ensure_image_access(self, image_doc: Dict[str, Any]) -> Image:
+    @classmethod
+    async def _ensure_image_access(cls, image_doc: Dict[str, Any]) -> Image:
         """
         Ensure the image document has a valid SAS token, regenerating it if necessary.
         Updates the database if a new token is generated.
@@ -394,8 +398,9 @@ class ImagesService:
         image_doc.update(update_ops)
         return Image.from_document(image_doc)
 
+    @classmethod
     @time_execution
-    async def get_image_by_id(self, image_id: str) -> Image:
+    async def get_image_by_id(cls, image_id: str) -> Image:
         """
         Get an image by its ID.
 
@@ -416,10 +421,11 @@ class ImagesService:
         if image_doc is None:
             raise ResourceNotFoundError(message="Image not found")
 
-        return await self._ensure_image_access(image_doc)
+        return await cls._ensure_image_access(image_doc)
 
+    @classmethod
     @time_execution
-    async def get_images_by_ids(self, image_ids: List[str]) -> List[Image]:
+    async def get_images_by_ids(cls, image_ids: List[str]) -> List[Image]:
         """
         Get multiple images by their IDs.
 
@@ -443,6 +449,6 @@ class ImagesService:
 
         results: List[Image] = []
         for image_doc in images_docs:
-            results.append(await self._ensure_image_access(image_doc))
+            results.append(await cls._ensure_image_access(image_doc))
 
         return results

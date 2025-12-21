@@ -119,11 +119,10 @@ class FashionAgent(BaseAgent):
                 messages, max_tokens=600
             )
 
-            image_service = ImagesService()
             image_ids = (
                 [item.image_id for item in search_results] if search_results else []
             )
-            image_results = await image_service.get_images_by_ids(image_ids)
+            image_results = await ImagesService.get_images_by_ids(image_ids)
 
             return ProcessQueryReturnType(
                 answer=answer,
@@ -208,8 +207,7 @@ class FashionAgent(BaseAgent):
         results: List[BulkImageUploadResult] = []
         for item in items:
             try:
-                image_service = ImagesService()
-                image = await image_service.get_image_by_id(item.image_id)
+                image = await ImagesService.get_image_by_id(item.image_id)
 
                 result = BulkImageUploadResult(
                     filename=image.filename,

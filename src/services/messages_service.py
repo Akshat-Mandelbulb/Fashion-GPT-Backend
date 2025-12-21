@@ -64,13 +64,11 @@ async def add_conversation_message(
         conversation_id = conversation.get_id()
         isNewConversation = True
 
-    image_service = ImagesService()
-
     images: List[BulkImageUploadResult] = []
 
     if files is not None and len(files) > 0:
         assert conversation_id is not None
-        upload_response = await image_service.upload_and_analyse_images(
+        upload_response = await ImagesService.upload_and_analyse_images(
             conversation, files
         )
         images = [
@@ -229,8 +227,7 @@ async def get_conversation_messages(
     # 2. Fetch all images
     image_map: Dict[str, Image] = {}
     if all_image_ids:
-        images_service = ImagesService()
-        images = await images_service.get_images_by_ids(list(all_image_ids))
+        images = await ImagesService.get_images_by_ids(list(all_image_ids))
         image_map = {img.image_id: img for img in images}
 
     # 3. Convert to MessageResponse

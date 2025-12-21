@@ -41,8 +41,7 @@ async def create_collection(
     ):
         file_data = cover_image.read()
 
-        image_service = ImagesService()
-        image = await image_service._process_single_image_logic(
+        image = await ImagesService._process_single_image_logic(
             file_data=file_data,
             filename=cover_image.filename or "",
             designer_id=user_id,
