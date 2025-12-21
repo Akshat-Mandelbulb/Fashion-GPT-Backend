@@ -6,6 +6,7 @@ from typing import Dict, Tuple
 from PIL import Image
 
 from models.image_model import ImageProperties
+from utils.constants import ThumbnailSizes
 
 logger = logging.getLogger(__name__)
 
@@ -13,7 +14,11 @@ logger = logging.getLogger(__name__)
 class ImageProcessor:
     """Handle image processing operations like resizing and thumbnail generation"""
 
-    THUMBNAIL_SIZES = {"small": (200, 200), "medium": (400, 400), "large": (800, 800)}
+    THUMBNAIL_SIZES = {
+        ThumbnailSizes.SMALL: (200, 200),
+        ThumbnailSizes.MEDIUM: (400, 400),
+        ThumbnailSizes.LARGE: (800, 800),
+    }
 
     @staticmethod
     def generate_thumbnails(image_data: bytes) -> Dict[str, bytes]:

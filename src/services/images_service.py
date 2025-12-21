@@ -10,6 +10,7 @@ from models.conversations_model import Conversation
 from models.image_model import (
     AiSearchImage,
     BulkImageUploadResult,
+    BulkUploadStatus,
     ConversationImagesUploadResponse,
     Image,
     ImageMetadata,
@@ -18,7 +19,7 @@ from models.image_model import (
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
 from services.azure_vision_service import AzureVisionService
-from utils.constants import ErrorMessages
+from utils.constants import ErrorMessages, ThumbnailSizes
 from utils.datetime import is_epoch_in_future
 from utils.decorators import time_execution
 from utils.exceptions import ResourceNotFoundError, ValidationError
@@ -110,8 +111,8 @@ class ImagesService:
 
         # Prepare arguments for parallel execution
         vision_service = AzureVisionService()
-        sas_url, _ = storage_service.generate_sas_url(
-            blob_name, "images", expiry_hours=2
+        sas_url, expiry = storage_service.generate_sas_url(
+            blob_name, "images", expiry_hours=24
         )
 
         # Execute both tasks concurrently
@@ -125,9 +126,6 @@ class ImagesService:
         logger.info(f"✅ Thumbnails generated: {list(thumbnail_blobs.keys())}")
         logger.info("✅ Azure Vision analysis completed")
 
-        original_url, original_expiry = storage_service.generate_sas_url(
-            blob_name, "images", expiry_hours=24
-        )
         thumbnail_urls = {
             size: storage_service.generate_sas_url(blob, "thumbnails", expiry_hours=24)[
                 0
@@ -140,7 +138,7 @@ class ImagesService:
             image_id=image_id,
             conversation_id=conversation_id,
             collection_id=collection_id,
-            image_url=original_url,
+            image_url=sas_url,
             description=analysis.description,
             detailed_description=analysis.detailed_description,
             item_type=analysis.item_type,
@@ -160,10 +158,10 @@ class ImagesService:
             upload_timestamp=datetime.now(timezone.utc).isoformat(),
             filename=filename,
             original_blob=blob_name,
-            thumbnail_small=thumbnail_urls["small"],
-            thumbnail_medium=thumbnail_urls["medium"],
-            thumbnail_large=thumbnail_urls["large"],
-            expiry=original_expiry,
+            thumbnail_small=thumbnail_urls[ThumbnailSizes.SMALL],
+            thumbnail_medium=thumbnail_urls[ThumbnailSizes.MEDIUM],
+            thumbnail_large=thumbnail_urls[ThumbnailSizes.LARGE],
+            expiry=expiry,
             aspect_ratio=image_properties.aspect_ratio,
             height=image_properties.height,
             width=image_properties.width,
@@ -222,6 +220,7 @@ class ImagesService:
             f"🚀 Starting conversation image upload. Conversation ID: {conversation.get_id()}, Files count: {len(files)}"
         )
 
+        @time_execution
         async def process_single(file_storage: FileStorage):
             filename = file_storage.filename or "unknown"
             try:
@@ -236,7 +235,7 @@ class ImagesService:
                     )
                     return BulkImageUploadResult(
                         filename=filename,
-                        status="failed",
+                        status=BulkUploadStatus.FAILED,
                         message=ErrorMessages.INVALID_IMAGE_TYPE,
                     )
 
@@ -251,7 +250,7 @@ class ImagesService:
                     )
                     return BulkImageUploadResult(
                         filename=filename,
-                        status="success",
+                        status=BulkUploadStatus.DUPLICATE,
                         message="Duplicate image, upload skipped",
                         image=existing_image,
                     )
@@ -262,7 +261,7 @@ class ImagesService:
                     )
                     return BulkImageUploadResult(
                         filename=filename,
-                        status="failed",
+                        status=BulkUploadStatus.FAILED,
                         message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED,
                     )
 
@@ -280,14 +279,14 @@ class ImagesService:
 
                 return BulkImageUploadResult(
                     filename=filename,
-                    status="success",
+                    status=BulkUploadStatus.SUCCESS,
                     message="Uploaded successfully",
                     image=result,
                 )
             except Exception as e:
                 logger.error(f"❌ Error processing {filename}: {str(e)}", exc_info=True)
                 return BulkImageUploadResult(
-                    filename=filename, status="failed", message=str(e)
+                    filename=filename, status=BulkUploadStatus.FAILED, message=str(e)
                 )
 
         tasks = [process_single(f) for f in files]
@@ -296,8 +295,8 @@ class ImagesService:
         results = await asyncio.gather(*tasks)
         logger.debug("All conversation image tasks completed")
 
-        successful = sum(1 for r in results if r.status == "success")
-        failed = sum(1 for r in results if r.status != "success")
+        successful = sum(1 for r in results if r.status == BulkUploadStatus.SUCCESS)
+        failed = sum(1 for r in results if r.status != BulkUploadStatus.FAILED)
 
         logger.info(
             f"🏁 Conversation image upload completed. Conversation: {conversation.get_id()}, Total: {len(files)}, Success: {successful}, Failed: {failed}"
@@ -306,20 +305,47 @@ class ImagesService:
         async def _background_images_to_db():
             db = get_db()
 
-            images = [
-                r.image.model_to_dict()
-                for r in results
-                if r.status == "success" and r.image is not None
-            ]
+            inserting_images: List[Dict[str, Any]] = []
+            updating_images: List[Dict[str, int | str]] = []
 
-            images_collection = db.get_collection("images")
-            conversations_collection = db.get_collection("conversations")
+            for r in results:
+                if (
+                    r.status == BulkUploadStatus.SUCCESS
+                    or r.status == BulkUploadStatus.DUPLICATE
+                ) and r.image is not None:
+                    image = r.image
 
-            await images_collection.insert_many(images)
-            await conversations_collection.update_one(
-                {"conversation_id": conversation.get_id()},
-                {"$inc": {"image_count": len(images)}},
-            )
+                    if r.status == BulkUploadStatus.DUPLICATE:
+                        updating_images.append(
+                            {
+                                "image_id": image.image_id,
+                                "image_reference_count": image.image_reference_count
+                                + 1,
+                            }
+                        )
+                        continue
+
+                    image.image_reference_count += 1
+                    image_dict = image.model_to_dict()
+                    inserting_images.append(image_dict)
+
+            if inserting_images:
+                images_collection = db.get_collection("images")
+                await images_collection.insert_many(inserting_images)
+
+            if updating_images:
+                images_collection = db.get_collection("images")
+                await images_collection.update_many(
+                    {"image_id": {"$in": [i["image_id"] for i in updating_images]}},
+                    {"$inc": {"image_reference_count": 1}},
+                )
+
+            if inserting_images or updating_images:
+                conversations_collection = db.get_collection("conversations")
+                await conversations_collection.update_one(
+                    {"conversation_id": conversation.get_id()},
+                    {"$inc": {"image_count": len(inserting_images)}},
+                )
 
         asyncio.create_task(_background_images_to_db())
 

@@ -10,7 +10,7 @@ from werkzeug.datastructures import FileStorage
 from agents.summarizer_agent import SummarizerAgent
 from database import get_db
 from models.conversations_model import Conversation
-from models.image_model import BulkImageUploadResult, Image
+from models.image_model import BulkImageUploadResult, BulkUploadStatus, Image
 from models.message_model import Message, MessageResponse, MessageRole
 from orchestrator.master_orchestrator import MasterOrchestrator
 from services import conversation_service
@@ -74,7 +74,9 @@ async def add_conversation_message(
             conversation, files
         )
         images = [
-            result for result in upload_response.results if result.status == "success"
+            result
+            for result in upload_response.results
+            if result.status == BulkUploadStatus.SUCCESS
         ]
 
     new_message = Message(

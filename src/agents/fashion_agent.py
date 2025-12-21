@@ -4,7 +4,12 @@ from typing import Iterable, List, Optional
 from openai.types.chat import ChatCompletionContentPartParam, ChatCompletionMessageParam
 
 from agents.base_agent import ProcessQueryReturnType
-from models.image_model import AiSearchImage, BulkImageUploadResult, ImageMetadata
+from models.image_model import (
+    AiSearchImage,
+    BulkImageUploadResult,
+    BulkUploadStatus,
+    ImageMetadata,
+)
 from services.azure_openai_service import AzureOpenAIService
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
@@ -210,7 +215,7 @@ class FashionAgent(BaseAgent):
                     filename=image.filename,
                     image=image,
                     message="Image searched successfully",
-                    status="success",
+                    status=BulkUploadStatus.SUCCESS,
                 )
 
                 results.append(result)

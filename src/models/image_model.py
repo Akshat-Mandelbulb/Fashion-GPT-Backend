@@ -1,5 +1,6 @@
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List, Literal, Optional, Type
+from enum import Enum
+from typing import Any, Dict, List, Optional, Type, final
 
 from mongoengine import Document
 from mongoengine.fields import FloatField, IntField, ListField, StringField
@@ -19,7 +20,6 @@ class ImageProperties:
 
 class Image(Document):
     image_id = StringField(unique=True, required=True)
-    conversation_id = StringField(required=True)
     filename = StringField(required=True)
     original_url = StringField(required=True)
     expiry = IntField(default=None)
@@ -40,6 +40,8 @@ class Image(Document):
     width = FloatField(default=None)
     aspect_ratio = FloatField(default=None)
     hash = StringField(default="")
+    # Provides whether the image is linked to a how many sources (eg. conversations, collections, moodboard, etc)
+    image_reference_count = IntField(default=0)
 
     meta = {
         "collection": "images",
@@ -244,7 +246,6 @@ class ImageMetadata:
         # 3. Create the Image Document
         image_doc = Image(
             image_id=self.image_id,
-            conversation_id=self.conversation_id,
             filename=self.filename,
             original_url=self.image_url,
             thumbnail_small_url=self.thumbnail_small or "",
@@ -361,10 +362,17 @@ class AiSearchImage:
         )
 
 
+@final
+class BulkUploadStatus(Enum):
+    SUCCESS = "success"
+    FAILED = "failed"
+    DUPLICATE = "duplicate"
+
+
 @dataclass
 class BulkImageUploadResult:
     filename: str
-    status: Literal["success", "failed"]
+    status: BulkUploadStatus
     image: Optional[Image] = None
     message: Optional[str] = None
 
