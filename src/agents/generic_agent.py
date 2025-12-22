@@ -58,12 +58,12 @@ class GenericAgent(BaseAgent):
                 messages, max_tokens=200
             )
 
-            return {
-                "answer": answer,
-                "agent_type": AgentType.GENERIC,
-                "images": [],
-                "tokens_used": tokens,
-            }
+            return ProcessQueryReturnType(
+                answer=answer,
+                tokens_used=tokens,
+                images=[],
+                agent_type=AgentType.GENERIC,
+            )
         except Exception as e:
             logger.error(f"Error processing query: {e}")
             raise e

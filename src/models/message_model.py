@@ -40,7 +40,7 @@ class MessageResponse:
             "conversation_id": self.conversation_id,
             "role": self.role.value,
             "text": self.text,
-            "images": [image.model_to_dict() for image in self.images],
+            "images": [image.model_to_dict(["hash"]) for image in self.images],
             "created_at": self.created_at,
         }
 
@@ -106,7 +106,7 @@ class Message(Document):
         Converts the database model to the response dataclass.
 
         Args:
-            images: A list of hydrated ImageResponse objects.
+            images: A list of hydrated Image objects.
                     Since the Message model only stores image IDs,
                     the actual image data must be fetched and passed in.
         """

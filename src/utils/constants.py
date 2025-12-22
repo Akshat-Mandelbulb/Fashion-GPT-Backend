@@ -34,3 +34,13 @@ class ErrorMessages:
     NO_SELECTED_FILE = "No selected file"
     INVALID_IMAGE_TYPE = "File must be an image"
     IMAGE_SIZE_LIMIT_EXCEEDED = "Image must be less than 10MB"
+
+
+class ThumbnailSizes:
+    """
+    Constants for thumbnail sizes.
+    """
+
+    SMALL = "small_200x200"
+    MEDIUM = "medium_400x400"
+    LARGE = "large_800x800"

@@ -1,10 +1,15 @@
 import logging
-from typing import Dict, Iterable, List, Optional
+from typing import Iterable, List, Optional
 
 from openai.types.chat import ChatCompletionContentPartParam, ChatCompletionMessageParam
 
 from agents.base_agent import ProcessQueryReturnType
-from models.image_model import BulkImageUploadResult
+from models.image_model import (
+    AiSearchImage,
+    BulkImageUploadResult,
+    BulkUploadStatus,
+    ImageMetadata,
+)
 from services.azure_openai_service import AzureOpenAIService
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
@@ -32,8 +37,18 @@ class FashionAgent(BaseAgent):
         self.openai_service = openai_service
         self.conversation_id = conversation_id
 
-        self.search_service = AzureSearchService()
-        self.storage_service = AzureStorageService()
+        self.search_service: Optional[AzureSearchService] = None
+        self.storage_service: Optional[AzureStorageService] = None
+
+    @classmethod
+    async def create(
+        cls, openai_service: AzureOpenAIService, conversation_id: Optional[str] = None
+    ) -> "FashionAgent":
+        self = cls(openai_service, conversation_id)
+        self.search_service = await AzureSearchService.create()
+        self.storage_service = await AzureStorageService.create()
+
+        return self
 
     @time_execution
     async def process_query(
@@ -52,8 +67,13 @@ class FashionAgent(BaseAgent):
         Returns:
             Dict with 'answer', 'tokens_used', 'images', and 'agent_type'.
         """
+        if not self.search_service:
+            raise ValueError("Search service not initialized")
+        if not self.storage_service:
+            raise ValueError("Storage service not initialized")
+
         try:
-            search_results = self.search_service.search(
+            search_results = await self.search_service.search(
                 query_text=user_query, conversation_id=self.conversation_id, top_k=10
             )
 
@@ -64,7 +84,7 @@ class FashionAgent(BaseAgent):
 
             concise_info = ""
             if search_results:
-                concise_info = self._concise_search_results(search_results, user_query)
+                concise_info = self._concise_search_results(search_results)
             else:
                 concise_info = (
                     "No specific items found in the catalog matching this query."
@@ -114,25 +134,21 @@ class FashionAgent(BaseAgent):
                 messages, max_tokens=600
             )
 
-            image_results = (
-                await self._prepare_image_results(search_results[:5])
-                if search_results
-                else []
+            image_ids = (
+                [item.image_id for item in search_results] if search_results else []
             )
+            image_results = await ImagesService.get_images_by_ids(image_ids)
 
-            return {
-                "answer": answer,
-                "tokens_used": tokens,
-                "images": image_results,
-                "agent_type": AgentType.FASHION,
-            }
-
+            return ProcessQueryReturnType(
+                answer=answer,
+                tokens_used=tokens,
+                images=image_results,
+                agent_type=AgentType.FASHION,
+            )
         except Exception as e:
             raise e
 
-    def _concise_search_results(
-        self, search_results: List[Dict[str, str]], user_query: str
-    ) -> str:
+    def _concise_search_results(self, search_results: List[AiSearchImage]) -> str:
         """
         Concise search results for the LLM prompt context.
         (Logic extracted and cleaned from original orchestrator.)
@@ -140,26 +156,22 @@ class FashionAgent(BaseAgent):
         concise_items = []
 
         for idx, item in enumerate(search_results[:10], 1):
-            tags_display = (
-                ", ".join(item.get("tags", []))
-                if isinstance(item.get("tags"), list)
-                else item.get("tags", "N/A")
-            )
-            colors_display = (
-                ", ".join(item.get("colors", []))
-                if isinstance(item.get("colors"), list)
-                else item.get("colors", "N/A")
-            )
-
             item_info = f"""
             Image {idx}:
-            - Description: {item.get('description', 'N/A')}
-            - Type: {item.get('item_type', 'N/A')}
-            - Colors: {colors_display}
-            - Style: {item.get('style', 'N/A')}
-            - Occasion: {item.get('occasion', 'N/A')}
-            - Material: {item.get('material', 'N/A')}
-            - Tags: {tags_display}
+            - Description: {item.description}
+            - {item.detailed_description}
+            - Type: {item.item_type}
+            - Colors: {item.primary_color}, {item.colors}
+            - Style: {item.style}
+            - Occasion: {item.occasion}
+            - Material: {item.material}
+            - Tags: {item.tags}
+            - Pattern: {item.pattern}
+            - Brand: {item.brand}
+            - Category: {item.category}
+            - Fabric: {item.fabric}
+            - Shade: {item.shade}
+            - Season: {item.season}
             """
             concise_items.append(item_info.strip())
 
@@ -192,16 +204,16 @@ class FashionAgent(BaseAgent):
             messages, max_tokens=400
         )
 
-        return {
-            "answer": answer,
-            "tokens_used": tokens,
-            "images": [],
-            "agent_type": AgentType.FASHION_NO_IMAGES,
-        }
+        return ProcessQueryReturnType(
+            answer=answer,
+            tokens_used=tokens,
+            images=[],
+            agent_type=AgentType.FASHION_NO_IMAGES,
+        )
 
     @time_execution
     async def _prepare_image_results(
-        self, items: List[Dict[str, str]]
+        self, items: List[ImageMetadata]
     ) -> List[BulkImageUploadResult]:
         """
         Prepare image results with SAS URLs for frontend display.
@@ -210,14 +222,13 @@ class FashionAgent(BaseAgent):
         results: List[BulkImageUploadResult] = []
         for item in items:
             try:
-                image_service = ImagesService()
-                image = await image_service.get_image_by_id(item["image_id"])
+                image = await ImagesService.get_image_by_id(item.image_id)
 
                 result = BulkImageUploadResult(
                     filename=image.filename,
                     image=image,
                     message="Image searched successfully",
-                    status="success",
+                    status=BulkUploadStatus.SUCCESS,
                 )
 
                 results.append(result)

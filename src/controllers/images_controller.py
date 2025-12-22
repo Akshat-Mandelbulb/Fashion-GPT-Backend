@@ -26,8 +26,7 @@ class ImagesController:
         """
         logger.info("📥 Received image upload request")
 
-        image_service = ImagesService()
-        response = await image_service.get_image_by_id(image_id)
+        response = await ImagesService.get_image_by_id(image_id)
 
         logger.info("📤 Sending successful response")
         return jsonify(

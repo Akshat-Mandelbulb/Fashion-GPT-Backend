@@ -10,11 +10,12 @@ from werkzeug.datastructures import FileStorage
 from agents.summarizer_agent import SummarizerAgent
 from database import get_db
 from models.conversations_model import Conversation
-from models.image_model import BulkImageUploadResult, Image
+from models.image_model import BulkImageUploadResult, BulkUploadStatus, Image
 from models.message_model import Message, MessageResponse, MessageRole
 from orchestrator.master_orchestrator import MasterOrchestrator
 from services import conversation_service
 from services.images_service import ImagesService
+from utils.constants import ErrorMessages
 from utils.datetime import getCurrentEpochInUTC
 from utils.decorators import time_execution
 from utils.exceptions import ResourceNotFoundError
@@ -64,17 +65,17 @@ async def add_conversation_message(
         conversation_id = conversation.get_id()
         isNewConversation = True
 
-    image_service = ImagesService()
-
     images: List[BulkImageUploadResult] = []
 
     if files is not None and len(files) > 0:
         assert conversation_id is not None
-        upload_response = await image_service.upload_conversation_images(
+        upload_response = await ImagesService.upload_and_analyse_images(
             conversation, files
         )
         images = [
-            result for result in upload_response.results if result.status == "success"
+            result
+            for result in upload_response.results
+            if result.status == BulkUploadStatus.SUCCESS
         ]
 
     new_message = Message(
@@ -105,7 +106,7 @@ async def add_conversation_message(
         for message in previous_messages[-10:]
     ]
 
-    orchestrator = MasterOrchestrator(conversation_id)
+    orchestrator = await MasterOrchestrator.create(conversation_id)
 
     logger.info(f"Processing query for conversation: {conversation_id}")
 
@@ -116,18 +117,21 @@ async def add_conversation_message(
     response_message = Message(
         conversation_id=conversation_id,
         role=MessageRole.ASSISTANT.value,
-        text=processed_query["answer"],
-        images=[
-            img.image.image_id
-            for img in processed_query["images"]
-            if img.image is not None
-        ],
+        text=processed_query.answer,
+        images=[img.image_id for img in processed_query.images],
     )
+
+    update_image_reference_count: Dict[str, int] = {}
+
+    for img in processed_query.images:
+        update_image_reference_count[img.image_id] = (
+            update_image_reference_count.get(img.image_id, 0) + 1
+        )
 
     update_conversation_ops: Dict[str, Dict[str, int | str]] = {
         "$inc": {
             "message_count": 2,
-            "image_count": len(images) + len(processed_query["images"]),
+            "image_count": len(images) + len(processed_query.images),
         },
         "$set": {"updated_at": getCurrentEpochInUTC()},
     }
@@ -140,7 +144,7 @@ async def add_conversation_message(
     if isNewConversation:
         summarizer = SummarizerAgent()
         summary = await summarizer.process_query(
-            text, processed_query["answer"], images=images
+            text, processed_query.answer, images=images
         )
         conversation.title = summary
         asyncio.gather(
@@ -151,6 +155,7 @@ async def add_conversation_message(
 
     messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
     await asyncio.gather(
+        ImagesService.update_reference_counts(update_image_reference_count),
         messages_collection.insert_many(
             message.model_to_dict() for message in [new_message, response_message]
         ),
@@ -162,9 +167,7 @@ async def add_conversation_message(
 
     response: Tuple[MessageResponse, MessageResponse, Optional[Conversation]] = (
         new_message.to_message_response([img.image for img in images if img.image]),
-        response_message.to_message_response(
-            [img.image for img in processed_query["images"] if img.image]
-        ),
+        response_message.to_message_response([img for img in processed_query.images]),
         conversation if isNewConversation else None,
     )
 
@@ -233,8 +236,7 @@ async def get_conversation_messages(
     # 2. Fetch all images
     image_map: Dict[str, Image] = {}
     if all_image_ids:
-        images_service = ImagesService()
-        images = await images_service.get_images_by_ids(list(all_image_ids))
+        images = await ImagesService.get_images_by_ids(list(all_image_ids))
         image_map = {img.image_id: img for img in images}
 
     # 3. Convert to MessageResponse
@@ -253,3 +255,51 @@ async def get_conversation_messages(
         message_responses.append(msg.to_message_response(msg_images))
 
     return message_responses
+
+
+@time_execution
+async def delete_message_by_id(message_id: str) -> bool:
+    db = get_db()
+
+    messages_collection = db.get_collection("messages")
+    result = await messages_collection.delete_one({"message_id": message_id})
+
+    if result.deleted_count > 0:
+        logger.info(f"Deleted message: {message_id}")
+        return True
+
+    logger.warning(f"Message not found for deletion: {message_id}")
+    raise ResourceNotFoundError(ErrorMessages.RESOURCE_NOT_FOUND.format(id=message_id))
+
+
+@time_execution
+async def delete_messages_by_conversation(conversation_id: str):
+    db = get_db()
+    messages_collection = db.get_collection("messages")
+    await messages_collection.delete_many({"conversation_id": conversation_id})
+
+
+@time_execution
+async def get_image_ids_by_conversation(conversation_id: str) -> dict[str, int]:
+    """
+    Retrieves the image IDs and their counts for a specific conversation.
+
+    Args:
+        conversation_id (str): The ID of the conversation.
+
+    Returns:
+        dict[str, int]: A dictionary where keys are image IDs and values are their counts.
+    """
+    db = get_db()
+    messages_collection = db.get_collection("messages")
+    # Projection for performance: only fetch 'images' field
+    cursor = messages_collection.find(
+        {"conversation_id": conversation_id}, {"images": 1}
+    )
+
+    image_counts: dict[str, int] = {}
+
+    async for msg in cursor:
+        for img_id in msg.get("images", []):
+            image_counts[img_id] = image_counts.get(img_id, 0) + 1
+    return image_counts

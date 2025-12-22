@@ -1,9 +1,12 @@
+import hashlib
 import logging
 from io import BytesIO
-from typing import Dict, Optional
+from typing import Dict, Tuple
 
-import requests
 from PIL import Image
+
+from models.image_model import ImageProperties
+from utils.constants import ThumbnailSizes
 
 logger = logging.getLogger(__name__)
 
@@ -11,7 +14,11 @@ logger = logging.getLogger(__name__)
 class ImageProcessor:
     """Handle image processing operations like resizing and thumbnail generation"""
 
-    THUMBNAIL_SIZES = {"small": (200, 200), "medium": (400, 400), "large": (800, 800)}
+    THUMBNAIL_SIZES = {
+        ThumbnailSizes.SMALL: (200, 200),
+        ThumbnailSizes.MEDIUM: (400, 400),
+        ThumbnailSizes.LARGE: (800, 800),
+    }
 
     @staticmethod
     def generate_thumbnails(image_data: bytes) -> Dict[str, bytes]:
@@ -37,7 +44,7 @@ class ImageProcessor:
                 thumbnail.thumbnail(dimensions, Image.Resampling.LANCZOS)
 
                 buffer = BytesIO()
-                thumbnail.save(buffer, format="JPEG", quality=85, optimize=True)
+                thumbnail.save(buffer, format="WEBP", quality=85, optimize=True)
                 thumbnails[size_name] = buffer.getvalue()
 
             logger.info(f"Generated {len(thumbnails)} thumbnails.")
@@ -71,7 +78,7 @@ class ImageProcessor:
             while quality > 50:
                 buffer.seek(0)
                 buffer.truncate()
-                image.save(buffer, format="JPEG", quality=quality, optimize=True)
+                image.save(buffer, format="WEBP", quality=quality, optimize=True)
 
                 if buffer.tell() <= max_size_mb * 1024 * 1024:
                     break
@@ -86,39 +93,9 @@ class ImageProcessor:
             raise ValueError(f"Failed to optimize image: {str(e)}")
 
     @staticmethod
-    def get_aspect_ratio(source: str | bytes) -> Optional[float]:
-        """
-        Get the aspect ratio (width/height) of the image
-
-        Args:
-            source: Image source as string
-
-        Returns:
-            Optional[float]: Aspect ratio
-        """
-        try:
-            if isinstance(source, str):
-                if source.startswith(("http://", "https://")):
-                    response = requests.get(source)
-                    response.raise_for_status()
-                    img = Image.open(BytesIO(response.content))
-                else:
-                    img = Image.open(source)
-            else:
-                img = Image.open(BytesIO(source))
-
-            width, height = img.size
-
-            if height == 0:
-                return None
-
-            return round(width / height, 2)
-        except Exception as e:
-            logger.error(f"Failed to get aspect ratio: {str(e)}", exc_info=True)
-            return None
-
-    @staticmethod
-    def convert_to_webp(image_data: bytes, quality: int = 80) -> bytes:
+    def convert_to_webp(
+        image_data: bytes, quality: int = 80
+    ) -> Tuple[bytes, ImageProperties]:
         """
         Convert image to WebP format
 
@@ -139,7 +116,33 @@ class ImageProcessor:
 
             buffer = BytesIO()
             image.save(buffer, format="WEBP", quality=quality, optimize=True)
-            return buffer.getvalue()
+
+            height = image.height
+            width = image.width
+            aspect_ratio = round(width / height, 2) if height else 0
+
+            return buffer.getvalue(), ImageProperties(
+                width=width, height=height, aspect_ratio=aspect_ratio
+            )
         except Exception as e:
             logger.error(f"Failed to convert to WebP: {str(e)}", exc_info=True)
             raise ValueError(f"Failed to convert to WebP: {str(e)}")
+
+    @staticmethod
+    def create_cryptographic_hash(image_bytes, algorithm="sha256") -> str | None:
+        """
+        Generates a hexadecimal cryptographic hash from image bytes.
+
+        Args:
+            image_bytes: The image data as a bytes object.
+            algorithm: The hashing algorithm to use (e.g., 'md5', 'sha256', 'sha512').
+
+        Returns:
+            The hash as a hexadecimal string.
+        """
+        try:
+            hash_func = hashlib.new(algorithm)
+            hash_func.update(image_bytes)
+            return hash_func.hexdigest()
+        except ValueError:
+            return None

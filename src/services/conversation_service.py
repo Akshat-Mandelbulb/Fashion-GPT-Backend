@@ -6,7 +6,11 @@ from motor.motor_asyncio import AsyncIOMotorCollection
 
 from database import get_db
 from models.conversations_model import Conversation
-from models.image_model import ExtraImageMetadata, Image, ImageMetadata
+from services.images_service import ImagesService
+from services.messages_service import (
+    delete_messages_by_conversation,
+    get_image_ids_by_conversation,
+)
 from utils.constants import ErrorMessages
 from utils.decorators import time_execution
 from utils.exceptions import ResourceNotFoundError
@@ -108,75 +112,30 @@ async def create_conversation(
 
 @time_execution
 async def delete_conversation(conversation_id: str) -> bool:
-    """
-    Deletes a conversation by its ID.
-
-    Args:
-        conversation_id (str): The ID of the conversation to delete.
-
-    Returns:
-        bool: True if the conversation was deleted, False otherwise.
-    """
     db = get_db()
+    conversation_collection = db.get_collection("conversations")
 
-    # Check if conversation exists first (optional, but good for specific error)
-    # Or rely on delete_one result.
-
-    messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
-    conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
-
-    # Execute deletions in parallel
-    _, result = await asyncio.gather(
-        messages_collection.delete_many({"conversation_id": conversation_id}),
-        conversation_collection.delete_one({"conversation_id": conversation_id}),
+    result = await conversation_collection.delete_one(
+        {"conversation_id": conversation_id}
     )
 
-    if result.deleted_count > 0:
-        logger.info(f"Deleted conversation: {conversation_id}")
-        return True
+    if result.deleted_count == 0:
+        logger.warning(f"Conversation not found: {conversation_id}")
+        raise ResourceNotFoundError(f"Conversation {conversation_id} not found")
 
-    logger.warning(f"Conversation not found for deletion: {conversation_id}")
-    raise ResourceNotFoundError(
-        ErrorMessages.RESOURCE_NOT_FOUND.format(id=conversation_id)
-    )
+    async def _background_cleanup():
+        try:
+            image_counts = await get_image_ids_by_conversation(conversation_id)
 
+            if image_counts:
+                await ImagesService.update_reference_counts(image_counts, False)
 
-@time_execution
-async def add_conversation_image(
-    conversation_id: str, image_data: ImageMetadata, extra_metadata: ExtraImageMetadata
-) -> Image:
-    """Add an image to a conversation"""
-    db = get_db()
+            await delete_messages_by_conversation(conversation_id)
+            logger.info(f"Background cleanup finished for: {conversation_id}")
+        except Exception as e:
+            logger.error(f"Failed background cleanup for {conversation_id}: {e}")
 
-    image = Image(
-        conversation_id=conversation_id,
-        image_id=image_data.image_id,
-        filename=image_data.filename,
-        original_url=image_data.image_url,
-        expiry=extra_metadata.expiry,
-        thumbnail_small_url=image_data.thumbnail_small,
-        thumbnail_medium_url=image_data.thumbnail_medium,
-        thumbnail_large_url=image_data.thumbnail_large,
-        description=image_data.description,
-        tags=image_data.tags,
-        colors=image_data.colors,
-        aspect_ratio=extra_metadata.aspect_ratio,
-        primary_color=image_data.primary_color,
-        shade=image_data.shade,
-        fabric=image_data.fabric,
-        pattern=image_data.pattern,
-    )
+    asyncio.create_task(_background_cleanup())
 
-    images_collection: AsyncIOMotorCollection = db.get_collection("images")
-    conversations_collection: AsyncIOMotorCollection = db.get_collection(
-        "conversations"
-    )
-
-    await asyncio.gather(
-        images_collection.insert_one(image.model_to_dict()),
-        conversations_collection.update_one(
-            {"conversation_id": conversation_id}, {"$inc": {"image_count": 1}}
-        ),
-    )
-
-    return image
+    logger.info(f"Deleted conversation record: {conversation_id}")
+    return True
