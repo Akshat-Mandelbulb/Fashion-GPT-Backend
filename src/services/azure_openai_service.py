@@ -18,6 +18,8 @@ class AzureOpenAIService:
             azure_endpoint=Config.AZURE_OPENAI_ENDPOINT,
             api_key=Config.AZURE_OPENAI_KEY,
             api_version=Config.AZURE_OPENAI_API_VERSION,
+            timeout=120.0,  # 2 minute timeout
+            max_retries=3,  # Retry up to 3 times on transient failures
         )
 
     @time_execution
@@ -54,3 +56,20 @@ class AzureOpenAIService:
         except Exception as e:
             logger.error(f"Failed to generate response: {str(e)}", exc_info=True)
             raise Exception(f"Failed to generate response: {str(e)}")
+
+    async def close(self):
+        """Close Azure OpenAI client to prevent resource leaks"""
+        try:
+            if self.client:
+                await self.client.close()
+                logger.info("Azure OpenAI client closed")
+        except Exception as e:
+            logger.error(f"Error closing Azure OpenAI client: {str(e)}", exc_info=True)
+
+    async def __aenter__(self):
+        """Context manager entry"""
+        return self
+
+    async def __aexit__(self, exc_type, exc_val, exc_tb):
+        """Context manager exit - cleanup resources"""
+        await self.close()

@@ -169,11 +169,10 @@ class ImagesService:
         )
 
         # 4. Index in Azure Search (Background Task)
-        search_service = await AzureSearchService.create()
-
         # We don't want to wait for indexing to complete before returning the response
         async def _background_indexing():
             try:
+                search_service = await AzureSearchService.create()
                 logger.info("   Indexing document in Azure Search (Background)...")
                 ai_search_image = AiSearchImage.from_image_metadata(search_document)
                 await search_service.index_document(ai_search_image)

@@ -26,9 +26,39 @@ def create_app() -> Quart:
         init_db()
         logger.info("Database initialized.")
 
+        # Initialize Azure services (they use singleton pattern)
+        from services.azure_search_service import AzureSearchService
+        from services.azure_storage_service import AzureStorageService
+
+        await AzureSearchService.create()
+        logger.info("Azure Search Service initialized.")
+
+        await AzureStorageService.create()
+        logger.info("Azure Storage Service initialized.")
+
     @app.after_serving
     async def shutdown():
-        # Clean up connection
+        # Clean up Azure service connections (access via singleton)
+        from services.azure_search_service import AzureSearchService
+        from services.azure_storage_service import AzureStorageService
+
+        try:
+            search_service = AzureSearchService._instance
+            if search_service:
+                await search_service.close()
+                logger.info("Azure Search Service closed.")
+        except Exception as e:
+            logger.error(f"Error closing Azure Search Service: {e}")
+
+        try:
+            storage_service = AzureStorageService._instance
+            if storage_service:
+                await storage_service.close()
+                logger.info("Azure Storage Service closed.")
+        except Exception as e:
+            logger.error(f"Error closing Azure Storage Service: {e}")
+
+        # Clean up database connection
         close_db()
         logger.info("Database connection closed.")
 

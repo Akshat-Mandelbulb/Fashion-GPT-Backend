@@ -1,4 +1,5 @@
 import ast
+import asyncio
 import logging
 from typing import List, Optional
 
@@ -8,6 +9,11 @@ from config import Config
 from models.analysis_model import FashionAnalysisResult
 
 logger = logging.getLogger(__name__)
+
+# Retry configuration
+MAX_RETRIES = 3
+RETRY_DELAY = 1  # seconds
+BACKOFF_MULTIPLIER = 2
 
 FASHION_ANALYSIS_PROMPT = """Act as a fashion analysis API.
 Analyze the provided image and return a JSON object strictly following the schema below.
@@ -54,58 +60,102 @@ class AzureVisionService:
         self, image_url: str, custom_prompt: Optional[str] = None
     ) -> FashionAnalysisResult:
         """
-        Analyze fashion image using Azure Function (sync)
+        Analyze fashion image using Azure Function with retry logic
 
         Args:
             image_url: SAS URL to the image in blob storage
+            custom_prompt: Optional custom prompt override
 
         Returns:
             FashionAnalysisResult object with detailed analysis results
         """
-        try:
-            prompt = custom_prompt or FASHION_ANALYSIS_PROMPT
+        prompt = custom_prompt or FASHION_ANALYSIS_PROMPT
 
-            logger.info(f"🚀 Calling Azure Function for image analysis...")
-            logger.info(f"   Image URL: {image_url}")
-
-            # Make sync HTTP POST request to Azure Function
-            async with httpx.AsyncClient(timeout=120.0) as client:
-                response = await client.post(
-                    Config.AZURE_FUNCTION_URL,
-                    headers={"Content-Type": "application/json"},
-                    json={"image_url": image_url, "prompt": prompt},
-                )
-
+        for attempt in range(MAX_RETRIES):
+            try:
                 logger.info(
-                    f"   Azure Function response status: {response.status_code}"
+                    f"🚀 Calling Azure Function for image analysis (attempt {attempt + 1}/{MAX_RETRIES})..."
                 )
+                logger.info(f"   Image URL: {image_url}")
 
-                if response.status_code == 200:
-                    azure_result = response.json()
-                    logger.info(f"✅ Azure Function analysis completed successfully")
+                # Make async HTTP POST request to Azure Function
+                async with httpx.AsyncClient(timeout=120.0) as client:
+                    response = await client.post(
+                        Config.AZURE_FUNCTION_URL,
+                        headers={"Content-Type": "application/json"},
+                        json={"image_url": image_url, "prompt": prompt},
+                    )
 
-                    # Extract the analysis text from Azure Function response
-                    analysis_text = azure_result.get("analysis", "")
-                    logger.info(f"   Analysis text length: {len(analysis_text)} chars")
-
-                    # Parse the analysis text into structured metadata
-                    parsed_result = self._parse_azure_function_response(analysis_text)
                     logger.info(
-                        f"   Parsed - Tags: {len(parsed_result.tags)}, Colors: {len(parsed_result.colors)}"
+                        f"   Azure Function response status: {response.status_code}"
                     )
 
-                    return parsed_result
+                    if response.status_code == 200:
+                        azure_result = response.json()
+                        logger.info(
+                            f"✅ Azure Function analysis completed successfully"
+                        )
+
+                        # Extract the analysis text from Azure Function response
+                        analysis_text = azure_result.get("analysis", "")
+                        logger.info(
+                            f"   Analysis text length: {len(analysis_text)} chars"
+                        )
+
+                        # Parse the analysis text into structured metadata
+                        parsed_result = self._parse_azure_function_response(
+                            analysis_text
+                        )
+                        logger.info(
+                            f"   Parsed - Tags: {len(parsed_result.tags)}, Colors: {len(parsed_result.colors)}"
+                        )
+
+                        return parsed_result
+                    elif response.status_code in [429, 500, 502, 503, 504]:
+                        # Transient errors - retry
+                        logger.warning(
+                            f"⚠️ Azure Function returned transient error: {response.status_code}"
+                        )
+                        if attempt < MAX_RETRIES - 1:
+                            delay = RETRY_DELAY * (BACKOFF_MULTIPLIER**attempt)
+                            logger.info(f"   Retrying in {delay} seconds...")
+                            await asyncio.sleep(delay)
+                            continue
+                        else:
+                            logger.error(f"❌ Max retries exceeded for Azure Function")
+                            return self._get_fallback_analysis()
+                    else:
+                        logger.error(
+                            f"❌ Azure Function returned error status: {response.status_code}"
+                        )
+                        return self._get_fallback_analysis()
+
+            except httpx.TimeoutException:
+                logger.error(
+                    f"❌ Azure Function request timeout (attempt {attempt + 1}/{MAX_RETRIES})"
+                )
+                if attempt < MAX_RETRIES - 1:
+                    delay = RETRY_DELAY * (BACKOFF_MULTIPLIER**attempt)
+                    await asyncio.sleep(delay)
+                    continue
                 else:
-                    logger.error(
-                        f"❌ Azure Function returned error status: {response.status_code}"
-                    )
+                    logger.error("❌ Max retries exceeded due to timeout")
+                    return self._get_fallback_analysis()
+            except Exception as e:
+                logger.error(
+                    f"❌ Error calling Azure Function (attempt {attempt + 1}/{MAX_RETRIES}): {str(e)}"
+                )
+                logger.error(f"   Image URL: {image_url}")
+                if attempt < MAX_RETRIES - 1:
+                    delay = RETRY_DELAY * (BACKOFF_MULTIPLIER**attempt)
+                    await asyncio.sleep(delay)
+                    continue
+                else:
+                    logger.exception("Full traceback:")
                     return self._get_fallback_analysis()
 
-        except Exception as e:
-            logger.error(f"❌ Error calling Azure Function: {str(e)}")
-            logger.error(f"   Image URL: {image_url}")
-            logger.exception("Full traceback:")
-            return self._get_fallback_analysis()
+        # Fallback if all retries fail
+        return self._get_fallback_analysis()
 
     def _parse_azure_function_response(
         self, analysis_text: str

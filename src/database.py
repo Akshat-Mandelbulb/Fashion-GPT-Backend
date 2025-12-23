@@ -25,8 +25,17 @@ def init_db() -> AsyncIOMotorDatabase:
 
     if client is None:
         try:
-            # Connect to MongoDB using the URI
-            client = AsyncIOMotorClient(Config.MONGO_URI)
+            # Connect to MongoDB using the URI with timeout configuration
+            client = AsyncIOMotorClient(
+                Config.MONGO_URI,
+                serverSelectionTimeoutMS=5000,  # 5 second timeout for server selection
+                connectTimeoutMS=10000,  # 10 second timeout for connection
+                socketTimeoutMS=30000,  # 30 second timeout for socket operations
+                maxPoolSize=50,  # Maximum connection pool size
+                minPoolSize=10,  # Minimum connection pool size
+                retryWrites=True,  # Retry write operations on transient failures
+                retryReads=True,  # Retry read operations on transient failures
+            )
             # Assign the specific database
             db = client.get_database(Config.MONGO_DB_NAME)
             logger.info("MongoDB connection successful.")

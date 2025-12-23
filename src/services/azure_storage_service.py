@@ -151,3 +151,20 @@ class AzureStorageService:
         except Exception as e:
             logger.error(f"Failed to delete blob {blob_name}: {str(e)}", exc_info=True)
             raise Exception(f"Failed to delete blob: {str(e)}")
+
+    async def close(self):
+        """Close Azure Blob Storage client to prevent resource leaks"""
+        try:
+            if self.blob_service_client:
+                await self.blob_service_client.close()
+                logger.info("Blob service client closed")
+        except Exception as e:
+            logger.error(f"Error closing Azure Storage client: {str(e)}", exc_info=True)
+
+    async def __aenter__(self):
+        """Context manager entry"""
+        return self
+
+    async def __aexit__(self, exc_type, exc_val, exc_tb):
+        """Context manager exit - cleanup resources"""
+        await self.close()

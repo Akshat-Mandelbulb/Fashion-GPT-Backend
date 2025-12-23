@@ -343,3 +343,23 @@ class AzureSearchService:
         )
 
         return styles
+
+    async def close(self):
+        """Close all Azure Search clients to prevent resource leaks"""
+        try:
+            if self.search_client:
+                await self.search_client.close()
+                logger.info("Search client closed")
+            if self.index_client:
+                await self.index_client.close()
+                logger.info("Index client closed")
+        except Exception as e:
+            logger.error(f"Error closing Azure Search clients: {str(e)}", exc_info=True)
+
+    async def __aenter__(self):
+        """Context manager entry"""
+        return self
+
+    async def __aexit__(self, exc_type, exc_val, exc_tb):
+        """Context manager exit - cleanup resources"""
+        await self.close()
