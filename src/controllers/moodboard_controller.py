@@ -16,8 +16,11 @@ class MoodboardController:
 
         req = MoodboardRequest.model_validate(data)
 
-        moodboard = await moodboard_service.generate_moodboard(req)
+        moodboard, images = await moodboard_service.generate_moodboard(req)
 
-        return jsonify(
-            {"success": True, "data": to_camel_case_dict(moodboard.model_to_dict())}
-        )
+        response_data = {
+            "moodboard": moodboard.model_to_dict(),
+            "images": [image.model_to_dict() for image in images],
+        }
+
+        return jsonify({"success": True, "data": to_camel_case_dict(response_data)})

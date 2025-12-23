@@ -280,9 +280,12 @@ class AzureSearchService:
             c
             for doc in results
             for c in doc.colors.split(",") + doc.primary_color.split(",")
+            if c
         ]
-        all_primary_color = [p for doc in results for p in doc.primary_color.split(",")]
-        all_shades = [s for doc in results for s in doc.shade.split(",")]
+        all_primary_color = [
+            p for doc in results for p in doc.primary_color.split(",") if p
+        ]
+        all_shades = [s for doc in results for s in doc.shade.split(",") if s]
 
         def get_top(items, n):
             counts = {x: items.count(x) for x in set(items)}
@@ -291,9 +294,9 @@ class AzureSearchService:
         top_colors = get_top(all_colors, 10)
 
         palette = ColorPalette(
-            dominant_colors=[c[0] for c in top_colors],
-            primary_colors=[p[0] for p in get_top(all_primary_color, 5)],
-            shades=[s[0] for s in get_top(all_shades, 5)],
+            dominant_colors=[c[0] for c in top_colors if c[0]],
+            primary_colors=[p[0] for p in get_top(all_primary_color, 5) if p[0]],
+            shades=[s[0] for s in get_top(all_shades, 5) if s[0]],
             color_distribution=dict(top_colors),
         )
 
@@ -314,15 +317,19 @@ class AzureSearchService:
             return [
                 k
                 for k, v in sorted(counts.items(), key=lambda x: x[1], reverse=True)[:5]
+                if k
             ]
 
         # Flatten all attributes across results
         all_styles = [s for d in results for s in d.style.split(",")]
         all_fabrics = [
-            f for d in results for f in (d.fabric.split(",") + d.material.split(","))
+            f
+            for d in results
+            for f in (d.fabric.split(",") + d.material.split(","))
+            if f
         ]
-        all_patterns = [p for d in results for p in d.pattern.split(",")]
-        all_occasions = [o for d in results for o in d.occasion.split(",")]
+        all_patterns = [p for d in results for p in d.pattern.split(",") if p]
+        all_occasions = [o for d in results for o in d.occasion.split(",") if o]
 
         styles = Styles(
             dominant_styles=top5(all_styles),

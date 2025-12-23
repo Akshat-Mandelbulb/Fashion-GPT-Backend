@@ -169,10 +169,11 @@ class ImagesService:
         )
 
         # 4. Index in Azure Search (Background Task)
+        search_service = await AzureSearchService.create()
+
         # We don't want to wait for indexing to complete before returning the response
         async def _background_indexing():
             try:
-                search_service = await AzureSearchService.create()
                 logger.info("   Indexing document in Azure Search (Background)...")
                 ai_search_image = AiSearchImage.from_image_metadata(search_document)
                 await search_service.index_document(ai_search_image)
@@ -445,6 +446,63 @@ class ImagesService:
 
         return results
 
+    @classmethod
+    async def ensure_fresh_images(cls, images: List[Image]) -> List[Image]:
+        """
+        Takes a list of images, checks their expiry, and ensures that all images have valid SAS tokens.
+        If an image's token is expired or about to expire, it refetches the image (which regenerates the token).
+        The returned list maintains the original order of the input images.
+
+        Args:
+            images: List of Image objects.
+
+        Returns:
+            List[Image]: List of Image objects with valid tokens, in the same order.
+        """
+        if not images:
+            return []
+
+        expired_indices: List[int] = []
+        expired_image_ids: List[str] = []
+
+        # 1. Identify expired images
+        for idx, img in enumerate(images):
+            # Check if expiry is present and valid. logic: is_epoch_in_future returns False if expired.
+            # We treat None expiry as expired/invalid to be safe, or if it's in the past.
+            if not img.expiry or not is_epoch_in_future(img.expiry):
+                expired_indices.append(idx)
+                expired_image_ids.append(img.image_id)
+
+        # Optimization: If no images are expired, return original list immediately
+        if not expired_image_ids:
+            return images
+
+        logger.info(
+            f"ensure_fresh_images: Refetching {len(expired_image_ids)} expired images out of {len(images)}."
+        )
+
+        # 2. Batch fetch refreshed images
+        refreshed_images_list = await cls.get_images_by_ids(expired_image_ids)
+        refreshed_map = {img.image_id: img for img in refreshed_images_list}
+
+        # 3. Reconstruct the list preserving order
+        # We start with a shallow copy of the original list to modify it
+        result_images = list(images)
+
+        for idx, old_img in zip(expired_indices, [images[i] for i in expired_indices]):
+            # If we successfully fetched the fresh image, replace it
+            if old_img.image_id in refreshed_map:
+                result_images[idx] = refreshed_map[old_img.image_id]
+            else:
+                # Fallback: keep the old one (or could remove it?)
+                # Keeping the old one is safer than crashing or shrinking the list unexpectedly,
+                # ensuring the length matches.
+                logger.warning(
+                    f"ensure_fresh_images: Could not refresh image {old_img.image_id}. Keeping original."
+                )
+
+        return result_images
+
     @staticmethod
     async def update_reference_counts(
         image_id_dict: dict[str, int], increment: bool = True
@@ -464,9 +522,9 @@ class ImagesService:
         ]
         await images_collection.bulk_write(operations)
 
-    @staticmethod
+    @classmethod
     @time_execution
-    async def get_collection_images(collection_id: str) -> List[Image]:
+    async def get_collection_images(cls, collection_id: str) -> List[Image]:
         db = get_db()
 
         collections_collection = db.get_collection("collections")
@@ -492,7 +550,9 @@ class ImagesService:
             logger.info("No images found in this collection")
             return []
 
-        images = [Image.from_document(doc) for doc in image_docs]
+        images = await cls.ensure_fresh_images(
+            [Image.from_document(doc) for doc in image_docs]
+        )
 
         return images
 

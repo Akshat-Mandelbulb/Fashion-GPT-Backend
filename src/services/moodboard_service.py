@@ -1,8 +1,8 @@
 import asyncio
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from database import get_db
-from models.image_model import ImageSourceType
+from models.image_model import Image, ImageSourceType
 from models.moodboard_model import (
     ColorPalette,
     Moodboard,
@@ -65,7 +65,9 @@ async def get_moodboard_name(request: MoodboardRequest) -> str:
 
 
 @time_execution
-async def generate_moodboard(request: MoodboardRequest) -> Moodboard:
+async def generate_moodboard(
+    request: MoodboardRequest,
+) -> Tuple[Moodboard, List[Image]]:
     match request.referenceType:
         case MoodboardReferenceType.COLLECTION:
             image_source_type = ImageSourceType.COLLECTION
@@ -74,16 +76,13 @@ async def generate_moodboard(request: MoodboardRequest) -> Moodboard:
         case _:
             image_source_type = ImageSourceType.MOODBOARD
 
-    images = await ImagesService.get_images_from_source(
-        request.referenceId, image_source_type
-    )
-
     search_service = await AzureSearchService.create()
 
-    color_palette, styles, name = await asyncio.gather(
+    color_palette, styles, name, images = await asyncio.gather(
         search_service.get_color_palette(request),
         search_service.get_style_summary(request),
         get_moodboard_name(request),
+        ImagesService.get_images_from_source(request.referenceId, image_source_type),
     )
 
     asthetic_summary = generate_aesthetic_summary(color_palette, styles)
@@ -102,4 +101,4 @@ async def generate_moodboard(request: MoodboardRequest) -> Moodboard:
     moodboards_collection = db.get_collection("moodboards")
     await moodboards_collection.insert_one(moodboard.model_to_dict())
 
-    return moodboard
+    return moodboard, images
