@@ -375,7 +375,7 @@ async def get_image_collection_ids(image_id: str) -> List[str]:
     images_collection = db.get_collection("images")
 
     image = await images_collection.find_one(
-        {"image_id": image_id}, projection={"collection_ids": 1, "hash": 0}
+        {"image_id": image_id}, projection={"collection_ids": 1, "_id": 0}
     )
 
     if not image:
