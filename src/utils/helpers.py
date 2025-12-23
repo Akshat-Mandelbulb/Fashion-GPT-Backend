@@ -1,3 +1,4 @@
+import hashlib
 from typing import Any
 
 
@@ -26,3 +27,22 @@ def to_camel_case_dict(data: Any) -> Any:
         return [to_camel_case_dict(item) for item in data]
     else:
         return data
+
+
+def create_cryptographic_hash_of_string(string: str, algorithm="sha256") -> str | None:
+    """
+    Generates a hexadecimal cryptographic hash from image bytes.
+
+    Args:
+        image_bytes: The image data as a bytes object.
+        algorithm: The hashing algorithm to use (e.g., 'md5', 'sha256', 'sha512').
+
+    Returns:
+        The hash as a hexadecimal string.
+    """
+    try:
+        encoded_s = string.encode("utf-8")
+        hash_func = hashlib.sha256(encoded_s)
+        return hash_func.hexdigest()
+    except ValueError:
+        return None

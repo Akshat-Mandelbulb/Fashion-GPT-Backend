@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from typing import List, Optional, Tuple
 
 from database import get_db
@@ -14,8 +15,12 @@ from services.azure_search_service import AzureSearchService
 from services.collections_service import get_collection_name
 from services.conversation_service import get_conversation_title
 from services.images_service import ImagesService
+from utils.datetime import getCurrentEpochInUTC
 from utils.decorators import time_execution
 from utils.exceptions import ResourceNotFoundError
+from utils.helpers import create_cryptographic_hash_of_string
+
+logger = logging.getLogger(__name__)
 
 
 def generate_aesthetic_summary(
@@ -69,6 +74,9 @@ async def get_moodboard_name(request: MoodboardRequest) -> str:
 async def generate_moodboard(
     request: MoodboardRequest,
 ) -> Tuple[Moodboard, List[Image]]:
+    db = get_db()
+    moodboards_collection = db.get_collection("moodboards")
+
     match request.referenceType:
         case MoodboardReferenceType.COLLECTION:
             image_source_type = ImageSourceType.COLLECTION
@@ -77,16 +85,66 @@ async def generate_moodboard(
         case _:
             image_source_type = ImageSourceType.MOODBOARD
 
+    logger.info("Fetching images from source")
+    images_task = asyncio.create_task(
+        ImagesService.get_images_from_source(request.referenceId, image_source_type)
+    )
+
+    async def fetch_moodboard():
+        return await moodboards_collection.find_one(
+            filter={
+                "reference_id": request.referenceId,
+                "reference_type": request.referenceType.value,
+            }
+        )
+
+    logger.info("Fetching moodboard from database")
+    moodboard_task = asyncio.create_task(fetch_moodboard())
+
+    logger.info("Gathering results")
+    images, moodboard_document = await asyncio.gather(images_task, moodboard_task)
+
+    # Sort images to ensure deterministic hash
+    images.sort(key=lambda x: x.image_id)
+
+    image_id_string = "".join([img.image_id.replace("-", "") for img in images])
+    moodboard_hash = create_cryptographic_hash_of_string(image_id_string)
+
+    if moodboard_document:
+        moodboard = Moodboard.from_document(moodboard_document)
+
+        if moodboard.hash == moodboard_hash:
+            logger.info("Moodboard already exists")
+            return moodboard, images
+
     search_service = await AzureSearchService.create()
 
-    color_palette, styles, name, images = await asyncio.gather(
+    color_palette, styles, name = await asyncio.gather(
         search_service.get_color_palette(request),
         search_service.get_style_summary(request),
         get_moodboard_name(request),
-        ImagesService.get_images_from_source(request.referenceId, image_source_type),
     )
 
     asthetic_summary = generate_aesthetic_summary(color_palette, styles)
+
+    if moodboard_document:
+        moodboard = Moodboard.from_document(moodboard_document)
+
+        moodboard.hash = moodboard_hash
+        moodboard.color_palette = color_palette
+        moodboard.styles = styles
+        moodboard.aesthetics = asthetic_summary
+        moodboard.hash = moodboard_hash
+        moodboard.updated_at = getCurrentEpochInUTC()
+
+        logger.info("Updating moodboard")
+
+        await moodboards_collection.update_one(
+            filter={"moodboard_id": moodboard.get_id()},
+            update={"$set": moodboard.model_to_dict()},
+        )
+
+        return moodboard, images
 
     moodboard = Moodboard(
         name=name,
@@ -95,11 +153,9 @@ async def generate_moodboard(
         color_palette=color_palette,
         styles=styles,
         aesthetics=asthetic_summary,
+        hash=moodboard_hash,
     )
 
-    db = get_db()
-
-    moodboards_collection = db.get_collection("moodboards")
     await moodboards_collection.insert_one(moodboard.model_to_dict())
 
     return moodboard, images

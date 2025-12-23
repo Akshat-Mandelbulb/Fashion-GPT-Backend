@@ -46,6 +46,7 @@ class Moodboard(Document):
     color_palette = EmbeddedDocumentField(ColorPalette)
     styles = EmbeddedDocumentField(Styles)
     aesthetics = StringField()
+    hash = StringField(default=None)
     created_at = IntField(default=lambda: getCurrentEpochInUTC())
     updated_at = IntField(default=lambda: getCurrentEpochInUTC())
 
