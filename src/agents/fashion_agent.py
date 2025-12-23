@@ -27,24 +27,19 @@ class FashionAgent(BaseAgent):
     It encapsulates the search, summarization, and final generation steps.
     """
 
-    def __init__(
-        self, openai_service: AzureOpenAIService, conversation_id: Optional[str] = None
-    ):
-        """
-        Initializes the Fashion Agent with required services and context.
-        The conversation_id is used to filter documents in the shared Azure Search index.
-        """
-        self.openai_service = openai_service
-        self.conversation_id = conversation_id
+    openai_service: Optional[AzureOpenAIService] = None
+    conversation_id: Optional[str] = None
 
-        self.search_service: Optional[AzureSearchService] = None
-        self.storage_service: Optional[AzureStorageService] = None
+    search_service: Optional[AzureSearchService] = None
+    storage_service: Optional[AzureStorageService] = None
 
     @classmethod
     async def create(
         cls, openai_service: AzureOpenAIService, conversation_id: Optional[str] = None
     ) -> "FashionAgent":
-        self = cls(openai_service, conversation_id)
+        self = cls()
+        self.openai_service = openai_service
+        self.conversation_id = conversation_id
         self.search_service = await AzureSearchService.create()
         self.storage_service = await AzureStorageService.create()
 
@@ -71,6 +66,8 @@ class FashionAgent(BaseAgent):
             raise ValueError("Search service not initialized")
         if not self.storage_service:
             raise ValueError("Storage service not initialized")
+        if not self.openai_service:
+            raise ValueError("OpenAI service not initialized")
 
         try:
             search_results = await self.search_service.search(
@@ -190,6 +187,8 @@ class FashionAgent(BaseAgent):
         Handle fashion queries when no images are uploaded yet.
         (Logic extracted from original orchestrator.)
         """
+        if not self.openai_service:
+            raise ValueError("OpenAI service not initialized")
 
         messages: Iterable[ChatCompletionMessageParam] = [
             {

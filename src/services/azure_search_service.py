@@ -25,29 +25,32 @@ logger = logging.getLogger(__name__)
 
 
 class AzureSearchService:
-    def __init__(self):
-        self.credential: Optional[AzureKeyCredential] = None
-        self.index_client: Optional[SearchIndexClient] = None
-        self.search_client: Optional[SearchClient] = None
+    _instance: Optional["AzureSearchService"] = None
+    credential: Optional[AzureKeyCredential] = None
+    index_client: Optional[SearchIndexClient] = None
+    search_client: Optional[SearchClient] = None
 
     @classmethod
     async def create(cls) -> "AzureSearchService":
         """The actual async entry point."""
-        self = cls()
-        self.credential = AzureKeyCredential(Config.AZURE_SEARCH_ADMIN_KEY)
-        self.index_client = SearchIndexClient(
-            endpoint=Config.AZURE_SEARCH_ENDPOINT, credential=self.credential
+        if cls._instance:
+            return cls._instance
+
+        cls._instance = cls()
+        cls._instance.credential = AzureKeyCredential(Config.AZURE_SEARCH_ADMIN_KEY)
+        cls._instance.index_client = SearchIndexClient(
+            endpoint=Config.AZURE_SEARCH_ENDPOINT, credential=cls._instance.credential
         )
 
-        await self._ensure_index_exists(Config.AZURE_SEARCH_INDEX_NAME)
+        await cls._instance._ensure_index_exists(Config.AZURE_SEARCH_INDEX_NAME)
 
-        self.search_client = SearchClient(
+        cls._instance.search_client = SearchClient(
             endpoint=Config.AZURE_SEARCH_ENDPOINT,
             index_name=Config.AZURE_SEARCH_INDEX_NAME,
-            credential=self.credential,
+            credential=cls._instance.credential,
         )
 
-        return self
+        return cls._instance
 
     async def _ensure_index_exists(self, index_name: str):
         """Create search index if it doesn't exist or recreate if flag is set"""
