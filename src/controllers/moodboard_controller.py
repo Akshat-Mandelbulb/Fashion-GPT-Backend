@@ -24,3 +24,10 @@ class MoodboardController:
         }
 
         return jsonify({"success": True, "data": to_camel_case_dict(response_data)})
+
+    @staticmethod
+    async def get_moodboard_by_id(moodboard_id: str):
+        moodboard = await moodboard_service.get_moodboard_by_id(moodboard_id)
+        return jsonify(
+            {"success": True, "data": to_camel_case_dict(moodboard.model_to_dict())}
+        )

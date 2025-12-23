@@ -15,6 +15,7 @@ from services.collections_service import get_collection_name
 from services.conversation_service import get_conversation_title
 from services.images_service import ImagesService
 from utils.decorators import time_execution
+from utils.exceptions import ResourceNotFoundError
 
 
 def generate_aesthetic_summary(
@@ -32,19 +33,19 @@ def generate_aesthetic_summary(
         summary_parts.append(f"Primary Colors: {primary}")
 
     if style_summary.dominant_styles:
-        styles = ", ".join([s[0] for s in style_summary.dominant_styles[:2]])
+        styles = ", ".join([s for s in style_summary.dominant_styles[:2]])
         summary_parts.append(f"Style Direction: {styles}")
 
     if style_summary.fabrics:
-        fabrics = ", ".join([f[0] for f in style_summary.fabrics[:3]])
+        fabrics = ", ".join([f for f in style_summary.fabrics[:3]])
         summary_parts.append(f"Materials: {fabrics}")
 
     if style_summary.patterns:
-        patterns = ", ".join([p[0] for p in style_summary.patterns[:2]])
+        patterns = ", ".join([p for p in style_summary.patterns[:2]])
         summary_parts.append(f"Patterns: {patterns}")
 
     if style_summary.occasions:
-        occasions = ", ".join([o[0] for o in style_summary.occasions[:2]])
+        occasions = ", ".join([o for o in style_summary.occasions[:2]])
         summary_parts.append(f"Occasions: {occasions}")
 
     return " | ".join(summary_parts) if summary_parts else "Fashion collection"
@@ -102,3 +103,19 @@ async def generate_moodboard(
     await moodboards_collection.insert_one(moodboard.model_to_dict())
 
     return moodboard, images
+
+
+@time_execution
+async def get_moodboard_by_id(moodboard_id: str) -> Moodboard:
+    db = get_db()
+
+    moodboards_collection = db.get_collection("moodboards")
+
+    moodboard_document = await moodboards_collection.find_one(
+        filter={"moodboard_id": moodboard_id}, projection={"_id": 0}
+    )
+
+    if not moodboard_document:
+        raise ResourceNotFoundError(f"Moodbord was not found with id: {moodboard_id}")
+
+    return Moodboard.from_document(moodboard_document)
