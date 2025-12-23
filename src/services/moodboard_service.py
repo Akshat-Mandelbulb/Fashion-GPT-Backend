@@ -1,0 +1,105 @@
+import asyncio
+from typing import List, Optional
+
+from database import get_db
+from models.image_model import ImageSourceType
+from models.moodboard_model import (
+    ColorPalette,
+    Moodboard,
+    MoodboardReferenceType,
+    MoodboardRequest,
+    Styles,
+)
+from services.azure_search_service import AzureSearchService
+from services.collections_service import get_collection_name
+from services.conversation_service import get_conversation_title
+from services.images_service import ImagesService
+from utils.decorators import time_execution
+
+
+def generate_aesthetic_summary(
+    color_palette: ColorPalette, style_summary: Styles
+) -> str:
+    """Generate a text summary of the aesthetic direction"""
+    summary_parts: List[str] = []
+
+    if color_palette.dominant_colors:
+        colors = ", ".join(color_palette.dominant_colors[:3])
+        summary_parts.append(f"Color Palette: {colors}")
+
+    if color_palette.primary_colors:
+        primary = ", ".join(color_palette.primary_colors[:2])
+        summary_parts.append(f"Primary Colors: {primary}")
+
+    if style_summary.dominant_styles:
+        styles = ", ".join([s[0] for s in style_summary.dominant_styles[:2]])
+        summary_parts.append(f"Style Direction: {styles}")
+
+    if style_summary.fabrics:
+        fabrics = ", ".join([f[0] for f in style_summary.fabrics[:3]])
+        summary_parts.append(f"Materials: {fabrics}")
+
+    if style_summary.patterns:
+        patterns = ", ".join([p[0] for p in style_summary.patterns[:2]])
+        summary_parts.append(f"Patterns: {patterns}")
+
+    if style_summary.occasions:
+        occasions = ", ".join([o[0] for o in style_summary.occasions[:2]])
+        summary_parts.append(f"Occasions: {occasions}")
+
+    return " | ".join(summary_parts) if summary_parts else "Fashion collection"
+
+
+@time_execution
+async def get_moodboard_name(request: MoodboardRequest) -> str:
+    title: Optional[str] = None
+    if request.referenceType == MoodboardReferenceType.COLLECTION:
+        title = await get_collection_name(request.referenceId)
+    elif request.referenceType == MoodboardReferenceType.CONVERSATION:
+        title = await get_conversation_title(request.referenceId)
+
+    if not title:
+        return "Moodboard"
+
+    return title + " Moodboard"
+
+
+@time_execution
+async def generate_moodboard(request: MoodboardRequest) -> Moodboard:
+    match request.referenceType:
+        case MoodboardReferenceType.COLLECTION:
+            image_source_type = ImageSourceType.COLLECTION
+        case MoodboardReferenceType.CONVERSATION:
+            image_source_type = ImageSourceType.CONVERSATION
+        case _:
+            image_source_type = ImageSourceType.MOODBOARD
+
+    images = await ImagesService.get_images_from_source(
+        request.referenceId, image_source_type
+    )
+
+    search_service = await AzureSearchService.create()
+
+    color_palette, styles, name = await asyncio.gather(
+        search_service.get_color_palette(request),
+        search_service.get_style_summary(request),
+        get_moodboard_name(request),
+    )
+
+    asthetic_summary = generate_aesthetic_summary(color_palette, styles)
+
+    moodboard = Moodboard(
+        name=name,
+        reference_id=request.referenceId,
+        reference_type=request.referenceType,
+        color_palette=color_palette,
+        styles=styles,
+        aesthetics=asthetic_summary,
+    )
+
+    db = get_db()
+
+    moodboards_collection = db.get_collection("moodboards")
+    await moodboards_collection.insert_one(moodboard.model_to_dict())
+
+    return moodboard

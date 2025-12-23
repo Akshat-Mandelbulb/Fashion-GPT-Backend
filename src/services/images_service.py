@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from pymongo import UpdateOne
 from werkzeug.datastructures import FileStorage
@@ -16,6 +16,7 @@ from models.image_model import (
     Image,
     ImageMetadata,
     ImageProperties,
+    ImageSourceType,
 )
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
@@ -85,7 +86,10 @@ class ImagesService:
         # 1. Convert to WebP
         try:
             logger.info(f"   Converting image {filename} to WebP...")
-            file_data, image_properties = ImageProcessor.convert_to_webp(file_data)
+            # Offload CPU-bound conversion to thread
+            file_data, image_properties = await asyncio.to_thread(
+                ImageProcessor.optimize_image, file_data
+            )
             filename = filename.rsplit(".", 1)[0] + ".webp"
             logger.info(f"   Converted to WebP. New size: {len(file_data)} bytes")
         except Exception as e:
@@ -94,13 +98,11 @@ class ImagesService:
             )
 
         # 2. Upload to Azure Storage (Offload blocking IO)
-        storage_service = AzureStorageService()
+        storage_service = await AzureStorageService.create()
         logger.info(f"   Uploading image {filename} to Azure Storage...")
 
         # Run synchronous upload in a separate thread
-        image_id, blob_name = await asyncio.to_thread(
-            storage_service.upload_image, file_data, filename
-        )
+        image_id, blob_name = await storage_service.upload_image(file_data, filename)
 
         logger.info(
             f"✅ Image uploaded successfully. Image ID: {image_id}, Blob: {blob_name}"
@@ -117,9 +119,7 @@ class ImagesService:
 
         # Execute both tasks concurrently
         thumbnail_blobs, analysis = await asyncio.gather(
-            asyncio.to_thread(
-                storage_service.generate_and_upload_thumbnails, file_data, image_id
-            ),
+            storage_service.generate_and_upload_thumbnails(file_data, image_id),
             vision_service.analyze_fashion_image(sas_url),
         )
 
@@ -168,17 +168,14 @@ class ImagesService:
             hash=image_hash,
         )
 
-        search_service = AzureSearchService()
-
         # 4. Index in Azure Search (Background Task)
         # We don't want to wait for indexing to complete before returning the response
         async def _background_indexing():
             try:
+                search_service = await AzureSearchService.create()
                 logger.info("   Indexing document in Azure Search (Background)...")
-                await asyncio.to_thread(
-                    search_service.index_document,
-                    AiSearchImage.from_image_metadata(search_document),
-                )
+                ai_search_image = AiSearchImage.from_image_metadata(search_document)
+                await search_service.index_document(ai_search_image)
                 logger.info("✅ Document indexed successfully (Background)")
             except Exception as e:
                 logger.error(f"❌ Background indexing failed: {str(e)}", exc_info=True)
@@ -466,3 +463,69 @@ class ImagesService:
             for img_id, count in image_id_dict.items()
         ]
         await images_collection.bulk_write(operations)
+
+    @staticmethod
+    @time_execution
+    async def get_collection_images(collection_id: str) -> List[Image]:
+        db = get_db()
+
+        collections_collection = db.get_collection("collections")
+        images_collection = db.get_collection("images")
+
+        collection_exists = await collections_collection.find_one(
+            {"collection_id": collection_id}, projection={"_id": 1}
+        )
+
+        if not collection_exists:
+            raise ResourceNotFoundError()
+
+        query_filter = {"collection_ids": collection_id}
+
+        cursor = images_collection.find(query_filter).sort("uploaded_at", -1)
+
+        total_count, image_docs = await asyncio.gather(
+            images_collection.count_documents(query_filter),
+            cursor.to_list(),
+        )
+
+        if total_count == 0:
+            logger.info("No images found in this collection")
+            return []
+
+        images = [Image.from_document(doc) for doc in image_docs]
+
+        return images
+
+    @classmethod
+    @time_execution
+    async def get_conversation_images(cls, conversation_id: str) -> List[Image]:
+        db = get_db()
+
+        messages_collection = db.get_collection("messages")
+
+        messages_cursor = messages_collection.find(
+            filter={"conversation_id": conversation_id},
+            projection={"_id": 0, "images": 1},
+        )
+
+        images_set: Set[str] = set()
+
+        messages_list = await messages_cursor.to_list()
+
+        for msg in messages_list:
+            for img_id in msg["images"]:
+                images_set.add(img_id)
+
+        images = await cls.get_images_by_ids(list(images_set))
+
+        return images
+
+    @classmethod
+    @time_execution
+    async def get_images_from_source(
+        cls, source_id: str, source_type: ImageSourceType
+    ) -> List[Image]:
+        if source_type == ImageSourceType.COLLECTION:
+            return await cls.get_collection_images(source_id)
+
+        return await cls.get_conversation_images(source_id)
