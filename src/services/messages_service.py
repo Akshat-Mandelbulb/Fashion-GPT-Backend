@@ -154,7 +154,9 @@ async def add_conversation_message(
         )
 
     messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
-    await asyncio.gather(
+
+    # Perform updates concurrently with error handling
+    results = await asyncio.gather(
         ImagesService.update_reference_counts(update_image_reference_count),
         messages_collection.insert_many(
             message.model_to_dict() for message in [new_message, response_message]
@@ -162,7 +164,22 @@ async def add_conversation_message(
         conversation_collection.update_one(
             {"conversation_id": conversation_id}, update_conversation_ops
         ),
+        return_exceptions=True,  # Don't fail entire operation if one fails
     )
+
+    # Check results and log any errors
+    for i, result in enumerate(results):
+        if isinstance(result, Exception):
+            operation_names = [
+                "Image reference count update",
+                "Message insertion",
+                "Conversation update",
+            ]
+            logger.error(f"{operation_names[i]} failed: {str(result)}", exc_info=result)
+            # For critical operations like message insertion, you might want to rollback
+            if i == 1:  # Message insertion failed
+                raise Exception(f"Failed to save messages: {str(result)}")
+
     logger.info("Messages saved to database: ", response_message.model_to_dict())
 
     response: Tuple[MessageResponse, MessageResponse, Optional[Conversation]] = (

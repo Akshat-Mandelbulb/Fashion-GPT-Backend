@@ -19,16 +19,24 @@ class ImagesController:
     @time_execution
     async def get_image_by_id(image_id: str):
         """
-        Handle image upload request.
+        Handle image retrieval request by ID.
 
-        Extracts file and designer ID from request, delegates processing to ImagesService,
-        and returns the formatted response.
+        Args:
+            image_id: The ID of the image to retrieve
+
+        Returns:
+            JSON response with image data or error
         """
-        logger.info("📥 Received image upload request")
+        logger.info(f"📥 Received request to get image: {image_id}")
+
+        if not image_id or not image_id.strip():
+            from utils.exceptions import ValidationError
+
+            raise ValidationError("Image ID is required and cannot be empty")
 
         response = await ImagesService.get_image_by_id(image_id)
 
-        logger.info("📤 Sending successful response")
+        logger.info(f"📤 Successfully retrieved image: {image_id}")
         return jsonify(
             {"success": True, "data": to_camel_case_dict(response.model_to_dict())}
         )
