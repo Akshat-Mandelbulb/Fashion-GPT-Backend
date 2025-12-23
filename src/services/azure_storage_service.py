@@ -70,7 +70,6 @@ class AzureStorageService:
 
         try:
             logger.info(f"Converting image {filename} to WebP before upload...")
-            webp_data, _ = ImageProcessor.convert_to_webp(file_data)
 
             image_id = str(uuid.uuid4())
             blob_name = f"{image_id}.webp"
@@ -81,7 +80,7 @@ class AzureStorageService:
 
             content_settings = ContentSettings(content_type="image/webp")
             await blob_client.upload_blob(
-                webp_data, overwrite=True, content_settings=content_settings
+                file_data, overwrite=True, content_settings=content_settings
             )
 
             logger.info(f"Image uploaded as WebP: {blob_name}")
@@ -134,7 +133,7 @@ class AzureStorageService:
         """Generate SAS URL for a blob"""
         return SASTokenGenerator.generate_sas_url(blob_name, container, expiry_hours)
 
-    def delete_blob(self, blob_name: str, container: str) -> bool:
+    async def delete_blob(self, blob_name: str, container: str) -> bool:
         """Delete a blob from storage"""
         if not self.blob_service_client:
             raise ValueError("Blob service client not initialized")
@@ -143,7 +142,7 @@ class AzureStorageService:
             blob_client = self.blob_service_client.get_blob_client(
                 container=container, blob=blob_name
             )
-            blob_client.delete_blob()
+            await blob_client.delete_blob()
             logger.info(f"Blob deleted: {blob_name} from {container}")
             return True
         except Exception as e:

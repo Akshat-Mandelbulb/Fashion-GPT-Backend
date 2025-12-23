@@ -9,6 +9,13 @@ from typing_extensions import Self
 from utils.datetime import getCurrentEpochInUTC
 
 
+@final
+class ImageSourceType(Enum):
+    COLLECTION = "COLLECTION"
+    CONVERSATION = "CONVERSATION"
+    MOODBOARD = "MOODBOARD"
+
+
 @dataclass
 class ImageProperties:
     """A data class representing basic properties of an image."""

@@ -13,6 +13,12 @@ from azure.search.documents.indexes.models import (
 
 from config import Config
 from models.image_model import AiSearchImage
+from models.moodboard_model import (
+    ColorPalette,
+    MoodboardReferenceType,
+    MoodboardRequest,
+    Styles,
+)
 from utils.decorators import time_execution
 
 logger = logging.getLogger(__name__)
@@ -28,7 +34,6 @@ class AzureSearchService:
     async def create(cls) -> "AzureSearchService":
         """The actual async entry point."""
         self = cls()
-        # Perform async operations
         self.credential = AzureKeyCredential(Config.AZURE_SEARCH_ADMIN_KEY)
         self.index_client = SearchIndexClient(
             endpoint=Config.AZURE_SEARCH_ENDPOINT, credential=self.credential
@@ -59,16 +64,16 @@ class AzureSearchService:
                     and index_name == Config.AZURE_SEARCH_INDEX_NAME
                 ):
                     logger.info(f"Recreating index: {index_name}")
-                    self.index_client.delete_index(index_name)
-                    self.create_index(index_name)
+                    await self.index_client.delete_index(index_name)
+                    await self.create_index(index_name)
             else:
                 logger.info(f"Creating index: {index_name}")
-                self.create_index(index_name)
+                await self.create_index(index_name)
         except Exception as e:
             logger.error(f"Error ensuring index exists: {str(e)}", exc_info=True)
             raise e
 
-    def create_index(self, index_name: str):
+    async def create_index(self, index_name: str):
         """Create the fashion search index with rich metadata fields"""
         if not self.index_client:
             raise ValueError("Index client not initialized")
@@ -182,7 +187,7 @@ class AzureSearchService:
 
             index = SearchIndex(name=index_name, fields=fields)
 
-            self.index_client.create_index(index)
+            await self.index_client.create_index(index)
             logger.info(f"Index {index_name} created successfully.")
         except Exception as e:
             logger.error(f"Error creating index {index_name}: {str(e)}", exc_info=True)
@@ -204,9 +209,10 @@ class AzureSearchService:
     @time_execution
     async def search(
         self,
-        query_text: str,
+        query_text: Optional[str] = "*",
         designer_id: Optional[str] = None,
         conversation_id: Optional[str] = None,
+        collection_id: Optional[str] = None,
         top_k: int = 10,
     ) -> List[AiSearchImage]:
         """
@@ -221,13 +227,15 @@ class AzureSearchService:
                 filters.append(f"designer_id eq '{designer_id}'")
             if conversation_id:
                 filters.append(f"conversation_id eq '{conversation_id}'")
+            if collection_id:
+                filters.append(f"collection_id eq '{collection_id}'")
 
             search_filter = " and ".join(filters) if filters else None
 
             logger.info(f"Searching for '{query_text}' with filter: {search_filter}")
 
             results = await self.search_client.search(
-                search_text=query_text if query_text else "*",
+                search_text=query_text,
                 filter=search_filter,
                 top=top_k,
                 include_total_count=True,
@@ -257,3 +265,78 @@ class AzureSearchService:
         except Exception as e:
             logger.error(f"Error deleting document {image_id}: {str(e)}", exc_info=True)
             raise e
+
+    async def get_color_palette(self, request: MoodboardRequest) -> ColorPalette:
+        top_k = 100
+
+        if request.referenceType == MoodboardReferenceType.CONVERSATION:
+            results = await self.search(
+                conversation_id=request.referenceId, top_k=top_k
+            )
+        else:
+            results = await self.search(collection_id=request.referenceId, top_k=top_k)
+
+        all_colors = [
+            c
+            for doc in results
+            for c in doc.colors.split(",") + doc.primary_color.split(",")
+            if c
+        ]
+        all_primary_color = [
+            p for doc in results for p in doc.primary_color.split(",") if p
+        ]
+        all_shades = [s for doc in results for s in doc.shade.split(",") if s]
+
+        def get_top(items, n):
+            counts = {x: items.count(x) for x in set(items)}
+            return sorted(counts.items(), key=lambda x: x[1], reverse=True)[:n]
+
+        top_colors = get_top(all_colors, 10)
+
+        palette = ColorPalette(
+            dominant_colors=[c[0] for c in top_colors if c[0]],
+            primary_colors=[p[0] for p in get_top(all_primary_color, 5) if p[0]],
+            shades=[s[0] for s in get_top(all_shades, 5) if s[0]],
+            color_distribution=dict(top_colors),
+        )
+
+        return palette
+
+    async def get_style_summary(self, request: MoodboardRequest) -> Styles:
+        top_k = 100
+
+        if request.referenceType == MoodboardReferenceType.CONVERSATION:
+            results = await self.search(
+                conversation_id=request.referenceId, top_k=top_k
+            )
+        else:
+            results = await self.search(collection_id=request.referenceId, top_k=top_k)
+
+        def top5(items):
+            counts = {x: items.count(x) for x in set(items)}
+            return [
+                k
+                for k, v in sorted(counts.items(), key=lambda x: x[1], reverse=True)[:5]
+                if k
+            ]
+
+        # Flatten all attributes across results
+        all_styles = [s for d in results for s in d.style.split(",")]
+        all_fabrics = [
+            f
+            for d in results
+            for f in (d.fabric.split(",") + d.material.split(","))
+            if f
+        ]
+        all_patterns = [p for d in results for p in d.pattern.split(",") if p]
+        all_occasions = [o for d in results for o in d.occasion.split(",") if o]
+
+        styles = Styles(
+            dominant_styles=top5(all_styles),
+            fabrics=top5(all_fabrics),
+            patterns=top5(all_patterns),
+            occasions=top5(all_occasions),
+            total_items=len(results),
+        )
+
+        return styles

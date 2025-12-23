@@ -28,7 +28,7 @@ def init_db() -> AsyncIOMotorDatabase:
             # Connect to MongoDB using the URI
             client = AsyncIOMotorClient(Config.MONGO_URI)
             # Assign the specific database
-            db = client.get_database()
+            db = client.get_database(Config.MONGO_DB_NAME)
             logger.info("MongoDB connection successful.")
         except Exception as e:
             logger.error(f"Error connecting to MongoDB: {e}", exc_info=True)

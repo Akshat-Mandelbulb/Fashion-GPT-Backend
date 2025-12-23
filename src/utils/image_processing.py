@@ -55,46 +55,8 @@ class ImageProcessor:
             raise ValueError(f"Failed to generate thumbnails: {str(e)}")
 
     @staticmethod
-    def optimize_image(image_data: bytes, max_size_mb: int = 2) -> bytes:
-        """
-        Optimize image to reduce file size while maintaining quality
-
-        Args:
-            image_data: Original image as bytes
-            max_size_mb: Maximum file size in MB
-
-        Returns:
-            Optimized image as bytes
-        """
-        try:
-            image: Image.Image = Image.open(BytesIO(image_data))
-
-            if image.mode in ("RGBA", "LA", "P"):
-                image = image.convert("RGB")
-
-            buffer = BytesIO()
-            quality = 90
-
-            while quality > 50:
-                buffer.seek(0)
-                buffer.truncate()
-                image.save(buffer, format="WEBP", quality=quality, optimize=True)
-
-                if buffer.tell() <= max_size_mb * 1024 * 1024:
-                    break
-
-                quality -= 5
-
-            logger.info(f"Optimized image. Final quality: {quality}")
-            return buffer.getvalue()
-
-        except Exception as e:
-            logger.error(f"Failed to optimize image: {str(e)}", exc_info=True)
-            raise ValueError(f"Failed to optimize image: {str(e)}")
-
-    @staticmethod
-    def convert_to_webp(
-        image_data: bytes, quality: int = 80
+    def optimize_image(
+        image_data: bytes, quality: int = 80, max_size_mb: int = 2
     ) -> Tuple[bytes, ImageProperties]:
         """
         Convert image to WebP format
@@ -115,7 +77,17 @@ class ImageProcessor:
                 image = image.convert("RGB")
 
             buffer = BytesIO()
-            image.save(buffer, format="WEBP", quality=quality, optimize=True)
+            quality = 90
+
+            while quality > 50:
+                buffer.seek(0)
+                buffer.truncate()
+                image.save(buffer, format="WEBP", quality=quality, optimize=True)
+
+                if buffer.tell() <= max_size_mb * 1024 * 1024:
+                    break
+
+                quality -= 5
 
             height = image.height
             width = image.width

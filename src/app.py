@@ -6,6 +6,7 @@ from database import close_db, init_db
 from routes.collections_routes import collection_bp
 from routes.conversations_routes import conversation_bp
 from routes.images_routes import images_bp
+from routes.moodboard_routes import moodboard_bp
 from utils.constants import ErrorCodes
 from utils.exceptions import AppError
 from utils.logger_config import setup_logger
@@ -45,6 +46,7 @@ def create_app() -> Quart:
     api_v1.register_blueprint(conversation_bp)
     api_v1.register_blueprint(images_bp)
     api_v1.register_blueprint(collection_bp)
+    api_v1.register_blueprint(moodboard_bp)
 
     app.register_blueprint(api_v1)
     logger.info("Blueprints registered.")
