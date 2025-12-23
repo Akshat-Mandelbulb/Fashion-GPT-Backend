@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from typing import List, Optional, Tuple
+from typing import List, Optional, Tuple, cast
 
 from motor.motor_asyncio import AsyncIOMotorCollection
 
@@ -139,3 +139,19 @@ async def delete_conversation(conversation_id: str) -> bool:
 
     logger.info(f"Deleted conversation record: {conversation_id}")
     return True
+
+
+@time_execution
+async def get_conversation_title(conversation_id: str) -> Optional[str]:
+    db = get_db()
+
+    conversations_collection = db.get_collection("conversations")
+
+    conversation = await conversations_collection.find_one(
+        filter={"conversation_id": conversation_id}, projection={"title": 1, "_id": 0}
+    )
+
+    if not conversation:
+        return None
+
+    return cast(str, conversation["title"])

@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from pymongo import UpdateOne
 from werkzeug.datastructures import FileStorage
@@ -16,6 +16,7 @@ from models.image_model import (
     Image,
     ImageMetadata,
     ImageProperties,
+    ImageSourceType,
 )
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
@@ -85,7 +86,10 @@ class ImagesService:
         # 1. Convert to WebP
         try:
             logger.info(f"   Converting image {filename} to WebP...")
-            file_data, image_properties = ImageProcessor.convert_to_webp(file_data)
+            # Offload CPU-bound conversion to thread
+            file_data, image_properties = await asyncio.to_thread(
+                ImageProcessor.optimize_image, file_data
+            )
             filename = filename.rsplit(".", 1)[0] + ".webp"
             logger.info(f"   Converted to WebP. New size: {len(file_data)} bytes")
         except Exception as e:
@@ -94,13 +98,11 @@ class ImagesService:
             )
 
         # 2. Upload to Azure Storage (Offload blocking IO)
-        storage_service = AzureStorageService()
+        storage_service = await AzureStorageService.create()
         logger.info(f"   Uploading image {filename} to Azure Storage...")
 
         # Run synchronous upload in a separate thread
-        image_id, blob_name = await asyncio.to_thread(
-            storage_service.upload_image, file_data, filename
-        )
+        image_id, blob_name = await storage_service.upload_image(file_data, filename)
 
         logger.info(
             f"✅ Image uploaded successfully. Image ID: {image_id}, Blob: {blob_name}"
@@ -117,9 +119,7 @@ class ImagesService:
 
         # Execute both tasks concurrently
         thumbnail_blobs, analysis = await asyncio.gather(
-            asyncio.to_thread(
-                storage_service.generate_and_upload_thumbnails, file_data, image_id
-            ),
+            storage_service.generate_and_upload_thumbnails(file_data, image_id),
             vision_service.analyze_fashion_image(sas_url),
         )
 
@@ -168,17 +168,15 @@ class ImagesService:
             hash=image_hash,
         )
 
-        search_service = AzureSearchService()
-
         # 4. Index in Azure Search (Background Task)
+        search_service = await AzureSearchService.create()
+
         # We don't want to wait for indexing to complete before returning the response
         async def _background_indexing():
             try:
                 logger.info("   Indexing document in Azure Search (Background)...")
-                await asyncio.to_thread(
-                    search_service.index_document,
-                    AiSearchImage.from_image_metadata(search_document),
-                )
+                ai_search_image = AiSearchImage.from_image_metadata(search_document)
+                await search_service.index_document(ai_search_image)
                 logger.info("✅ Document indexed successfully (Background)")
             except Exception as e:
                 logger.error(f"❌ Background indexing failed: {str(e)}", exc_info=True)
@@ -448,6 +446,63 @@ class ImagesService:
 
         return results
 
+    @classmethod
+    async def ensure_fresh_images(cls, images: List[Image]) -> List[Image]:
+        """
+        Takes a list of images, checks their expiry, and ensures that all images have valid SAS tokens.
+        If an image's token is expired or about to expire, it refetches the image (which regenerates the token).
+        The returned list maintains the original order of the input images.
+
+        Args:
+            images: List of Image objects.
+
+        Returns:
+            List[Image]: List of Image objects with valid tokens, in the same order.
+        """
+        if not images:
+            return []
+
+        expired_indices: List[int] = []
+        expired_image_ids: List[str] = []
+
+        # 1. Identify expired images
+        for idx, img in enumerate(images):
+            # Check if expiry is present and valid. logic: is_epoch_in_future returns False if expired.
+            # We treat None expiry as expired/invalid to be safe, or if it's in the past.
+            if not img.expiry or not is_epoch_in_future(img.expiry):
+                expired_indices.append(idx)
+                expired_image_ids.append(img.image_id)
+
+        # Optimization: If no images are expired, return original list immediately
+        if not expired_image_ids:
+            return images
+
+        logger.info(
+            f"ensure_fresh_images: Refetching {len(expired_image_ids)} expired images out of {len(images)}."
+        )
+
+        # 2. Batch fetch refreshed images
+        refreshed_images_list = await cls.get_images_by_ids(expired_image_ids)
+        refreshed_map = {img.image_id: img for img in refreshed_images_list}
+
+        # 3. Reconstruct the list preserving order
+        # We start with a shallow copy of the original list to modify it
+        result_images = list(images)
+
+        for idx, old_img in zip(expired_indices, [images[i] for i in expired_indices]):
+            # If we successfully fetched the fresh image, replace it
+            if old_img.image_id in refreshed_map:
+                result_images[idx] = refreshed_map[old_img.image_id]
+            else:
+                # Fallback: keep the old one (or could remove it?)
+                # Keeping the old one is safer than crashing or shrinking the list unexpectedly,
+                # ensuring the length matches.
+                logger.warning(
+                    f"ensure_fresh_images: Could not refresh image {old_img.image_id}. Keeping original."
+                )
+
+        return result_images
+
     @staticmethod
     async def update_reference_counts(
         image_id_dict: dict[str, int], increment: bool = True
@@ -466,3 +521,71 @@ class ImagesService:
             for img_id, count in image_id_dict.items()
         ]
         await images_collection.bulk_write(operations)
+
+    @classmethod
+    @time_execution
+    async def get_collection_images(cls, collection_id: str) -> List[Image]:
+        db = get_db()
+
+        collections_collection = db.get_collection("collections")
+        images_collection = db.get_collection("images")
+
+        collection_exists = await collections_collection.find_one(
+            {"collection_id": collection_id}, projection={"_id": 1}
+        )
+
+        if not collection_exists:
+            raise ResourceNotFoundError()
+
+        query_filter = {"collection_ids": collection_id}
+
+        cursor = images_collection.find(query_filter).sort("uploaded_at", -1)
+
+        total_count, image_docs = await asyncio.gather(
+            images_collection.count_documents(query_filter),
+            cursor.to_list(),
+        )
+
+        if total_count == 0:
+            logger.info("No images found in this collection")
+            return []
+
+        images = await cls.ensure_fresh_images(
+            [Image.from_document(doc) for doc in image_docs]
+        )
+
+        return images
+
+    @classmethod
+    @time_execution
+    async def get_conversation_images(cls, conversation_id: str) -> List[Image]:
+        db = get_db()
+
+        messages_collection = db.get_collection("messages")
+
+        messages_cursor = messages_collection.find(
+            filter={"conversation_id": conversation_id},
+            projection={"_id": 0, "images": 1},
+        )
+
+        images_set: Set[str] = set()
+
+        messages_list = await messages_cursor.to_list()
+
+        for msg in messages_list:
+            for img_id in msg["images"]:
+                images_set.add(img_id)
+
+        images = await cls.get_images_by_ids(list(images_set))
+
+        return images
+
+    @classmethod
+    @time_execution
+    async def get_images_from_source(
+        cls, source_id: str, source_type: ImageSourceType
+    ) -> List[Image]:
+        if source_type == ImageSourceType.COLLECTION:
+            return await cls.get_collection_images(source_id)
+
+        return await cls.get_conversation_images(source_id)

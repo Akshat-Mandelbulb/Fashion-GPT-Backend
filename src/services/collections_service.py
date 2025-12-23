@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, cast
 
 from werkzeug.datastructures import FileStorage
 
@@ -386,3 +386,19 @@ async def get_image_collection_ids(image_id: str) -> List[str]:
     raw_ids: List[str] = image.get("collection_ids", [])
 
     return raw_ids
+
+
+@time_execution
+async def get_collection_name(collection_id: str) -> Optional[str]:
+    db = get_db()
+
+    collections_collection = db.get_collection("collections")
+
+    collection = await collections_collection.find_one(
+        filter={"collection_id": collection_id}, projection={"name": 1, "_id": 0}
+    )
+
+    if not collection:
+        return None
+
+    return cast(str, collection["name"])
