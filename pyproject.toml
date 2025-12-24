@@ -1,34 +1,35 @@
-[project]
+[tool.poetry]
 name = "fashion-gpt-backend"
 version = "0.0.1"
 description = "Backend for Fashion GPT application"
-dependencies = [
-    "mypy==1.19.0",
-    "pre-commit==4.5.0",
-    "python-dotenv==1.0.0",
-    "pydantic==2.12.5",
-    "Flask==3.0.0",
-    "flask-cors==4.0.0",
-    "asgiref==3.11.0",
-    "types-Flask-Cors==6.0.0.20250809",
-    "Flask-PyMongo==3.0.1",
-    "mongoengine==0.29.1",
-    "mongo-types==0.15.1",
-    "pytest==9.0.1",
-    "azure-search-documents==11.6.0",
-    "azure-storage-blob==12.27.1",
-    "openai==2.8.1",
-    "pillow==12.0.0",
-    "motor==3.7.1",
-    "quart==0.20.0",
-    "quart-cors==0.8.0",
-    "uvicorn==0.38.0",
-    "pytest-asyncio==1.3.0",
-    "autoflake==2.3.1",
-    "imagehash===4.3.2",
-    "aiohttp==3.13.2",
-]
-requires-python = ">=3.10"
+authors = ["Your Name <your.email@example.com>"]
+
+[tool.poetry.dependencies]
+python = "^3.10"
+mypy = "1.19.0"
+pre-commit = "4.5.0"
+python-dotenv = "1.0.0"
+pydantic = "2.12.5"
+Flask = "3.0.0"
+flask-cors = "4.0.0"
+asgiref = "3.11.0"
+types-Flask-Cors = "6.0.0.20250809"
+Flask-PyMongo = "3.0.1"
+mongoengine = "0.29.1"
+mongo-types = "0.15.1"
+pytest = "9.0.1"
+azure-search-documents = "11.6.0"
+azure-storage-blob = "12.27.1"
+openai = "2.8.1"
+pillow = "12.0.0"
+motor = "3.7.1"
+quart = "0.20.0"
+quart-cors = "0.8.0"
+uvicorn = "0.38.0"
+pytest-asyncio = "1.3.0"
+autoflake = "2.3.1"
+imagehash = "4.3.2"
+aiohttp = "3.13.2"
 
 [tool.mypy]
 mypy_path = "src"
@@ -42,3 +43,7 @@ disable_error_code = [
     "type-arg",
     "untyped-decorator",
 ]
+
+[build-system]
+requires = ["poetry-core>=1.0.0"]
+build-backend = "poetry.core.masonry.api"
