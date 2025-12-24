@@ -36,12 +36,7 @@ class Config:
 
     AZURE_FUNCTION_URL: str = os.environ.get("AZURE_FUNCTION_URL") or ""
 
-    # Timeout and Retry Configuration
-    AZURE_CLIENT_TIMEOUT: float = 120.0  # 2 minutes timeout for Azure SDK clients
-    AZURE_CLIENT_MAX_RETRIES: int = 3  # Maximum retries for transient failures
-    HTTP_REQUEST_TIMEOUT: float = 120.0  # HTTP request timeout
-    MAX_FILE_UPLOAD_SIZE: int = 10 * 1024 * 1024  # 10MB max file size
-    MAX_FILES_PER_REQUEST: int = 10  # Maximum files per upload request
+    MAX_CONTENT_LENGTH: int = 100 * 1024 * 1024  # 100MB max content length
 
     # MongoDB Configuration
     USE_LOCAL_MONGO: bool = os.environ.get("MONGO_LOCAL", "True").lower() == "true"
