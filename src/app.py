@@ -81,6 +81,17 @@ def create_app() -> Quart:
     app.register_blueprint(api_v1)
     logger.info("Blueprints registered.")
 
+    # --- Health Check Endpoint ---
+    @app.route("/health")
+    async def health_check():
+        """Health check endpoint for Azure App Service"""
+        from datetime import datetime
+
+        return (
+            jsonify({"status": "healthy", "timestamp": datetime.utcnow().isoformat()}),
+            200,
+        )
+
     # --- Error Handlers ---
     @app.errorhandler(AppError)
     async def handle_app_error(error):
