@@ -3,6 +3,7 @@ name = "fashion-gpt-backend"
 version = "0.0.1"
 description = "Backend for Fashion GPT application"
 authors = ["Your Name <your.email@example.com>"]
+packages = [{include = "src"}]
 
 [tool.poetry.dependencies]
 python = "^3.10"
