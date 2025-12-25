@@ -7,23 +7,23 @@
 
 2. **Set up Virtual Environment**
 
-   ```bash
-   python -m venv venv
+    ```bash
+    python -m venv venv
 
-   # Windows
-   .\venv\Scripts\activate
+    # Windows
+    .\venv\Scripts\activate
 
-   # Linux / macOS
-   source venv/bin/activate
-   ```
+    # Linux / macOS
+    source venv/bin/activate
+    ```
 
 3. **Install Dependencies**
 
-   ```bash
-   pip install -e .
-   ```
+    ```bash
+    pip install -r requirements.txt
+    ```
 
 4. **Run Server**
-   ```bash
-   uvicorn src.app:app --reload --port 8000
-   ```
+    ```bash
+    uvicorn main:app --reload --port 8000
+    ```
