@@ -1,4 +1,6 @@
-from quart import Blueprint, Quart, jsonify
+from typing import Tuple
+
+from quart import Blueprint, Quart, Response, jsonify
 from quart_cors import cors
 
 from config import Config
@@ -80,6 +82,33 @@ def create_app() -> Quart:
 
     app.register_blueprint(api_v1)
     logger.info("Blueprints registered.")
+
+    # --- Root Endpoint ---
+    @app.route("/")
+    async def root() -> Tuple[Response, int]:
+        """Root endpoint for basic connectivity testing"""
+        return (
+            jsonify(
+                {
+                    "message": "Fashion GPT Backend API",
+                    "version": "1.0.0",
+                    "status": "running",
+                    "endpoints": {"health": "/health", "api": "/api"},
+                }
+            ),
+            200,
+        )
+
+    # --- Health Check Endpoint ---
+    @app.route("/health")
+    async def health_check() -> Tuple[Response, int]:
+        """Health check endpoint for Azure App Service"""
+        from datetime import datetime
+
+        return (
+            jsonify({"status": "healthy", "timestamp": datetime.utcnow().isoformat()}),
+            200,
+        )
 
     # --- Error Handlers ---
     @app.errorhandler(AppError)
