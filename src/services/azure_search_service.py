@@ -61,15 +61,7 @@ class AzureSearchService:
             list_indexes = self.index_client.list_indexes()
             existing_indexes = [index.name async for index in list_indexes]
 
-            if index_name in existing_indexes:
-                if (
-                    Config.AZURE_SEARCH_RECREATE_INDEX
-                    and index_name == Config.AZURE_SEARCH_INDEX_NAME
-                ):
-                    logger.info(f"Recreating index: {index_name}")
-                    await self.index_client.delete_index(index_name)
-                    await self.create_index(index_name)
-            else:
+            if index_name not in existing_indexes:
                 logger.info(f"Creating index: {index_name}")
                 await self.create_index(index_name)
         except Exception as e:
