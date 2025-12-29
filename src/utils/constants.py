@@ -2,6 +2,10 @@
 This module contains constants for error codes and error messages used throughout the application.
 """
 
+from config import Config
+
+IS_PRODUCTION = Config.ENVIRONMENT == "production"
+
 
 class ErrorCodes:
     """
