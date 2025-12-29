@@ -9,7 +9,7 @@ from routes.collections_routes import collection_bp
 from routes.conversations_routes import conversation_bp
 from routes.images_routes import images_bp
 from routes.moodboard_routes import moodboard_bp
-from utils.constants import ErrorCodes
+from utils.constants import IS_PRODUCTION, ErrorCodes
 from utils.exceptions import AppError
 from utils.logger_config import setup_logger
 
@@ -141,4 +141,4 @@ app = create_app()
 
 if __name__ == "__main__":
     # For debugging directly
-    app.run(port=Config.PORT, debug=True)
+    app.run(port=Config.PORT, debug=not IS_PRODUCTION)
