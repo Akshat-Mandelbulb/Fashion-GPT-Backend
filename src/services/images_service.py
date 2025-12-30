@@ -599,3 +599,26 @@ class ImagesService:
             return await cls.get_collection_images(source_id)
 
         return await cls.get_conversation_images(source_id)
+
+    @classmethod
+    @time_execution
+    async def get_images_map_by_ids(cls, image_ids: List[str]) -> Dict[str, Image]:
+        """
+        Get a map of image ID to Image object for a list of image IDs.
+        Handles checking for image expiry and refreshing if needed.
+
+        Args:
+            image_ids: List of image IDs to retrieve.
+
+        Returns:
+            Dict[str, Image]: Dictionary mapping image ID to Image object.
+        """
+        if not image_ids:
+            return {}
+
+        # Remove duplicates
+        unique_ids = list(set(image_ids))
+
+        images = await cls.get_images_by_ids(unique_ids)
+
+        return {img.image_id: img for img in images}

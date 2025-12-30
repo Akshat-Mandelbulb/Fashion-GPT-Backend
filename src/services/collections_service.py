@@ -97,17 +97,14 @@ async def get_collections(
     ]
 
     # Fetch all cover images using ImagesService to handle expiry
-    images_list: List[Image] = []
+    images_map: Dict[str, Image] = {}
     if cover_image_ids:
-        images_list = await ImagesService.get_images_by_ids(cover_image_ids)
-
-    # Create a map of image_id -> image_dict
-    images_map = {img.image_id: img.model_to_dict() for img in images_list}
+        images_map = await ImagesService.get_images_map_by_ids(cover_image_ids)
 
     collection_response_list = []
     for doc in documents:
         collection_model = Collection.from_document(doc)
-        cover_image_data = None
+        cover_image_data: Optional[Image] = None
 
         if (
             collection_model.cover_image_id
@@ -120,7 +117,9 @@ async def get_collections(
                 **collection_model.model_to_dict(
                     ignore_keys=["cover_image_id", "is_custom_cover_image", "_id"]
                 ),
-                cover_image=cover_image_data,
+                cover_image=(
+                    cover_image_data.model_to_dict() if cover_image_data else None
+                ),
             )
         )
 
