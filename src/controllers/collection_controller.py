@@ -73,7 +73,7 @@ class CollectionsController:
             "size": len(collections),
             "limit": limit,
             "offset": offset,
-            "results": [collection.model_to_dict() for collection in collections],
+            "results": [collection.model_dump() for collection in collections],
         }
 
         return (
@@ -106,7 +106,7 @@ class CollectionsController:
             jsonify(
                 {
                     "success": True,
-                    "data": to_camel_case_dict(collection.model_to_dict()),
+                    "data": to_camel_case_dict(collection.model_dump()),
                 }
             ),
             200,
