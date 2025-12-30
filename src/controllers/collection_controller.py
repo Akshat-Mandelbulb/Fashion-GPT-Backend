@@ -37,7 +37,7 @@ class CollectionsController:
             jsonify(
                 {
                     "success": True,
-                    "data": to_camel_case_dict(new_collection.model_to_dict()),
+                    "data": to_camel_case_dict(new_collection.model_dump(mode="json")),
                 }
             ),
             201,

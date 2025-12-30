@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional, Tuple, cast
 from werkzeug.datastructures import FileStorage
 
 from database import get_db
-from models.collections_model import Collection
+from models.collections_model import Collection, CollectionResponse
 from models.image_model import Image
 from services.images_service import ImagesService
 from utils.constants import ErrorMessages
@@ -21,7 +21,7 @@ async def create_collection(
     user_id: str,
     collection_description: Optional[str] = None,
     cover_image: Optional[FileStorage] = None,
-) -> Collection:
+) -> CollectionResponse:
     db = get_db()
 
     collection_collection = db.get_collection("collections")
@@ -33,21 +33,21 @@ async def create_collection(
     )
 
     cover_image_id: Optional[str] = None
+    cover_image_response: Optional[Image] = None
 
     if (
         cover_image
         and cover_image.content_type
         and cover_image.content_type.startswith("image/")
     ):
-        file_data = cover_image.read()
-
-        image = await ImagesService._process_single_image_logic(
-            file_data=file_data,
-            filename=cover_image.filename or "",
-            designer_id=user_id,
-            collection_id=str(new_collection.collection_id),
+        upload_response = await ImagesService.upload_and_analyse_images(
+            files=[cover_image]
         )
-        cover_image_id = image.image_id
+        upload_result = upload_response.results[0]
+
+        if upload_result.image:
+            cover_image_id = upload_result.image.image_id
+            cover_image_response = upload_result.image
 
     if cover_image_id:
         new_collection.cover_image_id = cover_image_id
@@ -56,7 +56,16 @@ async def create_collection(
     await collection_collection.insert_one(new_collection.model_to_dict())
     logger.info(f"Created new collection: {new_collection.get_id()}")
 
-    return new_collection
+    new_collection_response = CollectionResponse(
+        **new_collection.model_to_dict(
+            ignore_keys=["cover_image_id", "is_custom_cover_image", "_id"]
+        ),
+        cover_image=(
+            cover_image_response.model_to_dict() if cover_image_response else None
+        ),
+    )
+
+    return new_collection_response
 
 
 @time_execution
