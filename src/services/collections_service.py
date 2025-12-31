@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional, Tuple, cast
 from werkzeug.datastructures import FileStorage
 
 from database import get_db
-from models.collections_model import Collection
+from models.collections_model import Collection, CollectionResponse
 from models.image_model import Image
 from services.images_service import ImagesService
 from utils.constants import ErrorMessages
@@ -21,7 +21,7 @@ async def create_collection(
     user_id: str,
     collection_description: Optional[str] = None,
     cover_image: Optional[FileStorage] = None,
-) -> Collection:
+) -> CollectionResponse:
     db = get_db()
 
     collection_collection = db.get_collection("collections")
@@ -33,21 +33,21 @@ async def create_collection(
     )
 
     cover_image_id: Optional[str] = None
+    cover_image_response: Optional[Image] = None
 
     if (
         cover_image
         and cover_image.content_type
         and cover_image.content_type.startswith("image/")
     ):
-        file_data = cover_image.read()
-
-        image = await ImagesService._process_single_image_logic(
-            file_data=file_data,
-            filename=cover_image.filename or "",
-            designer_id=user_id,
-            collection_id=str(new_collection.collection_id),
+        upload_response = await ImagesService.upload_and_analyse_images(
+            files=[cover_image]
         )
-        cover_image_id = image.image_id
+        upload_result = upload_response.results[0]
+
+        if upload_result.image:
+            cover_image_id = upload_result.image.image_id
+            cover_image_response = upload_result.image
 
     if cover_image_id:
         new_collection.cover_image_id = cover_image_id
@@ -56,18 +56,28 @@ async def create_collection(
     await collection_collection.insert_one(new_collection.model_to_dict())
     logger.info(f"Created new collection: {new_collection.get_id()}")
 
-    return new_collection
+    new_collection_response = CollectionResponse(
+        **new_collection.model_to_dict(
+            ignore_keys=["cover_image_id", "is_custom_cover_image", "_id"]
+        ),
+        cover_image=(
+            cover_image_response.model_to_dict() if cover_image_response else None
+        ),
+    )
+
+    return new_collection_response
 
 
 @time_execution
-async def get_collections(limit: int, offset: int) -> Tuple[List[Collection], int]:
+async def get_collections(
+    limit: int, offset: int
+) -> Tuple[List[CollectionResponse], int]:
     db = get_db()
-
     collection_collection = db.get_collection("collections")
+    images_collection = db.get_collection("images")
 
     num_of_documents = await collection_collection.count_documents({})
 
-    # If there are no documents
     if num_of_documents == 0:
         logger.info("No collections found")
         return [], 0
@@ -79,15 +89,45 @@ async def get_collections(limit: int, offset: int) -> Tuple[List[Collection], in
         return [], 0
 
     cursor = collection_collection.find(skip=offset, limit=limit).sort("updated_at", -1)
-
     documents = await cursor.to_list(length=limit)
-    collection_list = [Collection.from_document(doc) for doc in documents]
 
-    return collection_list, num_of_documents
+    # Collect all cover_image_ids
+    cover_image_ids = [
+        doc.get("cover_image_id") for doc in documents if doc.get("cover_image_id")
+    ]
+
+    # Fetch all cover images using ImagesService to handle expiry
+    images_map: Dict[str, Image] = {}
+    if cover_image_ids:
+        images_map = await ImagesService.get_images_map_by_ids(cover_image_ids)
+
+    collection_response_list = []
+    for doc in documents:
+        collection_model = Collection.from_document(doc)
+        cover_image_data: Optional[Image] = None
+
+        if (
+            collection_model.cover_image_id
+            and collection_model.cover_image_id in images_map
+        ):
+            cover_image_data = images_map[collection_model.cover_image_id]
+
+        collection_response_list.append(
+            CollectionResponse(
+                **collection_model.model_to_dict(
+                    ignore_keys=["cover_image_id", "is_custom_cover_image", "_id"]
+                ),
+                cover_image=(
+                    cover_image_data.model_to_dict() if cover_image_data else None
+                ),
+            )
+        )
+
+    return collection_response_list, num_of_documents
 
 
 @time_execution
-async def get_collection_by_id(collection_id: str) -> Collection:
+async def get_collection_by_id(collection_id: str) -> CollectionResponse:
     """
     Retrieves a specific collection by its ID.
 
@@ -95,7 +135,7 @@ async def get_collection_by_id(collection_id: str) -> Collection:
         collection_id (str): The ID of the collection.
 
     Returns:
-        Collection: The collection object.
+        CollectionResponse: The collection response object.
     """
     db = get_db()
     collection_collection = db.get_collection("collections")
@@ -103,7 +143,19 @@ async def get_collection_by_id(collection_id: str) -> Collection:
     document = await collection_collection.find_one({"collection_id": collection_id})
 
     if document:
-        return Collection.from_document(document)
+        collection_model = Collection.from_document(document)
+        cover_image_data = None
+
+        if collection_model.cover_image_id:
+            image = await ImagesService.get_image_by_id(collection_model.cover_image_id)
+            cover_image_data = image.model_to_dict()
+
+        return CollectionResponse(
+            **collection_model.model_to_dict(
+                ignore_keys=["cover_image_id", "is_custom_cover_image", "_id"]
+            ),
+            cover_image=cover_image_data,
+        )
 
     logger.warning(f"Collection not found: {collection_id}")
     raise ResourceNotFoundError(

@@ -10,7 +10,7 @@ from werkzeug.datastructures import FileStorage
 from agents.summarizer_agent import SummarizerAgent
 from database import get_db
 from models.conversations_model import Conversation
-from models.image_model import BulkImageUploadResult, BulkUploadStatus, Image
+from models.image_model import BulkImageUploadResult, BulkUploadStatus
 from models.message_model import Message, MessageResponse, MessageRole
 from orchestrator.master_orchestrator import MasterOrchestrator
 from services import conversation_service
@@ -70,7 +70,7 @@ async def add_conversation_message(
     if files is not None and len(files) > 0:
         assert conversation_id is not None
         upload_response = await ImagesService.upload_and_analyse_images(
-            conversation, files
+            files, conversation
         )
         images = [
             result
@@ -244,17 +244,15 @@ async def get_conversation_messages(
 
     # Helper to extract image ID safely
     # 1. Collect all image IDs
-    all_image_ids = set()
+    all_image_ids = []
     for msg in messages:
         if msg.images:
-            for image_id in msg.images:
-                all_image_ids.add(image_id)
+            all_image_ids.extend(msg.images)
 
-    # 2. Fetch all images
-    image_map: Dict[str, Image] = {}
+    # 2. Fetch all images using map helper
+    image_map = {}
     if all_image_ids:
-        images = await ImagesService.get_images_by_ids(list(all_image_ids))
-        image_map = {img.image_id: img for img in images}
+        image_map = await ImagesService.get_images_map_by_ids(all_image_ids)
 
     # 3. Convert to MessageResponse
     message_responses = []

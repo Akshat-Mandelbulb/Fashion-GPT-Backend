@@ -1,4 +1,6 @@
-from quart import Blueprint, Quart, jsonify
+from typing import Tuple
+
+from quart import Blueprint, Quart, Response, jsonify
 from quart_cors import cors
 
 from config import Config
@@ -7,7 +9,7 @@ from routes.collections_routes import collection_bp
 from routes.conversations_routes import conversation_bp
 from routes.images_routes import images_bp
 from routes.moodboard_routes import moodboard_bp
-from utils.constants import ErrorCodes
+from utils.constants import IS_PRODUCTION, ErrorCodes
 from utils.exceptions import AppError
 from utils.logger_config import setup_logger
 
@@ -81,6 +83,33 @@ def create_app() -> Quart:
     app.register_blueprint(api_v1)
     logger.info("Blueprints registered.")
 
+    # --- Root Endpoint ---
+    @app.route("/")
+    async def root() -> Tuple[Response, int]:
+        """Root endpoint for basic connectivity testing"""
+        return (
+            jsonify(
+                {
+                    "message": "Fashion GPT Backend API",
+                    "version": "1.0.0",
+                    "status": "running",
+                    "endpoints": {"health": "/health", "api": "/api"},
+                }
+            ),
+            200,
+        )
+
+    # --- Health Check Endpoint ---
+    @app.route("/health")
+    async def health_check() -> Tuple[Response, int]:
+        """Health check endpoint for Azure App Service"""
+        from datetime import datetime
+
+        return (
+            jsonify({"status": "healthy", "timestamp": datetime.utcnow().isoformat()}),
+            200,
+        )
+
     # --- Error Handlers ---
     @app.errorhandler(AppError)
     async def handle_app_error(error):
@@ -112,4 +141,4 @@ app = create_app()
 
 if __name__ == "__main__":
     # For debugging directly
-    app.run(port=Config.PORT, debug=True)
+    app.run(port=Config.PORT, debug=not IS_PRODUCTION)

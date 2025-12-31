@@ -20,10 +20,10 @@
 3. **Install Dependencies**
 
     ```bash
-    pip install -e .
+    pip install -r requirements.txt
     ```
 
 4. **Run Server**
     ```bash
-    uvicorn src.app:app --reload --port 8000
+    uvicorn main:app --reload --port 8000
     ```

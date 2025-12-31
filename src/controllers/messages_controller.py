@@ -3,7 +3,6 @@ from typing import Optional
 
 from quart import jsonify, request
 
-from config import Config
 from models.message_model import MessageRole
 from services import messages_service
 from utils.decorators import time_execution
@@ -12,10 +11,7 @@ from utils.helpers import to_camel_case_dict
 
 logger = logging.getLogger(__name__)
 
-# File upload constraints from Config
-MAX_FILE_SIZE = Config.MAX_FILE_UPLOAD_SIZE
 ALLOWED_FILE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
-MAX_FILES_PER_REQUEST = Config.MAX_FILES_PER_REQUEST
 
 
 class MessagesController:
@@ -51,22 +47,7 @@ class MessagesController:
 
             # Validate uploaded files
             if uploaded_files:
-                if len(uploaded_files) > MAX_FILES_PER_REQUEST:
-                    raise ValidationError(
-                        f"Too many files. Maximum {MAX_FILES_PER_REQUEST} files allowed per request."
-                    )
-
                 for file in uploaded_files:
-                    # Check file size
-                    file.seek(0, 2)  # Seek to end
-                    file_size = file.tell()
-                    file.seek(0)  # Reset to beginning
-
-                    if file_size > MAX_FILE_SIZE:
-                        raise ValidationError(
-                            f"File '{file.filename}' exceeds maximum size of {MAX_FILE_SIZE / (1024*1024):.1f}MB"
-                        )
-
                     # Check file extension
                     if file.filename:
                         file_ext = (
