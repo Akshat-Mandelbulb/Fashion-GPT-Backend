@@ -79,6 +79,18 @@ class CreateCollectionRequest(BaseModel):
         populate_by_name = True
 
 
+class CollectionResponse(BaseModel):
+    collection_id: str
+    name: str
+    user_id: str
+    is_shared: bool
+    created_at: int
+    updated_at: int
+    image_count: int
+    description: Optional[str] = None
+    cover_image: Optional[Dict[str, Any]] = None
+
+
 class ManageCollectionImageRequest(BaseModel):
     imageId: str = Field(..., description="ID of the image to manage")
     collectionIdsToAdd: List[str] = Field(
