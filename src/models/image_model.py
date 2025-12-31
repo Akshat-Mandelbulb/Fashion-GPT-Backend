@@ -2,10 +2,16 @@ from dataclasses import asdict, dataclass, field
 from enum import Enum
 from typing import Any, Dict, List, Optional, Type, final
 
-from mongoengine import Document
-from mongoengine.fields import FloatField, IntField, ListField, StringField
+from mongoengine import Document, EmbeddedDocument
+from mongoengine.fields import (
+    EmbeddedDocumentField,
+    IntField,
+    ListField,
+    StringField,
+)
 from typing_extensions import Self
 
+from utils.constants import ThumbnailSizes
 from utils.datetime import getCurrentEpochInUTC
 
 
@@ -16,13 +22,12 @@ class ImageSourceType(Enum):
     MOODBOARD = "MOODBOARD"
 
 
-@dataclass
-class ImageProperties:
-    """A data class representing basic properties of an image."""
-
-    width: Optional[int] = None
-    height: Optional[int] = None
-    aspect_ratio: Optional[float] = None
+class Thumbnail(EmbeddedDocument):
+    size = StringField(
+        required=True,
+        choices=[ThumbnailSizes.SMALL, ThumbnailSizes.MEDIUM, ThumbnailSizes.LARGE],
+    )
+    url = StringField(required=True)
 
 
 class Image(Document):
@@ -30,24 +35,10 @@ class Image(Document):
     filename = StringField(required=True)
     original_url = StringField(required=True)
     expiry = IntField(default=None)
-    thumbnail_small_url = StringField(default="")
-    thumbnail_medium_url = StringField(default="")
-    thumbnail_large_url = StringField(default="")
-    description = StringField(default="")
-    tags = ListField(default=[])
-    colors = ListField(default=[])
-    primary_color = StringField()
-    shade = StringField()
-    fabric = StringField()
-    pattern = StringField()
-    aspect_ratio = FloatField(default=None)
+    thumbnails = ListField(EmbeddedDocumentField(Thumbnail), default=[])
     collection_ids = ListField(StringField(), default=[])
     uploaded_at = IntField(default=lambda: getCurrentEpochInUTC())
-    height = FloatField(default=None)
-    width = FloatField(default=None)
-    aspect_ratio = FloatField(default=None)
     hash = StringField(default="")
-    # Provides whether the image is linked to a how many sources (eg. conversations, collections, moodboard, etc)
     image_reference_count = IntField(default=0)
 
     meta = {
@@ -142,11 +133,6 @@ class ImageMetadata:
     thumbnail_medium: Optional[str] = field(default=None)
     thumbnail_large: Optional[str] = field(default=None)
     expiry: Optional[int] = field(default=None)
-
-    # Image Properties
-    aspect_ratio: Optional[float] = field(default=None)
-    height: Optional[int] = field(default=None)
-    width: Optional[int] = field(default=None)
 
     hash: Optional[str] = field(default=None)
 
@@ -251,25 +237,29 @@ class ImageMetadata:
             collection_ids_list.append(self.collection_id)
 
         # 3. Create the Image Document
+        # Prepare thumbnails list
+        thumbnails = []
+        if self.thumbnail_small:
+            thumbnails.append(
+                Thumbnail(size=ThumbnailSizes.SMALL, url=self.thumbnail_small)
+            )
+        if self.thumbnail_medium:
+            thumbnails.append(
+                Thumbnail(size=ThumbnailSizes.MEDIUM, url=self.thumbnail_medium)
+            )
+        if self.thumbnail_large:
+            thumbnails.append(
+                Thumbnail(size=ThumbnailSizes.LARGE, url=self.thumbnail_large)
+            )
+
+        # 3. Create the Image Document
         image_doc = Image(
             image_id=self.image_id,
             filename=self.filename,
             original_url=self.image_url,
-            thumbnail_small_url=self.thumbnail_small or "",
-            thumbnail_medium_url=self.thumbnail_medium or "",
-            thumbnail_large_url=self.thumbnail_large or "",
-            description=self.description or "",
-            tags=self.tags,
-            colors=self.colors,
-            primary_color=self.primary_color,
-            shade=self.shade,
-            fabric=self.fabric,
-            pattern=self.pattern,
+            thumbnails=thumbnails,
             collection_ids=collection_ids_list,
-            aspect_ratio=self.aspect_ratio,
             expiry=self.expiry,
-            height=self.height,
-            width=self.width,
         )
 
         # Only set uploaded_at if we successfully parsed it, otherwise rely on default

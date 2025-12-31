@@ -1,11 +1,10 @@
 import hashlib
 import logging
 from io import BytesIO
-from typing import Dict, Tuple
+from typing import Dict
 
 from PIL import Image
 
-from models.image_model import ImageProperties
 from utils.constants import ThumbnailSizes
 
 logger = logging.getLogger(__name__)
@@ -57,7 +56,7 @@ class ImageProcessor:
     @staticmethod
     def optimize_image(
         image_data: bytes, quality: int = 80, max_size_mb: int = 2
-    ) -> Tuple[bytes, ImageProperties]:
+    ) -> bytes:
         """
         Convert image to WebP format
 
@@ -89,13 +88,7 @@ class ImageProcessor:
 
                 quality -= 5
 
-            height = image.height
-            width = image.width
-            aspect_ratio = round(width / height, 2) if height else 0
-
-            return buffer.getvalue(), ImageProperties(
-                width=width, height=height, aspect_ratio=aspect_ratio
-            )
+            return buffer.getvalue()
         except Exception as e:
             logger.error(f"Failed to convert to WebP: {str(e)}", exc_info=True)
             raise ValueError(f"Failed to convert to WebP: {str(e)}")

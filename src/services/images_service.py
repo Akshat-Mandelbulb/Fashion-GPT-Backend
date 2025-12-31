@@ -15,7 +15,6 @@ from models.image_model import (
     BulkUploadStatus,
     Image,
     ImageMetadata,
-    ImageProperties,
     ImageSourceType,
 )
 from services.azure_search_service import AzureSearchService
@@ -81,13 +80,11 @@ class ImagesService:
             f"🔧 Processing single image logic for: {filename}, file_size: {len(file_data)} bytes"
         )
 
-        image_properties = ImageProperties()
-
         # 1. Convert to WebP
         try:
             logger.info(f"   Converting image {filename} to WebP...")
             # Offload CPU-bound conversion to thread
-            file_data, image_properties = await asyncio.to_thread(
+            file_data = await asyncio.to_thread(
                 ImageProcessor.optimize_image, file_data
             )
             filename = filename.rsplit(".", 1)[0] + ".webp"
@@ -161,9 +158,6 @@ class ImagesService:
             thumbnail_medium=thumbnail_urls[ThumbnailSizes.MEDIUM],
             thumbnail_large=thumbnail_urls[ThumbnailSizes.LARGE],
             expiry=expiry,
-            aspect_ratio=image_properties.aspect_ratio,
-            height=image_properties.height,
-            width=image_properties.width,
             hash=image_hash,
         )
 
