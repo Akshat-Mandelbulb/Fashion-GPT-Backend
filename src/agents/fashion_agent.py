@@ -207,7 +207,7 @@ class FashionAgent(BaseAgent):
             answer=answer,
             tokens_used=tokens,
             images=[],
-            agent_type=AgentType.FASHION_NO_IMAGES,
+            agent_type=AgentType.FASHION,
         )
 
     @time_execution

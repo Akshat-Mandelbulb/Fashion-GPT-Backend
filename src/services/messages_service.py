@@ -78,13 +78,6 @@ async def add_conversation_message(
             if result.status == BulkUploadStatus.SUCCESS
         ]
 
-    new_message = Message(
-        conversation_id=conversation_id,
-        role=MessageRole.USER.value,
-        text=text,
-        images=[img.image.image_id for img in images if img.image is not None],
-    )
-
     previous_messages: List[MessageResponse] = []
 
     if not isNewConversation:
@@ -114,11 +107,21 @@ async def add_conversation_message(
         text, conversation_history, images=images
     )
 
+    new_message = Message(
+        conversation_id=conversation_id,
+        role=MessageRole.USER.value,
+        text=text,
+        images=[img.image.image_id for img in images if img.image is not None],
+        agent_type=processed_query.agent_type.value,
+    )
+
     response_message = Message(
         conversation_id=conversation_id,
         role=MessageRole.ASSISTANT.value,
         text=processed_query.answer,
         images=[img.image_id for img in processed_query.images],
+        tokens_used=processed_query.tokens_used,
+        agent_type=processed_query.agent_type.value,
     )
 
     update_image_reference_count: Dict[str, int] = {}
