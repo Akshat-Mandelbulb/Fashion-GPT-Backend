@@ -129,7 +129,7 @@ class FashionAgent(BaseAgent):
                 {"role": "user", "content": user_content_parts},
             ]
 
-            answer, tokens = await self.openai_service.chat_completion_text(
+            result = await self.openai_service.stream_chat_completion_text(
                 messages, max_tokens=600
             )
 
@@ -139,8 +139,7 @@ class FashionAgent(BaseAgent):
             image_results = await ImagesService.get_images_by_ids(image_ids)
 
             return ProcessQueryReturnType(
-                answer=answer,
-                tokens_used=tokens,
+                result=result,
                 images=image_results,
                 agent_type=AgentType.FASHION,
             )
@@ -204,13 +203,12 @@ class FashionAgent(BaseAgent):
             {"role": "user", "content": user_query},
         ]
 
-        answer, tokens = await self.openai_service.chat_completion_text(
+        result = await self.openai_service.stream_chat_completion_text(
             messages, max_tokens=400
         )
 
         return ProcessQueryReturnType(
-            answer=answer,
-            tokens_used=tokens,
+            result=result,
             images=[],
             agent_type=AgentType.FASHION,
         )

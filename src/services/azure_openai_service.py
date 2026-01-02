@@ -1,8 +1,8 @@
 import logging
 from typing import Iterable, Tuple
 
-from openai import AsyncAzureOpenAI
-from openai.types.chat import ChatCompletionMessageParam
+from openai import AsyncAzureOpenAI, AsyncStream
+from openai.types.chat import ChatCompletionChunk, ChatCompletionMessageParam
 
 from config import Config
 from utils.decorators import time_execution
@@ -53,6 +53,35 @@ class AzureOpenAIService:
             logger.info(f"GPT-4 text completion Tokens Used: {tokens_used}")
 
             return answer, tokens_used
+        except Exception as e:
+            logger.error(f"Failed to generate response: {str(e)}", exc_info=True)
+            raise Exception(f"Failed to generate response: {str(e)}")
+
+    @time_execution
+    async def stream_chat_completion_text(
+        self, messages: Iterable[ChatCompletionMessageParam], max_tokens: int = 800
+    ) -> AsyncStream[ChatCompletionChunk]:
+        """
+        Generate chat completion using GPT-4 (text only)
+
+        Args:
+            messages: List of message dictionaries
+            max_tokens: Maximum tokens to generate
+
+        Returns:
+            Tuple of (response_text, tokens_used)
+        """
+        try:
+            result = await self.client.chat.completions.create(
+                model=Config.AZURE_OPENAI_DEPLOYMENT_NAME,
+                messages=messages,
+                max_tokens=max_tokens,
+                temperature=0.7,
+                stream=True,
+                stream_options={"include_usage": True},
+            )
+
+            return result
         except Exception as e:
             logger.error(f"Failed to generate response: {str(e)}", exc_info=True)
             raise Exception(f"Failed to generate response: {str(e)}")

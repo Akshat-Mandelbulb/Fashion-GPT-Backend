@@ -1,8 +1,7 @@
 import asyncio
-import json
 import logging
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, AsyncGenerator, Dict, List, Optional, Set, Tuple
 
 from pymongo import UpdateOne
 from werkzeug.datastructures import FileStorage
@@ -369,16 +368,12 @@ class ImagesService:
     @classmethod
     async def stream_upload_and_analyse_images(
         cls, files: List[FilePayload], conversation: Optional[Conversation] = None
-    ):
-        yield f"data: {json.dumps({'type': 'status', 'message': 'Initializing Image Upload...'})}\n\n"
-
+    ) -> AsyncGenerator[BulkUploadResponse, Any]:
         tasks = [cls._process_single_image_upload(f, conversation) for f in files]
         results = await asyncio.gather(*tasks)
 
         successful = sum(1 for r in results if r.status == BulkUploadStatus.SUCCESS)
         failed = sum(1 for r in results if r.status == BulkUploadStatus.FAILED)
-
-        yield f"data: {json.dumps({'type': 'status', 'message': str(len(results) - failed) + ' Images Processed Successfully'})}\n\n"
 
         asyncio.create_task(cls._batch_upsert_images_to_db(results, conversation))
 

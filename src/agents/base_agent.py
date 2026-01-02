@@ -3,7 +3,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import List, Optional, final
 
-from openai.types.chat import ChatCompletionMessageParam
+from openai import AsyncStream
+from openai.types.chat import ChatCompletionChunk, ChatCompletionMessageParam
 
 from models.image_model import BulkImageUploadResult, Image
 
@@ -17,8 +18,7 @@ class AgentType(Enum):
 
 @dataclass
 class ProcessQueryReturnType:
-    answer: str
-    tokens_used: int
+    result: AsyncStream[ChatCompletionChunk]
     images: List[Image]
     agent_type: AgentType
 
