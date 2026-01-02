@@ -55,12 +55,12 @@ class MasterOrchestrator(BaseAgent):
             Generic queries: ONLY simple greetings (hi, hello), thank you, goodbye, etc.
 
             Fashion queries: ANY of the following:
-            - Questions about clothes, colors, styles, outfits, fashion advice
-            - Questions about images (analyze, describe, show, tell me about images)
-            - Requests to analyze, describe, or explain uploaded images
-            - Questions about fabrics, patterns, materials
-            - Any mention of "images", "photos", "pictures", "analysis", "uploaded"
-            - Fashion recommendations or suggestions
+            - **Questions about clothes, colors, styles, outfits, fashion advice**
+            - **Questions about images (analyze, describe, show, tell me about images)**
+            - **Requests to analyze, describe, or explain uploaded images**
+            - **Questions about fabrics, patterns, materials**
+            - **Any mention of "images", "photos", "pictures", "analysis", "uploaded"**
+            - **Fashion recommendations or suggestions**
 
             IMPORTANT: If the user mentions "images", "pictures", "analysis", "analyze", "describe" or asks about uploaded content, classify as "fashion".
 

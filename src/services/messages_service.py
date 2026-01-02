@@ -1,10 +1,9 @@
 import asyncio
 import logging
-from typing import Dict, List, Optional, Tuple, cast
+from typing import Dict, List, Optional, Tuple
 
 import pymongo
 from motor.motor_asyncio import AsyncIOMotorCollection
-from openai.types.chat import ChatCompletionMessageParam
 from werkzeug.datastructures import FileStorage
 
 from agents.summarizer_agent import SummarizerAgent
@@ -14,6 +13,7 @@ from models.image_model import BulkImageUploadResult, BulkUploadStatus
 from models.message_model import Message, MessageResponse, MessageRole
 from orchestrator.master_orchestrator import MasterOrchestrator
 from services import conversation_service
+from services.conversation_context_service import ConversationContextService
 from services.images_service import ImagesService
 from utils.constants import ErrorMessages
 from utils.datetime import getCurrentEpochInUTC
@@ -78,33 +78,16 @@ async def add_conversation_message(
             if result.status == BulkUploadStatus.SUCCESS
         ]
 
-    previous_messages: List[MessageResponse] = []
-
-    if not isNewConversation:
-        previous_messages_raw = await get_conversation_messages(
-            conversation_id or "",
-            conversation_exist=True,
-            limit=20,
-            sort_order="desc",
-        )
-        # Reverse to put back in chronological order for the agent context
-        previous_messages_raw.reverse()
-        previous_messages = previous_messages_raw
-
-    conversation_history: List[ChatCompletionMessageParam] = [
-        cast(
-            ChatCompletionMessageParam,
-            {"role": message.role.value, "content": message.text},
-        )
-        for message in previous_messages[-10:]
-    ]
+    context = await ConversationContextService.get_conversation_context(
+        conversation.get_id()
+    )
 
     orchestrator = await MasterOrchestrator.create(conversation_id)
 
     logger.info(f"Processing query for conversation: {conversation_id}")
 
     processed_query = await orchestrator.process_query(
-        text, conversation_history, images=images
+        text, conversation_history=context, images=images
     )
 
     new_message = Message(
@@ -141,7 +124,7 @@ async def add_conversation_message(
 
     # Update local conversation object to reflect DB changes and ensure returned object is up-to-date
     conversation.message_count += 2
-    conversation.image_count += len(images)
+    conversation.image_count += len(images) + len(processed_query.images)
     conversation.updated_at = getCurrentEpochInUTC()
 
     if isNewConversation:
@@ -157,6 +140,12 @@ async def add_conversation_message(
         )
 
     messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
+
+    asyncio.create_task(
+        ConversationContextService.summarize_with_new_messages(
+            conversation, new_message, response_message
+        )
+    )
 
     # Perform updates concurrently with error handling
     results = await asyncio.gather(

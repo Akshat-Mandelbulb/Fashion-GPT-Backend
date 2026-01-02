@@ -34,8 +34,6 @@ class MessageResponse:
     text: str
     images: List[Image]
     created_at: int
-    tokens_used: Optional[int] = None
-    agent_type: Optional[str] = None
 
     def model_to_dict(self) -> Dict[str, Any]:
         return {
@@ -45,8 +43,6 @@ class MessageResponse:
             "text": self.text,
             "images": [image.model_to_dict(["hash"]) for image in self.images],
             "created_at": self.created_at,
-            "tokens_used": self.tokens_used,
-            "agent_type": self.agent_type,
         }
 
 
