@@ -325,3 +325,10 @@ class BulkUploadResponse:
 
     def model_to_dict(self) -> Dict[str, Any]:
         return asdict(self)
+
+
+@dataclass
+class FilePayload:
+    filename: str
+    content: bytes
+    content_type: str

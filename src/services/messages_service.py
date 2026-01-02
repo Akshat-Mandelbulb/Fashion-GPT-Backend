@@ -1,15 +1,18 @@
 import asyncio
+import json
 import logging
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
 import pymongo
 from motor.motor_asyncio import AsyncIOMotorCollection
-from werkzeug.datastructures import FileStorage
+from openai.types.chat import (
+    ChatCompletionMessageParam,
+)
 
 from agents.summarizer_agent import SummarizerAgent
 from database import get_db
 from models.conversations_model import Conversation
-from models.image_model import BulkImageUploadResult, BulkUploadStatus
+from models.image_model import BulkImageUploadResult, BulkUploadStatus, FilePayload
 from models.message_model import Message, MessageResponse, MessageRole
 from orchestrator.master_orchestrator import MasterOrchestrator
 from services import conversation_service
@@ -23,44 +26,29 @@ from utils.exceptions import ResourceNotFoundError
 logger = logging.getLogger(__name__)
 
 
-@time_execution
-async def add_conversation_message(
+async def stream_add_conversation_message(
     text: str,
     conversation_id: Optional[str] = None,
-    files: Optional[List[FileStorage]] = None,
-) -> Tuple[MessageResponse, MessageResponse, Optional[Conversation]]:
-    """
-    Adds a message to a conversation and generates a response.
+    files: Optional[List[FilePayload]] = None,
+):
+    yield f"data: {json.dumps({'type': 'status', 'message': 'Initializing...'})}\n\n"
 
-    Args:
-        text (str): The user's message text.
-        conversation_id (Optional[str]): The ID of the conversation. If None, a new conversation is created.
-        files (Optional[List[FileStorage]]): List of files to be uploaded.
-
-    Returns:
-        Tuple[Message, Message]: The user's message and the assistant's response message.
-    """
     db = get_db()
     conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
 
-    # 1. Initialize conversation to None (or a sentinel value)
     conversation = None
     isNewConversation = False
 
     if conversation_id is not None:
-        # 2. Attempt to find the existing conversation
         conversation_dict = await conversation_collection.find_one(
             filter={"conversation_id": conversation_id}
         )
 
         if conversation_dict is not None:
-            # 3. If found, load it
             conversation = Conversation.from_document(conversation_dict)
 
-    # 4. If conversation is still None (either conversation_id was None, or lookup failed)
     if conversation is None:
-        # 5. Create a new conversation
-        logger.info("Creating new conversation for message.")
+        yield f"data: {json.dumps({'type': 'status', 'message': 'Creating Conversation...'})}\n\n"
         conversation = await conversation_service.create_conversation()
         conversation_id = conversation.get_id()
         isNewConversation = True
@@ -69,26 +57,32 @@ async def add_conversation_message(
 
     if files is not None and len(files) > 0:
         assert conversation_id is not None
-        upload_response = await ImagesService.upload_and_analyse_images(
+        async for upload_response in ImagesService.stream_upload_and_analyse_images(
             files, conversation
-        )
-        images = [
-            result
-            for result in upload_response.results
-            if result.status == BulkUploadStatus.SUCCESS
-        ]
+        ):
+            if isinstance(upload_response, str):
+                yield upload_response
+            else:
+                images = [
+                    result
+                    for result in upload_response.results
+                    if result.status == BulkUploadStatus.SUCCESS
+                ]
 
-    context = await ConversationContextService.get_conversation_context(
-        conversation.get_id()
-    )
+    context: List[ChatCompletionMessageParam] = []
+    if not isNewConversation:
+        yield f"data: {json.dumps({'type': 'status', 'message': 'Analyzing Conversation Context...'})}\n\n"
+        context = await ConversationContextService.get_conversation_context(
+            conversation.get_id()
+        )
 
     orchestrator = await MasterOrchestrator.create(conversation_id)
 
-    logger.info(f"Processing query for conversation: {conversation_id}")
-
+    yield f"data: {json.dumps({'type': 'status', 'message': 'Processing Query...'})}\n\n"
     processed_query = await orchestrator.process_query(
         text, conversation_history=context, images=images
     )
+    yield f"data: {json.dumps({'type': 'status', 'message': 'Generating Response...', 'data': processed_query.answer})}\n\n"
 
     new_message = Message(
         conversation_id=conversation_id,
@@ -174,13 +168,19 @@ async def add_conversation_message(
 
     logger.info("Messages saved to database: ", response_message.model_to_dict())
 
-    response: Tuple[MessageResponse, MessageResponse, Optional[Conversation]] = (
-        new_message.to_message_response([img.image for img in images if img.image]),
-        response_message.to_message_response([img for img in processed_query.images]),
-        conversation if isNewConversation else None,
-    )
+    final_response = {
+        "user_message": new_message.to_message_response(
+            [img.image for img in images if img.image]
+        ).model_to_dict(),
+        "assistant_message": response_message.to_message_response(
+            [img for img in processed_query.images]
+        ).model_to_dict(),
+        "conversation": (
+            conversation.model_to_dict() if isNewConversation and conversation else None
+        ),
+    }
 
-    return response
+    yield f"data: {json.dumps({'type': 'final_response', 'data': final_response}, default=str)}\n\n"
 
 
 @time_execution

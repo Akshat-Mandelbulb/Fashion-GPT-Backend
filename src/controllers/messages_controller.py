@@ -1,9 +1,9 @@
 import logging
-from typing import Optional
+from typing import List, Optional
 
-from quart import jsonify, request
+from quart import Response, jsonify, request
 
-from models.message_model import MessageRole
+from models.image_model import FilePayload
 from services import messages_service
 from utils.decorators import time_execution
 from utils.exceptions import ValidationError
@@ -15,9 +15,46 @@ ALLOWED_FILE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 
 
 class MessagesController:
-    @staticmethod
+    @classmethod
+    def __validate_input(cls, form, files):
+        if not form:
+            raise ValidationError("Request body is missing or invalid.")
+
+        query = form.get("query")
+        uploaded_files = files.getlist("files")
+
+        if not query or not query.strip():
+            logger.warning("Missing or empty 'query' field in request body.")
+            raise ValidationError("Message text is required and cannot be empty.")
+
+        file_payloads: List[FilePayload] = []
+
+        if uploaded_files:
+            for file in uploaded_files:
+                # Check file extension
+                if file.filename:
+                    file_ext = (
+                        "." + file.filename.rsplit(".", 1)[-1].lower()
+                        if "." in file.filename
+                        else ""
+                    )
+                    if file_ext not in ALLOWED_FILE_EXTENSIONS:
+                        raise ValidationError(
+                            f"File '{file.filename}' has unsupported type. Allowed: {', '.join(ALLOWED_FILE_EXTENSIONS)}"
+                        )
+                content = file.read()
+                file_payload = FilePayload(
+                    filename=file.filename,
+                    content=content,
+                    content_type=file.content_type,
+                )
+                file_payloads.append(file_payload)
+
+        return query, file_payloads
+
+    @classmethod
     @time_execution
-    async def add_conversation_message(conversation_id: Optional[str] = None):
+    async def add_conversation_message(cls, conversation_id: Optional[str] = None):
         """
         Adds a message to a conversation.
 
@@ -34,36 +71,11 @@ class MessagesController:
         try:
             form = await request.form
             files = await request.files
-            uploaded_files = files.getlist("files")
 
-            if not form:
-                raise ValidationError("Request body is missing or invalid.")
+            query, file_payloads = cls.__validate_input(form, files)
 
-            query = form.get("query")
-
-            if not query or not query.strip():
-                logger.warning("Missing or empty 'query' field in request body.")
-                raise ValidationError("Message text is required and cannot be empty.")
-
-            # Validate uploaded files
-            if uploaded_files:
-                for file in uploaded_files:
-                    # Check file extension
-                    if file.filename:
-                        file_ext = (
-                            "." + file.filename.rsplit(".", 1)[-1].lower()
-                            if "." in file.filename
-                            else ""
-                        )
-                        if file_ext not in ALLOWED_FILE_EXTENSIONS:
-                            raise ValidationError(
-                                f"File '{file.filename}' has unsupported type. Allowed: {', '.join(ALLOWED_FILE_EXTENSIONS)}"
-                            )
-
-            user_message, assistant_message, new_conversation = (
-                await messages_service.add_conversation_message(
-                    text=query, conversation_id=conversation_id, files=uploaded_files
-                )
+            generator = messages_service.stream_add_conversation_message(
+                text=query, conversation_id=conversation_id, files=file_payloads
             )
         except ValidationError:
             raise  # Re-raise validation errors
@@ -71,22 +83,8 @@ class MessagesController:
             logger.error(f"Error processing message request: {str(e)}", exc_info=True)
             raise Exception(f"Failed to process message: {str(e)}")
         logger.info("Successfully added message to conversation.")
-        return jsonify(
-            {
-                "success": True,
-                "data": to_camel_case_dict(
-                    {
-                        MessageRole.USER.value: user_message.model_to_dict(),
-                        MessageRole.ASSISTANT.value: assistant_message.model_to_dict(),
-                        "newConversation": (
-                            new_conversation.model_to_dict()
-                            if new_conversation
-                            else None
-                        ),
-                    }
-                ),
-            }
-        )
+
+        return Response(generator, mimetype="text/event-stream")
 
     @staticmethod
     @time_execution
