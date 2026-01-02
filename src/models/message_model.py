@@ -14,6 +14,7 @@ from mongoengine.fields import (
 )
 from typing_extensions import Self
 
+from agents.base_agent import AgentType
 from models.image_model import Image
 
 
@@ -54,6 +55,8 @@ class Message(Document):
     text = StringField(required=True)
     images = ListField(StringField())
     created_at = IntField(default=lambda: int(datetime.now().timestamp() * 1000))
+    tokens_used = IntField()
+    agent_type = EnumField(AgentType, required=True)
 
     # Meta settings
     meta = {

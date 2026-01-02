@@ -21,6 +21,8 @@ class Conversation(Document):
     message_count = IntField(default=0)
     image_count = IntField(default=0)
 
+    context_summary = StringField(required=False, null=True)
+
     # Meta settings
     meta = {
         "collection": "conversations",

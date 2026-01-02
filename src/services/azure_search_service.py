@@ -241,6 +241,7 @@ class AzureSearchService:
         conversation_id: Optional[str] = None,
         collection_id: Optional[str] = None,
         top_k: int = 10,
+        search_mode="all",
     ) -> List[AiSearchImage]:
         """
         Perform keyword/text search on fashion items, optionally filtered by conversation or designer ID.
@@ -266,6 +267,7 @@ class AzureSearchService:
                 filter=search_filter,
                 top=top_k,
                 include_total_count=True,
+                search_mode=search_mode,
             )
 
             images: List[AiSearchImage] = []
