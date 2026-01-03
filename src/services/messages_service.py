@@ -1,5 +1,4 @@
 import asyncio
-import json
 import logging
 from typing import Dict, List, Optional
 
@@ -11,6 +10,12 @@ from database import get_db
 from models.conversations_model import Conversation
 from models.image_model import BulkImageUploadResult, BulkUploadStatus, FilePayload
 from models.message_model import Message, MessageResponse, MessageRole
+from models.streaming_model import (
+    StreamingContent,
+    StreamingCustom,
+    StreamingError,
+    StreamingStatus,
+)
 from orchestrator.master_orchestrator import MasterOrchestrator
 from services import conversation_service
 from services.conversation_context_service import ConversationContextService
@@ -19,6 +24,7 @@ from utils.constants import ErrorMessages
 from utils.datetime import getCurrentEpochInUTC
 from utils.decorators import time_execution
 from utils.exceptions import ResourceNotFoundError
+from utils.streaming import send_sse_event
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +34,7 @@ async def _internal_stream_add_conversation_message(
     conversation_id: Optional[str] = None,
     files: Optional[List[FilePayload]] = None,
 ):
-    yield f"data: {json.dumps({'type': 'status', 'data': 'Initializing...'})}\n\n"
+    yield send_sse_event(StreamingStatus(data="Initializing..."))
 
     db = get_db()
     conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
@@ -45,7 +51,7 @@ async def _internal_stream_add_conversation_message(
             conversation = Conversation.from_document(conversation_dict)
 
     if conversation is None:
-        yield f"data: {json.dumps({'type': 'status', 'data': 'Creating Conversation...'})}\n\n"
+        yield send_sse_event(StreamingStatus(data="Creating Conversation..."))
         conversation = await conversation_service.create_conversation()
         conversation_id = conversation.get_id()
         isNewConversation = True
@@ -54,12 +60,17 @@ async def _internal_stream_add_conversation_message(
 
     if files is not None and len(files) > 0:
         assert conversation_id is not None
-        yield f"data: {json.dumps({'type': 'status', 'data': 'Initializing Image Upload...'})}\n\n"
+        yield send_sse_event(StreamingStatus(data="Initializing Image Upload..."))
         bulk_upload_response = ImagesService.stream_upload_and_analyse_images(
             files, conversation
         )
         async for upload_response in bulk_upload_response:
-            yield f"data: {json.dumps({'type': 'status', 'data': str(len(upload_response.results) - upload_response.failed) + ' Images Processed Successfully'})}\n\n"
+            yield send_sse_event(
+                StreamingStatus(
+                    data=str(len(upload_response.results) - upload_response.failed)
+                    + " Images Processed Successfully"
+                )
+            )
             images = [
                 result
                 for result in upload_response.results
@@ -74,7 +85,7 @@ async def _internal_stream_add_conversation_message(
 
     orchestrator = await MasterOrchestrator.create(conversation_id)
 
-    yield f"data: {json.dumps({'type': 'status', 'data': 'Processing Query...'})}\n\n"
+    yield send_sse_event(StreamingStatus(data="Processing Query..."))
     processed_query = await orchestrator.process_query(
         text, conversation_history=context, images=images
     )
@@ -92,7 +103,7 @@ async def _internal_stream_add_conversation_message(
             content = delta.content if delta else None
             if content:
                 response_text += content
-                yield f"data: {json.dumps({'type': 'content', 'data': content})}\n\n"
+                yield send_sse_event(StreamingContent(data=content))
 
     new_message = Message(
         conversation_id=conversation_id,
@@ -136,7 +147,9 @@ async def _internal_stream_add_conversation_message(
         summary = await summarizer.process_query(text, response_text, images=images)
         conversation.title = summary
         update_conversation_ops["$set"]["title"] = summary
-        yield f"data: {json.dumps({'type': 'conversation', 'data': conversation.model_to_dict()})}\n\n"
+        yield send_sse_event(
+            StreamingCustom(type="conversation", data=conversation.model_to_dict())
+        )
 
     async def _background_persistence():
         try:
@@ -191,7 +204,7 @@ async def stream_add_conversation_message(
             yield chunk
     except Exception as e:
         logger.error(f"Streaming error: {str(e)}", exc_info=True)
-        yield f"data: {json.dumps({'type': 'error', 'message': str(e)})}\n\n"
+        yield send_sse_event(StreamingError(data=str(e)))
 
 
 @time_execution
