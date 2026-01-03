@@ -121,3 +121,6 @@ class Message(Document):
             images=images,
             created_at=self.created_at,
         )
+
+    def get_id(self):
+        return str(self.message_id)

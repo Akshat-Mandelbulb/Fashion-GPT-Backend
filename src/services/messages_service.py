@@ -8,16 +8,14 @@ from motor.motor_asyncio import AsyncIOMotorCollection
 from agents.summarizer_agent import SummarizerAgent
 from database import get_db
 from models.conversations_model import Conversation
-from models.image_model import BulkImageUploadResult, BulkUploadStatus, FilePayload
+from models.image_model import BulkUploadStatus, FilePayload, Image
 from models.message_model import Message, MessageResponse, MessageRole
 from models.streaming_model import (
-    StreamingContent,
     StreamingCustom,
     StreamingError,
     StreamingStatus,
 )
 from orchestrator.master_orchestrator import MasterOrchestrator
-from services import conversation_service
 from services.conversation_context_service import ConversationContextService
 from services.images_service import ImagesService
 from utils.constants import ErrorMessages
@@ -34,10 +32,12 @@ async def _internal_stream_add_conversation_message(
     conversation_id: Optional[str] = None,
     files: Optional[List[FilePayload]] = None,
 ):
-    yield send_sse_event(StreamingStatus(data="Initializing..."))
+    yield send_sse_event(StreamingStatus(data="Processing"))
 
     db = get_db()
     conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
+
+    from services import conversation_service
 
     conversation = None
     isNewConversation = False
@@ -51,43 +51,81 @@ async def _internal_stream_add_conversation_message(
             conversation = Conversation.from_document(conversation_dict)
 
     if conversation is None:
-        yield send_sse_event(StreamingStatus(data="Creating Conversation..."))
+        yield send_sse_event(StreamingStatus(data="Creating Conversation"))
         conversation = await conversation_service.create_conversation()
         conversation_id = conversation.get_id()
         isNewConversation = True
 
-    images: List[BulkImageUploadResult] = []
+    user_input_images: List[Image] = []
 
     if files is not None and len(files) > 0:
         assert conversation_id is not None
-        yield send_sse_event(StreamingStatus(data="Initializing Image Upload..."))
+        yield send_sse_event(
+            StreamingStatus(
+                data=f"Processing {'image' if len(files) == 1 else 'images'}"
+            )
+        )
         bulk_upload_response = ImagesService.stream_upload_and_analyse_images(
             files, conversation
         )
         async for upload_response in bulk_upload_response:
+            user_input_images = [
+                result.image
+                for result in upload_response.results
+                if result.status != BulkUploadStatus.FAILED and result.image
+            ]
+            num_processed_images = len(upload_response.results) - upload_response.failed
             yield send_sse_event(
                 StreamingStatus(
-                    data=str(len(upload_response.results) - upload_response.failed)
-                    + " Images Processed Successfully"
+                    data=f"""{str(num_processed_images)} {'Image' if num_processed_images == 1 else 'Images'} Processed Successfully"""
                 )
             )
-            images = [
-                result
-                for result in upload_response.results
-                if result.status == BulkUploadStatus.SUCCESS
-            ]
 
-    context = []
+    conversation_context = []
     if not isNewConversation:
-        context = await ConversationContextService.get_conversation_context(
-            conversation.get_id()
+        conversation_context = (
+            await ConversationContextService.get_conversation_context(
+                conversation.get_id()
+            )
         )
 
     orchestrator = await MasterOrchestrator.create(conversation_id)
 
-    yield send_sse_event(StreamingStatus(data="Processing Query..."))
+    yield send_sse_event(StreamingStatus(data="Processing Query"))
     processed_query = await orchestrator.process_query(
-        text, conversation_history=context, images=images
+        text, conversation_history=conversation_context, images=user_input_images
+    )
+
+    new_message = Message(
+        conversation_id=conversation_id,
+        role=MessageRole.USER.value,
+        text=text,
+        images=[img.image_id for img in user_input_images],
+        agent_type=processed_query.agent_type.value,
+        tokens_used=None,
+    )
+
+    response_message = Message(
+        conversation_id=conversation_id,
+        role=MessageRole.ASSISTANT.value,
+        text="",
+        images=[img.image_id for img in processed_query.images],
+        tokens_used=None,
+        agent_type=processed_query.agent_type.value,
+    )
+
+    yield send_sse_event(
+        StreamingCustom(
+            type="messages",
+            data={
+                "user": new_message.to_message_response(
+                    user_input_images
+                ).model_to_dict(),
+                "assistant": response_message.to_message_response(
+                    processed_query.images
+                ).model_to_dict(),
+            },
+        )
     )
 
     response_text = ""
@@ -103,25 +141,16 @@ async def _internal_stream_add_conversation_message(
             content = delta.content if delta else None
             if content:
                 response_text += content
-                yield send_sse_event(StreamingContent(data=content))
+                yield send_sse_event(
+                    StreamingCustom(
+                        type="message_content",
+                        data={"message_id": response_message.get_id(), "text": content},
+                    )
+                )
 
-    new_message = Message(
-        conversation_id=conversation_id,
-        role=MessageRole.USER.value,
-        text=text,
-        images=[img.image.image_id for img in images if img.image is not None],
-        agent_type=processed_query.agent_type.value,
-        tokens_used=prompt_tokens_used,
-    )
-
-    response_message = Message(
-        conversation_id=conversation_id,
-        role=MessageRole.ASSISTANT.value,
-        text=response_text,
-        images=[img.image_id for img in processed_query.images],
-        tokens_used=response_tokens_used,
-        agent_type=processed_query.agent_type.value,
-    )
+    new_message.tokens_used = prompt_tokens_used
+    response_message.text = response_text
+    response_message.tokens_used = response_tokens_used
 
     update_image_reference_count: Dict[str, int] = {}
 
@@ -131,7 +160,7 @@ async def _internal_stream_add_conversation_message(
         )
 
     conversation.message_count += 2
-    conversation.image_count += len(images) + len(processed_query.images)
+    conversation.image_count += len(user_input_images) + len(processed_query.images)
     conversation.updated_at = getCurrentEpochInUTC()
 
     update_conversation_ops: Dict[str, Dict[str, int | str]] = {
@@ -144,7 +173,9 @@ async def _internal_stream_add_conversation_message(
 
     if isNewConversation:
         summarizer = SummarizerAgent()
-        summary = await summarizer.process_query(text, response_text, images=images)
+        summary = await summarizer.process_query(
+            text, response_text, images=user_input_images
+        )
         conversation.title = summary
         update_conversation_ops["$set"]["title"] = summary
         yield send_sse_event(

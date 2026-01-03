@@ -36,7 +36,8 @@ class Config:
 
     AZURE_FUNCTION_URL: str = os.environ.get("AZURE_FUNCTION_URL") or ""
 
-    MAX_CONTENT_LENGTH: int = 100 * 1024 * 1024  # 100MB max content length
+    MAX_CONTENT_LENGTH: int = 100 * 1024 * 1024
+    RESPONSE_TIMEOUT: int = 300
 
     # MongoDB Configuration
     USE_LOCAL_MONGO: bool = os.environ.get("MONGO_LOCAL", "True").lower() == "true"

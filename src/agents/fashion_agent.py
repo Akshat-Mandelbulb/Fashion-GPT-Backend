@@ -8,6 +8,7 @@ from models.image_model import (
     AiSearchImage,
     BulkImageUploadResult,
     BulkUploadStatus,
+    Image,
     ImageMetadata,
 )
 from services.azure_openai_service import AzureOpenAIService
@@ -50,7 +51,7 @@ class FashionAgent(BaseAgent):
         self,
         user_query: str,
         conversation_history: List[ChatCompletionMessageParam] = [],
-        images: Optional[List[BulkImageUploadResult]] = None,
+        images: Optional[List[Image]] = None,
     ) -> ProcessQueryReturnType:
         """
         Handles the RAG pipeline specific to fashion queries.
@@ -103,13 +104,12 @@ class FashionAgent(BaseAgent):
             # 2. Image Part (User Uploaded Images)
             if images:
                 for image in images:
-                    if image and image.image and image.image.original_url:
-                        user_content_parts.append(
-                            {
-                                "type": "image_url",
-                                "image_url": {"url": image.image.original_url},
-                            }
-                        )
+                    user_content_parts.append(
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": image.original_url},
+                        }
+                    )
 
             messages: Iterable[ChatCompletionMessageParam] = [
                 {

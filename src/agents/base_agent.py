@@ -6,7 +6,7 @@ from typing import List, Optional, final
 from openai import AsyncStream
 from openai.types.chat import ChatCompletionChunk, ChatCompletionMessageParam
 
-from models.image_model import BulkImageUploadResult, Image
+from models.image_model import Image
 
 
 @final
@@ -31,7 +31,7 @@ class BaseAgent(ABC):
         self,
         user_query: str,
         conversation_history: List[ChatCompletionMessageParam] = [],
-        images: Optional[List[BulkImageUploadResult]] = None,
+        images: Optional[List[Image]] = None,
     ) -> ProcessQueryReturnType:
         """
         Processes a query and returns a structured response.
