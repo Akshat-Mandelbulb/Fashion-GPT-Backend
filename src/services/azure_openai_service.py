@@ -13,14 +13,23 @@ logger = logging.getLogger(__name__)
 class AzureOpenAIService:
     """Handle Azure OpenAI operations for chat completions"""
 
+    _instance = None
+    client: AsyncAzureOpenAI
+
+    def __new__(cls):
+        if cls._instance is None:
+            cls._instance = super(AzureOpenAIService, cls).__new__(cls)
+            cls._instance.client = AsyncAzureOpenAI(
+                azure_endpoint=Config.AZURE_OPENAI_ENDPOINT,
+                api_key=Config.AZURE_OPENAI_KEY,
+                api_version=Config.AZURE_OPENAI_API_VERSION,
+                timeout=120.0,  # 2 minute timeout
+                max_retries=3,  # Retry up to 3 times on transient failures
+            )
+        return cls._instance
+
     def __init__(self):
-        self.client = AsyncAzureOpenAI(
-            azure_endpoint=Config.AZURE_OPENAI_ENDPOINT,
-            api_key=Config.AZURE_OPENAI_KEY,
-            api_version=Config.AZURE_OPENAI_API_VERSION,
-            timeout=120.0,  # 2 minute timeout
-            max_retries=3,  # Retry up to 3 times on transient failures
-        )
+        pass
 
     @time_execution
     async def chat_completion_text(
@@ -36,6 +45,8 @@ class AzureOpenAIService:
         Returns:
             Tuple of (response_text, tokens_used)
         """
+        if not self.client:
+            raise ValueError("Azure OpenAI client not initialized")
         try:
             response = await self.client.chat.completions.create(
                 model=Config.AZURE_OPENAI_DEPLOYMENT_NAME,
@@ -71,6 +82,8 @@ class AzureOpenAIService:
         Returns:
             Tuple of (response_text, tokens_used)
         """
+        if not self.client:
+            raise ValueError("Azure OpenAI client not initialized")
         try:
             result = await self.client.chat.completions.create(
                 model=Config.AZURE_OPENAI_DEPLOYMENT_NAME,

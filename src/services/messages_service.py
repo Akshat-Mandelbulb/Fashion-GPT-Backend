@@ -5,9 +5,6 @@ from typing import Dict, List, Optional
 
 import pymongo
 from motor.motor_asyncio import AsyncIOMotorCollection
-from openai.types.chat import (
-    ChatCompletionMessageParam,
-)
 
 from agents.summarizer_agent import SummarizerAgent
 from database import get_db
@@ -69,16 +66,13 @@ async def _internal_stream_add_conversation_message(
                 if result.status == BulkUploadStatus.SUCCESS
             ]
 
-    context_task = None
+    context = []
     if not isNewConversation:
-        context_task = asyncio.create_task(
-            ConversationContextService.get_conversation_context(conversation.get_id())
+        context = await ConversationContextService.get_conversation_context(
+            conversation.get_id()
         )
 
     orchestrator = await MasterOrchestrator.create(conversation_id)
-    context: List[ChatCompletionMessageParam] = (
-        await context_task if context_task else []
-    )
 
     yield f"data: {json.dumps({'type': 'status', 'data': 'Processing Query...'})}\n\n"
     processed_query = await orchestrator.process_query(
