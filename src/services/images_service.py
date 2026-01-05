@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, AsyncGenerator, Dict, List, Optional, Set, Tuple
 
 from pymongo import UpdateOne
 from werkzeug.datastructures import FileStorage
@@ -13,6 +13,7 @@ from models.image_model import (
     BulkImageUploadResult,
     BulkUploadResponse,
     BulkUploadStatus,
+    FilePayload,
     Image,
     ImageMetadata,
     ImageSourceType,
@@ -208,23 +209,20 @@ class ImagesService:
     @classmethod
     async def _process_single_image_upload(
         cls,
-        file_storage: FileStorage,
+        file: FilePayload,
         conversation: Optional[Conversation] = None,
         save_in_ai_search: Optional[bool] = True,
     ) -> BulkImageUploadResult:
         """
         Process a single image upload for a conversation.
         """
-        filename = file_storage.filename or "unknown"
+        filename = file.filename or "unknown"
         try:
             logger.debug(f"Processing conversation image: {filename}")
 
-            if (
-                file_storage.content_type is None
-                or not file_storage.content_type.startswith("image/")
-            ):
+            if file.content_type is None or not file.content_type.startswith("image/"):
                 logger.warning(
-                    f"❌ Skipped {filename}: Invalid content type {file_storage.content_type}"
+                    f"❌ Skipped {filename}: Invalid content type {file.content_type}"
                 )
                 return BulkImageUploadResult(
                     filename=filename,
@@ -232,7 +230,7 @@ class ImagesService:
                     message=ErrorMessages.INVALID_IMAGE_TYPE,
                 )
 
-            file_data = file_storage.read()
+            file_data = file.content
             logger.debug(f"Read {len(file_data)} bytes from {filename}")
 
             image_hash, existing_image = await cls.find_similar_image(file_data)
@@ -331,7 +329,7 @@ class ImagesService:
     @time_execution
     async def upload_and_analyse_images(
         cls,
-        files: List[FileStorage],
+        files: List[FilePayload],
         conversation: Optional[Conversation] = None,
         save_in_ai_search: Optional[bool] = True,
     ) -> BulkUploadResponse:
@@ -366,6 +364,27 @@ class ImagesService:
         )
 
         return response
+
+    @classmethod
+    async def stream_upload_and_analyse_images(
+        cls, files: List[FilePayload], conversation: Optional[Conversation] = None
+    ) -> AsyncGenerator[BulkUploadResponse, Any]:
+        tasks = [cls._process_single_image_upload(f, conversation) for f in files]
+        results = await asyncio.gather(*tasks)
+
+        successful = sum(1 for r in results if r.status == BulkUploadStatus.SUCCESS)
+        failed = sum(1 for r in results if r.status == BulkUploadStatus.FAILED)
+
+        asyncio.create_task(cls._batch_upsert_images_to_db(results, conversation))
+
+        response = BulkUploadResponse(
+            total=len(files),
+            successful=successful,
+            failed=failed,
+            message=f"Processed {len(files)} images",
+            results=results,
+        )
+        yield response
 
     @classmethod
     async def _ensure_image_access(cls, image_doc: Dict[str, Any]) -> Image:

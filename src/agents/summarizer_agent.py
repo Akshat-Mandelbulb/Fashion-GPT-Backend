@@ -3,7 +3,7 @@ from typing import List, Optional
 
 from openai.types.chat import ChatCompletionContentPartParam, ChatCompletionMessageParam
 
-from models.image_model import BulkImageUploadResult
+from models.image_model import Image
 from services.azure_openai_service import AzureOpenAIService
 
 logger = logging.getLogger(__name__)
@@ -19,7 +19,7 @@ class SummarizerAgent:
         self,
         user_query: str,
         ai_response: str,
-        images: Optional[List[BulkImageUploadResult]] = None,
+        images: Optional[List[Image]] = None,
     ) -> str:
         """
         Generates a concise title (6-8 words) for the conversation based on the first interaction.
@@ -44,13 +44,12 @@ class SummarizerAgent:
 
             if images:
                 for image in images:
-                    if image and image.image and image.image.original_url:
-                        content.append(
-                            {
-                                "type": "image_url",
-                                "image_url": {"url": image.image.original_url},
-                            }
-                        )
+                    content.append(
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": image.original_url},
+                        }
+                    )
 
             messages: List[ChatCompletionMessageParam] = [
                 {"role": "system", "content": system_instruction},
