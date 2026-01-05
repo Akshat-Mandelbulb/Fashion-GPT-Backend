@@ -32,7 +32,9 @@ class AzureSearchService:
     search_client: Optional[SearchClient] = None
 
     @classmethod
-    async def create(cls) -> "AzureSearchService":
+    async def create(
+        cls, ensure_indexes: Optional[bool] = False
+    ) -> "AzureSearchService":
         """The actual async entry point."""
         logger.info("Starting AzureSearchService initialization...")
         if cls._instance:
@@ -45,7 +47,10 @@ class AzureSearchService:
             endpoint=Config.AZURE_SEARCH_ENDPOINT, credential=cls._instance.credential
         )
 
-        await cls._instance._ensure_index_exists(Config.AZURE_SEARCH_INDEX_NAME)
+        if ensure_indexes:
+            await cls._instance._ensure_index_exists(Config.AZURE_SEARCH_INDEX_NAME)
+        else:
+            logger.info("Skipping index existence check (ensure_indexes=False)")
 
         cls._instance.search_client = SearchClient(
             endpoint=Config.AZURE_SEARCH_ENDPOINT,
