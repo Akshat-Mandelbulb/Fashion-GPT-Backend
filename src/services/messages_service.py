@@ -22,7 +22,7 @@ from utils.constants import ErrorMessages
 from utils.datetime import getCurrentEpochInUTC
 from utils.decorators import time_execution
 from utils.exceptions import ResourceNotFoundError
-from utils.streaming import send_sse_event
+from utils.streaming import stream_data
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +32,7 @@ async def _internal_stream_add_conversation_message(
     conversation_id: Optional[str] = None,
     files: Optional[List[FilePayload]] = None,
 ):
-    yield send_sse_event(StreamingStatus(data="Processing"))
+    yield stream_data(StreamingStatus(data="Processing"))
 
     db = get_db()
     conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
@@ -51,7 +51,7 @@ async def _internal_stream_add_conversation_message(
             conversation = Conversation.from_document(conversation_dict)
 
     if conversation is None:
-        yield send_sse_event(StreamingStatus(data="Creating Conversation"))
+        yield stream_data(StreamingStatus(data="Creating Conversation"))
         conversation = await conversation_service.create_conversation()
         conversation_id = conversation.get_id()
         isNewConversation = True
@@ -60,7 +60,7 @@ async def _internal_stream_add_conversation_message(
 
     if files is not None and len(files) > 0:
         assert conversation_id is not None
-        yield send_sse_event(
+        yield stream_data(
             StreamingStatus(
                 data=f"Processing {'image' if len(files) == 1 else 'images'}"
             )
@@ -75,7 +75,7 @@ async def _internal_stream_add_conversation_message(
                 if result.status != BulkUploadStatus.FAILED and result.image
             ]
             num_processed_images = len(upload_response.results) - upload_response.failed
-            yield send_sse_event(
+            yield stream_data(
                 StreamingStatus(
                     data=f"""{str(num_processed_images)} {'Image' if num_processed_images == 1 else 'Images'} Processed Successfully"""
                 )
@@ -91,7 +91,7 @@ async def _internal_stream_add_conversation_message(
 
     orchestrator = await MasterOrchestrator.create(conversation_id)
 
-    yield send_sse_event(StreamingStatus(data="Processing Query"))
+    yield stream_data(StreamingStatus(data="Processing Query"))
     processed_query = await orchestrator.process_query(
         text, conversation_history=conversation_context, images=user_input_images
     )
@@ -114,7 +114,7 @@ async def _internal_stream_add_conversation_message(
         agent_type=processed_query.agent_type.value,
     )
 
-    yield send_sse_event(
+    yield stream_data(
         StreamingCustom(
             type="messages",
             data={
@@ -141,7 +141,7 @@ async def _internal_stream_add_conversation_message(
             content = delta.content if delta else None
             if content:
                 response_text += content
-                yield send_sse_event(
+                yield stream_data(
                     StreamingCustom(
                         type="message_content",
                         data={"message_id": response_message.get_id(), "text": content},
@@ -178,7 +178,7 @@ async def _internal_stream_add_conversation_message(
         )
         conversation.title = summary
         update_conversation_ops["$set"]["title"] = summary
-        yield send_sse_event(
+        yield stream_data(
             StreamingCustom(type="conversation", data=conversation.model_to_dict())
         )
 
@@ -235,7 +235,7 @@ async def stream_add_conversation_message(
             yield chunk
     except Exception as e:
         logger.error(f"Streaming error: {str(e)}", exc_info=True)
-        yield send_sse_event(StreamingError(data=str(e)))
+        yield stream_data(StreamingError(data=str(e)))
 
 
 @time_execution

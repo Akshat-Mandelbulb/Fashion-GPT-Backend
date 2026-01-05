@@ -4,7 +4,7 @@ from models.streaming_model import StreamingModel
 from utils.helpers import snake_to_camel, to_camel_case_dict
 
 
-def send_sse_event(streaming_data: StreamingModel):
+def stream_data(streaming_data: StreamingModel):
     json_str = orjson.dumps(
         {
             "type": snake_to_camel(streaming_data.type),
