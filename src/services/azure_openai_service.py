@@ -17,7 +17,6 @@ class AzureOpenAIService:
     client: AsyncAzureOpenAI
 
     def __new__(cls):
-        logger.info("Starting AzureOpenAIService initialization...")
         if cls._instance is None:
             cls._instance = super(AzureOpenAIService, cls).__new__(cls)
             cls._instance.client = AsyncAzureOpenAI(

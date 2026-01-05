@@ -34,17 +34,9 @@ def create_app() -> Quart:
         from services.azure_search_service import AzureSearchService
         from services.azure_storage_service import AzureStorageService
 
-        logger.info("Initializing Azure Search Service [from app.startup]...")
         await AzureSearchService.create()
-        logger.info("Azure Search Service initialized [from app.startup].")
-
-        logger.info("Initializing Azure Storage Service [from app.startup]...")
         await AzureStorageService.create()
-        logger.info("Azure Storage Service initialized [from app.startup].")
-
-        logger.info("Initializing Azure OpenAI Service [from app.startup]...")
         AzureOpenAIService()
-        logger.info("Azure OpenAI Service initialized [from app.startup].")
 
     @app.after_serving
     async def shutdown():

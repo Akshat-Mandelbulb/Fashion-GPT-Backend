@@ -24,7 +24,6 @@ class AzureStorageService:
     async def create(
         cls, ensure_containers: Optional[bool] = False
     ) -> "AzureStorageService":
-        logger.info("Starting AzureStorageService initialization...")
         if cls._instance:
             logger.info("AzureStorageService instance already exists.")
             return cls._instance
@@ -37,7 +36,6 @@ class AzureStorageService:
             await cls._instance._ensure_containers_exist()
         else:
             logger.info("Skipping container existence check (ensure_containers=False)")
-        logger.info("AzureStorageService initialization complete.")
         return cls._instance
 
     async def _ensure_containers_exist(self):

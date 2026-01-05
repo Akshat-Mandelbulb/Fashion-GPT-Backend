@@ -36,7 +36,6 @@ class AzureSearchService:
         cls, ensure_indexes: Optional[bool] = False
     ) -> "AzureSearchService":
         """The actual async entry point."""
-        logger.info("Starting AzureSearchService initialization...")
         if cls._instance:
             logger.info("AzureSearchService instance already exists.")
             return cls._instance
