@@ -5,14 +5,14 @@ from quart_cors import cors
 
 from config import Config
 from database import close_db, init_db
-from routes.collections_routes import collection_bp
-from routes.conversations_routes import conversation_bp
-from routes.images_routes import images_bp
-from routes.moodboard_routes import moodboard_bp
-from services.azure_openai_service import AzureOpenAIService
-from utils.constants import IS_PRODUCTION, ErrorCodes
-from utils.exceptions import AppError
-from utils.logger_config import setup_logger
+from modules.chat.routes.conversations_routes import conversation_bp
+from modules.collections.routes.collections_routes import collection_bp
+from modules.images.routes.images_routes import images_bp
+from modules.moodboard.routes.moodboard_routes import moodboard_bp
+from shared.services.azure_openai_service import AzureOpenAIService
+from shared.utils.constants import IS_PRODUCTION, ErrorCodes
+from shared.utils.exceptions import AppError
+from shared.utils.logger_config import setup_logger
 
 # Setup logger
 logger = setup_logger()
@@ -30,9 +30,9 @@ def create_app() -> Quart:
         logger.info("Database initialized.")
 
         # Initialize Azure services (they use singleton pattern)
-        from services.azure_openai_service import AzureOpenAIService
-        from services.azure_search_service import AzureSearchService
-        from services.azure_storage_service import AzureStorageService
+        from shared.services.azure_openai_service import AzureOpenAIService
+        from shared.services.azure_search_service import AzureSearchService
+        from shared.services.azure_storage_service import AzureStorageService
 
         await AzureSearchService.create()
         await AzureStorageService.create()
@@ -41,8 +41,8 @@ def create_app() -> Quart:
     @app.after_serving
     async def shutdown():
         # Clean up Azure service connections (access via singleton)
-        from services.azure_search_service import AzureSearchService
-        from services.azure_storage_service import AzureStorageService
+        from shared.services.azure_search_service import AzureSearchService
+        from shared.services.azure_storage_service import AzureStorageService
 
         try:
             openai_service = AzureOpenAIService._instance
