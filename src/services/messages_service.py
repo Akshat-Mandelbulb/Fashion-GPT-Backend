@@ -1,111 +1,156 @@
 import asyncio
 import logging
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
 import pymongo
 from motor.motor_asyncio import AsyncIOMotorCollection
-from werkzeug.datastructures import FileStorage
 
 from agents.summarizer_agent import SummarizerAgent
 from database import get_db
 from models.conversations_model import Conversation
-from models.image_model import BulkImageUploadResult, BulkUploadStatus
+from models.image_model import BulkUploadStatus, FilePayload, Image
 from models.message_model import Message, MessageResponse, MessageRole
+from models.streaming_model import (
+    StreamingCustom,
+    StreamingError,
+    StreamingStatus,
+)
 from orchestrator.master_orchestrator import MasterOrchestrator
-from services import conversation_service
 from services.conversation_context_service import ConversationContextService
 from services.images_service import ImagesService
 from utils.constants import ErrorMessages
 from utils.datetime import getCurrentEpochInUTC
 from utils.decorators import time_execution
 from utils.exceptions import ResourceNotFoundError
+from utils.streaming import stream_data
 
 logger = logging.getLogger(__name__)
 
 
-@time_execution
-async def add_conversation_message(
+async def _internal_stream_add_conversation_message(
     text: str,
     conversation_id: Optional[str] = None,
-    files: Optional[List[FileStorage]] = None,
-) -> Tuple[MessageResponse, MessageResponse, Optional[Conversation]]:
-    """
-    Adds a message to a conversation and generates a response.
+    files: Optional[List[FilePayload]] = None,
+):
+    yield stream_data(StreamingStatus(data="Processing"))
 
-    Args:
-        text (str): The user's message text.
-        conversation_id (Optional[str]): The ID of the conversation. If None, a new conversation is created.
-        files (Optional[List[FileStorage]]): List of files to be uploaded.
-
-    Returns:
-        Tuple[Message, Message]: The user's message and the assistant's response message.
-    """
     db = get_db()
     conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
 
-    # 1. Initialize conversation to None (or a sentinel value)
+    from services import conversation_service
+
     conversation = None
     isNewConversation = False
 
     if conversation_id is not None:
-        # 2. Attempt to find the existing conversation
         conversation_dict = await conversation_collection.find_one(
             filter={"conversation_id": conversation_id}
         )
 
         if conversation_dict is not None:
-            # 3. If found, load it
             conversation = Conversation.from_document(conversation_dict)
 
-    # 4. If conversation is still None (either conversation_id was None, or lookup failed)
     if conversation is None:
-        # 5. Create a new conversation
-        logger.info("Creating new conversation for message.")
+        yield stream_data(StreamingStatus(data="Creating Conversation"))
         conversation = await conversation_service.create_conversation()
         conversation_id = conversation.get_id()
         isNewConversation = True
 
-    images: List[BulkImageUploadResult] = []
+    user_input_images: List[Image] = []
 
     if files is not None and len(files) > 0:
         assert conversation_id is not None
-        upload_response = await ImagesService.upload_and_analyse_images(
+        yield stream_data(
+            StreamingStatus(
+                data=f"Processing {'image' if len(files) == 1 else 'images'}"
+            )
+        )
+        bulk_upload_response = ImagesService.stream_upload_and_analyse_images(
             files, conversation
         )
-        images = [
-            result
-            for result in upload_response.results
-            if result.status == BulkUploadStatus.SUCCESS
-        ]
+        async for upload_response in bulk_upload_response:
+            user_input_images = [
+                result.image
+                for result in upload_response.results
+                if result.status != BulkUploadStatus.FAILED and result.image
+            ]
+            num_processed_images = len(upload_response.results) - upload_response.failed
+            yield stream_data(
+                StreamingStatus(
+                    data=f"""{str(num_processed_images)} {'Image' if num_processed_images == 1 else 'Images'} Processed Successfully"""
+                )
+            )
 
-    context = await ConversationContextService.get_conversation_context(
-        conversation.get_id()
-    )
+    conversation_context = []
+    if not isNewConversation:
+        conversation_context = (
+            await ConversationContextService.get_conversation_context(
+                conversation.get_id()
+            )
+        )
 
     orchestrator = await MasterOrchestrator.create(conversation_id)
 
-    logger.info(f"Processing query for conversation: {conversation_id}")
-
+    yield stream_data(StreamingStatus(data="Processing Query"))
     processed_query = await orchestrator.process_query(
-        text, conversation_history=context, images=images
+        text, conversation_history=conversation_context, images=user_input_images
     )
 
     new_message = Message(
         conversation_id=conversation_id,
         role=MessageRole.USER.value,
         text=text,
-        images=[img.image.image_id for img in images if img.image is not None],
+        images=[img.image_id for img in user_input_images],
         agent_type=processed_query.agent_type.value,
+        tokens_used=None,
     )
 
     response_message = Message(
         conversation_id=conversation_id,
         role=MessageRole.ASSISTANT.value,
-        text=processed_query.answer,
+        text="",
         images=[img.image_id for img in processed_query.images],
-        tokens_used=processed_query.tokens_used,
+        tokens_used=None,
         agent_type=processed_query.agent_type.value,
     )
+
+    yield stream_data(
+        StreamingCustom(
+            type="messages",
+            data={
+                "user": new_message.to_message_response(
+                    user_input_images
+                ).model_to_dict(),
+                "assistant": response_message.to_message_response(
+                    processed_query.images
+                ).model_to_dict(),
+            },
+        )
+    )
+
+    response_text = ""
+    prompt_tokens_used: Optional[int] = None
+    response_tokens_used: Optional[int] = None
+    async for chunk in processed_query.result:
+        if chunk.usage:
+            prompt_tokens_used = chunk.usage.prompt_tokens
+            response_tokens_used = chunk.usage.completion_tokens
+
+        if chunk.choices and len(chunk.choices) > 0:
+            delta = chunk.choices[0].delta
+            content = delta.content if delta else None
+            if content:
+                response_text += content
+                yield stream_data(
+                    StreamingCustom(
+                        type="message_content",
+                        data={"message_id": response_message.get_id(), "text": content},
+                    )
+                )
+
+    new_message.tokens_used = prompt_tokens_used
+    response_message.text = response_text
+    response_message.tokens_used = response_tokens_used
 
     update_image_reference_count: Dict[str, int] = {}
 
@@ -114,73 +159,83 @@ async def add_conversation_message(
             update_image_reference_count.get(img.image_id, 0) + 1
         )
 
-    update_conversation_ops: Dict[str, Dict[str, int | str]] = {
-        "$inc": {
-            "message_count": 2,
-            "image_count": len(images) + len(processed_query.images),
-        },
-        "$set": {"updated_at": getCurrentEpochInUTC()},
-    }
-
-    # Update local conversation object to reflect DB changes and ensure returned object is up-to-date
     conversation.message_count += 2
-    conversation.image_count += len(images) + len(processed_query.images)
+    conversation.image_count += len(user_input_images) + len(processed_query.images)
     conversation.updated_at = getCurrentEpochInUTC()
+
+    update_conversation_ops: Dict[str, Dict[str, int | str]] = {
+        "$set": {
+            "updated_at": conversation.updated_at,
+            "message_count": conversation.message_count,
+            "image_count": conversation.image_count,
+        },
+    }
 
     if isNewConversation:
         summarizer = SummarizerAgent()
         summary = await summarizer.process_query(
-            text, processed_query.answer, images=images
+            text, response_text, images=user_input_images
         )
         conversation.title = summary
-        asyncio.gather(
-            conversation_collection.update_one(
-                {"conversation_id": conversation_id}, {"$set": {"title": summary}}
+        update_conversation_ops["$set"]["title"] = summary
+        yield stream_data(
+            StreamingCustom(type="conversation", data=conversation.model_to_dict())
+        )
+
+    async def _background_persistence():
+        try:
+            messages_collection = db.get_collection("messages")
+
+            asyncio.create_task(
+                ConversationContextService.summarize_with_new_messages(
+                    conversation, new_message, response_message
+                )
             )
-        )
 
-    messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
+            results = await asyncio.gather(
+                ImagesService.update_reference_counts(update_image_reference_count),
+                messages_collection.insert_many(
+                    message.model_to_dict()
+                    for message in [new_message, response_message]
+                ),
+                conversation_collection.update_one(
+                    {"conversation_id": conversation_id}, update_conversation_ops
+                ),
+                return_exceptions=True,
+            )
 
-    asyncio.create_task(
-        ConversationContextService.summarize_with_new_messages(
-            conversation, new_message, response_message
-        )
-    )
+            for i, result in enumerate(results):
+                if isinstance(result, Exception):
+                    operation_names = [
+                        "Image reference count update",
+                        "Message insertion",
+                        "Conversation update",
+                    ]
+                    logger.error(
+                        f"Background task {operation_names[i]} failed: {str(result)}",
+                        exc_info=result,
+                    )
+        except Exception as e:
+            logger.error(
+                f"Background persistence failed completely: {str(e)}", exc_info=True
+            )
 
-    # Perform updates concurrently with error handling
-    results = await asyncio.gather(
-        ImagesService.update_reference_counts(update_image_reference_count),
-        messages_collection.insert_many(
-            message.model_to_dict() for message in [new_message, response_message]
-        ),
-        conversation_collection.update_one(
-            {"conversation_id": conversation_id}, update_conversation_ops
-        ),
-        return_exceptions=True,  # Don't fail entire operation if one fails
-    )
+    asyncio.create_task(_background_persistence())
 
-    # Check results and log any errors
-    for i, result in enumerate(results):
-        if isinstance(result, Exception):
-            operation_names = [
-                "Image reference count update",
-                "Message insertion",
-                "Conversation update",
-            ]
-            logger.error(f"{operation_names[i]} failed: {str(result)}", exc_info=result)
-            # For critical operations like message insertion, you might want to rollback
-            if i == 1:  # Message insertion failed
-                raise Exception(f"Failed to save messages: {str(result)}")
 
-    logger.info("Messages saved to database: ", response_message.model_to_dict())
-
-    response: Tuple[MessageResponse, MessageResponse, Optional[Conversation]] = (
-        new_message.to_message_response([img.image for img in images if img.image]),
-        response_message.to_message_response([img for img in processed_query.images]),
-        conversation if isNewConversation else None,
-    )
-
-    return response
+async def stream_add_conversation_message(
+    text: str,
+    conversation_id: Optional[str] = None,
+    files: Optional[List[FilePayload]] = None,
+):
+    try:
+        async for chunk in _internal_stream_add_conversation_message(
+            text, conversation_id, files
+        ):
+            yield chunk
+    except Exception as e:
+        logger.error(f"Streaming error: {str(e)}", exc_info=True)
+        yield stream_data(StreamingError(data=str(e)))
 
 
 @time_execution
