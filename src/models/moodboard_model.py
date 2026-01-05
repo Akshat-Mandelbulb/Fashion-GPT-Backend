@@ -23,9 +23,14 @@ class MoodboardReferenceType(Enum):
     CONVERSATION = "CONVERSATION"
 
 
+class Color(EmbeddedDocument):
+    hex = StringField()
+    name = StringField()
+
+
 class ColorPalette(EmbeddedDocument):
-    dominant_colors = ListField(StringField(), default=[])
-    primary_colors = ListField(StringField(), default=[])
+    dominant_colors = ListField(EmbeddedDocumentField(Color), default=[])
+    primary_colors = ListField(EmbeddedDocumentField(Color), default=[])
     shades = ListField(StringField(), default=[])
     color_distribution = ListField(StringField(), default=[])
 

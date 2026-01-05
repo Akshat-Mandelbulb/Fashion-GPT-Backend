@@ -125,7 +125,7 @@ async def generate_moodboard(
         get_moodboard_name(request),
     )
 
-    asthetic_summary = generate_aesthetic_summary(color_palette, styles)
+    # asthetic_summary = generate_aesthetic_summary(color_palette, styles)
 
     if moodboard_document:
         moodboard = Moodboard.from_document(moodboard_document)
@@ -133,7 +133,7 @@ async def generate_moodboard(
         moodboard.hash = moodboard_hash
         moodboard.color_palette = color_palette
         moodboard.styles = styles
-        moodboard.aesthetics = asthetic_summary
+        moodboard.aesthetics = ""
         moodboard.hash = moodboard_hash
         moodboard.updated_at = getCurrentEpochInUTC()
 
@@ -152,7 +152,7 @@ async def generate_moodboard(
         reference_type=request.referenceType,
         color_palette=color_palette,
         styles=styles,
-        aesthetics=asthetic_summary,
+        aesthetics="",
         hash=moodboard_hash,
     )
 

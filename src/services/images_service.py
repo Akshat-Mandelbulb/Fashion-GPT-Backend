@@ -15,13 +15,12 @@ from models.image_model import (
     BulkUploadStatus,
     Image,
     ImageMetadata,
-    ImageProperties,
     ImageSourceType,
 )
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
 from services.azure_vision_service import AzureVisionService
-from utils.constants import ErrorMessages, ThumbnailSizes
+from utils.constants import ErrorMessages
 from utils.datetime import is_epoch_in_future
 from utils.decorators import time_execution
 from utils.exceptions import ResourceNotFoundError, ValidationError
@@ -81,13 +80,11 @@ class ImagesService:
             f"🔧 Processing single image logic for: {filename}, file_size: {len(file_data)} bytes"
         )
 
-        image_properties = ImageProperties()
-
         # 1. Convert to WebP
         try:
             logger.info(f"   Converting image {filename} to WebP...")
             # Offload CPU-bound conversion to thread
-            file_data, image_properties = await asyncio.to_thread(
+            file_data = await asyncio.to_thread(
                 ImageProcessor.optimize_image, file_data
             )
             filename = filename.rsplit(".", 1)[0] + ".webp"
@@ -126,18 +123,19 @@ class ImagesService:
         logger.info(f"✅ Thumbnails generated: {list(thumbnail_blobs.keys())}")
         logger.info("✅ Azure Vision analysis completed")
 
-        thumbnail_urls = {
-            size: storage_service.generate_sas_url(blob, "thumbnails", expiry_hours=24)[
-                0
-            ]
-            for size, blob in thumbnail_blobs.items()
-        }
-        logger.debug(f"Generated SAS URL for image with 24h expiry")
+        thumbnail_urls = {}
+        for size, blob in thumbnail_blobs.items():
+            url, _ = storage_service.generate_sas_url(
+                blob, "thumbnails", expiry_hours=24
+            )
+            thumbnail_urls[size] = url
+
+        logger.info(f"Generated SAS URL for image with 24h expiry")
 
         search_document = ImageMetadata(
             image_id=image_id,
-            conversation_id=conversation_id,
-            collection_id=collection_id,
+            conversation_id=[conversation_id] if conversation_id else [],
+            collection_id=[collection_id] if collection_id else [],
             image_url=sas_url,
             description=analysis.description,
             detailed_description=analysis.detailed_description,
@@ -157,13 +155,10 @@ class ImagesService:
             upload_timestamp=datetime.now(timezone.utc).isoformat(),
             filename=filename,
             original_blob=blob_name,
-            thumbnail_small=thumbnail_urls[ThumbnailSizes.SMALL],
-            thumbnail_medium=thumbnail_urls[ThumbnailSizes.MEDIUM],
-            thumbnail_large=thumbnail_urls[ThumbnailSizes.LARGE],
+            thumbnails=[
+                {"size": size, "url": url} for size, url in thumbnail_urls.items()
+            ],
             expiry=expiry,
-            aspect_ratio=image_properties.aspect_ratio,
-            height=image_properties.height,
-            width=image_properties.width,
             hash=image_hash,
         )
 

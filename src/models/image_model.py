@@ -2,10 +2,16 @@ from dataclasses import asdict, dataclass, field
 from enum import Enum
 from typing import Any, Dict, List, Optional, Type, final
 
-from mongoengine import Document
-from mongoengine.fields import FloatField, IntField, ListField, StringField
+from mongoengine import Document, EmbeddedDocument
+from mongoengine.fields import (
+    EmbeddedDocumentField,
+    IntField,
+    ListField,
+    StringField,
+)
 from typing_extensions import Self
 
+from utils.constants import ThumbnailSizes
 from utils.datetime import getCurrentEpochInUTC
 
 
@@ -16,13 +22,12 @@ class ImageSourceType(Enum):
     MOODBOARD = "MOODBOARD"
 
 
-@dataclass
-class ImageProperties:
-    """A data class representing basic properties of an image."""
-
-    width: Optional[int] = None
-    height: Optional[int] = None
-    aspect_ratio: Optional[float] = None
+class Thumbnail(EmbeddedDocument):
+    size = StringField(
+        required=True,
+        choices=[ThumbnailSizes.SMALL, ThumbnailSizes.MEDIUM, ThumbnailSizes.LARGE],
+    )
+    url = StringField(required=True)
 
 
 class Image(Document):
@@ -30,24 +35,10 @@ class Image(Document):
     filename = StringField(required=True)
     original_url = StringField(required=True)
     expiry = IntField(default=None)
-    thumbnail_small_url = StringField(default="")
-    thumbnail_medium_url = StringField(default="")
-    thumbnail_large_url = StringField(default="")
-    description = StringField(default="")
-    tags = ListField(default=[])
-    colors = ListField(default=[])
-    primary_color = StringField()
-    shade = StringField()
-    fabric = StringField()
-    pattern = StringField()
-    aspect_ratio = FloatField(default=None)
+    thumbnails = ListField(EmbeddedDocumentField(Thumbnail), default=[])
     collection_ids = ListField(StringField(), default=[])
     uploaded_at = IntField(default=lambda: getCurrentEpochInUTC())
-    height = FloatField(default=None)
-    width = FloatField(default=None)
-    aspect_ratio = FloatField(default=None)
     hash = StringField(default="")
-    # Provides whether the image is linked to a how many sources (eg. conversations, collections, moodboard, etc)
     image_reference_count = IntField(default=0)
 
     meta = {
@@ -116,14 +107,14 @@ class ImageMetadata:
 
     # Attributes for Style/Context
     tags: List[str] = field(default_factory=list)
-    colors: List[str] = field(default_factory=list)
+    colors: List[Dict[str, str]] = field(default_factory=list)
     style: List[str] = field(default_factory=list)
     season: List[str] = field(default_factory=list)
     occasion: List[str] = field(default_factory=list)
     material: List[str] = field(default_factory=list)
 
     # Material
-    primary_color: List[str] = field(default_factory=list)
+    primary_color: List[Dict[str, str]] = field(default_factory=list)
     shade: List[str] = field(default_factory=list)
     fabric: List[str] = field(default_factory=list)
     pattern: List[str] = field(default_factory=list)
@@ -131,68 +122,17 @@ class ImageMetadata:
     # Brands and Timestamps
     brand: List[str] = field(default_factory=list)
     designer_id: str = field(default="")
-    conversation_id: Optional[str] = field(default=None)
-    collection_id: Optional[str] = field(default=None)
+    conversation_id: List[str] = field(default_factory=list)
+    collection_id: List[str] = field(default_factory=list)
     upload_timestamp: str = field(default="")
     filename: str = field(default="")
 
     # Image Binary Data (or pointers/blobs)
     original_blob: Optional[str] = field(default=None)
-    thumbnail_small: Optional[str] = field(default=None)
-    thumbnail_medium: Optional[str] = field(default=None)
-    thumbnail_large: Optional[str] = field(default=None)
+    thumbnails: List[Dict[str, str]] = field(default_factory=list)
     expiry: Optional[int] = field(default=None)
 
-    # Image Properties
-    aspect_ratio: Optional[float] = field(default=None)
-    height: Optional[int] = field(default=None)
-    width: Optional[int] = field(default=None)
-
     hash: Optional[str] = field(default=None)
-
-    @classmethod
-    def from_result_dict(cls, result: Dict[str, Any]) -> "ImageMetadata":
-        """
-        Constructs an ImageMetadata object from a raw dictionary result,
-        performing necessary list parsing and type conversions.
-        """
-
-        return cls(
-            image_id=result.get("image_id", ""),
-            image_url=result.get("image_url", ""),
-            description=result.get("description", ""),
-            detailed_description=result.get("detailed_description", ""),
-            item_type=cls._parse_list_field(result.get("item_type")),
-            category=cls._parse_list_field(result.get("category")),
-            primary_color=cls._parse_list_field(result.get("primary_color")),
-            shade=cls._parse_list_field(result.get("shade")),
-            fabric=cls._parse_list_field(result.get("fabric")),
-            pattern=cls._parse_list_field(result.get("pattern")),
-            # Parsing the comma-separated strings into lists
-            tags=cls._parse_list_field(result.get("tags")),
-            colors=cls._parse_list_field(result.get("colors")),
-            style=cls._parse_list_field(result.get("style")),
-            season=cls._parse_list_field(result.get("season")),
-            occasion=cls._parse_list_field(result.get("occasion")),
-            material=cls._parse_list_field(result.get("material")),
-            brand=cls._parse_list_field(result.get("brand")),
-            designer_id=result.get("designer_id", ""),
-            conversation_id=result.get("conversation_id", ""),
-            collection_id=result.get("collection_id", ""),
-            upload_timestamp=result.get("upload_timestamp", ""),
-            filename=result.get("filename", ""),
-            # Assuming blob fields might be None or actual data (e.g., bytes)
-            original_blob=result.get("original_blob", ""),
-            thumbnail_small=result.get("thumbnail_small", ""),
-            thumbnail_medium=result.get("thumbnail_medium", ""),
-            thumbnail_large=result.get("thumbnail_large", ""),
-        )
-
-    @staticmethod
-    def _parse_list_field(value: Any) -> List[str]:
-        if isinstance(value, str):
-            return [t.strip() for t in value.split(",") if t.strip()]
-        return []
 
     @staticmethod
     def _stringify_list_field(value: List[str]) -> str:
@@ -255,21 +195,9 @@ class ImageMetadata:
             image_id=self.image_id,
             filename=self.filename,
             original_url=self.image_url,
-            thumbnail_small_url=self.thumbnail_small or "",
-            thumbnail_medium_url=self.thumbnail_medium or "",
-            thumbnail_large_url=self.thumbnail_large or "",
-            description=self.description or "",
-            tags=self.tags,
-            colors=self.colors,
-            primary_color=self.primary_color,
-            shade=self.shade,
-            fabric=self.fabric,
-            pattern=self.pattern,
+            thumbnails=self.thumbnails,
             collection_ids=collection_ids_list,
-            aspect_ratio=self.aspect_ratio,
             expiry=self.expiry,
-            height=self.height,
-            width=self.width,
         )
 
         # Only set uploaded_at if we successfully parsed it, otherwise rely on default
@@ -287,27 +215,27 @@ class AiSearchImage:
     # Descriptions and Categorization
     description: str
     detailed_description: str
-    item_type: str
-    category: str
+    item_type: List[str]
+    category: List[str]
 
     # Attributes for Style/Context
-    tags: str
-    colors: str
-    style: str
-    season: str
-    occasion: str
-    material: str
+    tags: List[str]
+    colors: List[Dict[str, str]]
+    style: List[str]
+    season: List[str]
+    occasion: List[str]
+    material: List[str]
 
     # Material
-    primary_color: str
-    shade: str
-    fabric: str
-    pattern: str
+    primary_color: List[Dict[str, str]]
+    shade: List[str]
+    fabric: List[str]
+    pattern: List[str]
 
     # Brands
-    brand: str
-    conversation_id: Optional[str]
-    collection_id: Optional[str]
+    brand: List[str]
+    conversation_id: List[str]
+    collection_id: List[str]
 
     def get_id(self) -> str:
         return self.image_id
@@ -325,21 +253,21 @@ class AiSearchImage:
             image_id=doc.get("image_id", ""),
             description=doc.get("description", ""),
             detailed_description=doc.get("detailed_description", ""),
-            item_type=doc.get("item_type", ""),
-            category=doc.get("category", ""),
-            tags=doc.get("tags", ""),
-            colors=doc.get("colors", ""),
-            style=doc.get("style", ""),
-            season=doc.get("season", ""),
-            occasion=doc.get("occasion", ""),
-            material=doc.get("material", ""),
-            primary_color=doc.get("primary_color", ""),
-            shade=doc.get("shade", ""),
-            fabric=doc.get("fabric", ""),
-            pattern=doc.get("pattern", ""),
-            brand=doc.get("brand", ""),
-            conversation_id=doc.get("conversation_id"),
-            collection_id=doc.get("collection_id"),
+            item_type=doc.get("item_type", []),
+            category=doc.get("category", []),
+            tags=doc.get("tags", []),
+            colors=doc.get("colors", []),
+            style=doc.get("style", []),
+            season=doc.get("season", []),
+            occasion=doc.get("occasion", []),
+            material=doc.get("material", []),
+            primary_color=doc.get("primary_color", []),
+            shade=doc.get("shade", []),
+            fabric=doc.get("fabric", []),
+            pattern=doc.get("pattern", []),
+            brand=doc.get("brand", []),
+            conversation_id=doc.get("conversation_id", []),
+            collection_id=doc.get("collection_id", []),
         )
 
     @classmethod
@@ -351,19 +279,19 @@ class AiSearchImage:
             image_id=metadata.image_id,
             description=metadata.description or "",
             detailed_description=metadata.detailed_description,
-            item_type=ImageMetadata._stringify_list_field(metadata.item_type),
-            category=ImageMetadata._stringify_list_field(metadata.category),
-            tags=ImageMetadata._stringify_list_field(metadata.tags),
-            colors=ImageMetadata._stringify_list_field(metadata.colors),
-            style=ImageMetadata._stringify_list_field(metadata.style),
-            season=ImageMetadata._stringify_list_field(metadata.season),
-            occasion=ImageMetadata._stringify_list_field(metadata.occasion),
-            material=ImageMetadata._stringify_list_field(metadata.material),
-            primary_color=ImageMetadata._stringify_list_field(metadata.primary_color),
-            shade=ImageMetadata._stringify_list_field(metadata.shade),
-            fabric=ImageMetadata._stringify_list_field(metadata.fabric),
-            pattern=ImageMetadata._stringify_list_field(metadata.pattern),
-            brand=ImageMetadata._stringify_list_field(metadata.brand),
+            item_type=metadata.item_type,
+            category=metadata.category,
+            tags=metadata.tags,
+            colors=metadata.colors,
+            style=metadata.style,
+            season=metadata.season,
+            occasion=metadata.occasion,
+            material=metadata.material,
+            primary_color=metadata.primary_color,
+            shade=metadata.shade,
+            fabric=metadata.fabric,
+            pattern=metadata.pattern,
+            brand=metadata.brand,
             conversation_id=metadata.conversation_id,
             collection_id=metadata.collection_id,
         )
