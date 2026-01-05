@@ -5,7 +5,7 @@ from typing import Optional
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 
 from config import Config
-from utils.exceptions import DatabaseConnectionError
+from shared.utils.exceptions import DatabaseConnectionError
 
 logger = logging.getLogger(__name__)
 
