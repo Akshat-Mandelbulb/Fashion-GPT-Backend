@@ -21,15 +21,21 @@ class AzureStorageService:
     thumbnails_container: str = "thumbnails"
 
     @classmethod
-    async def create(cls) -> "AzureStorageService":
+    async def create(
+        cls, ensure_containers: Optional[bool] = False
+    ) -> "AzureStorageService":
         if cls._instance:
+            logger.info("AzureStorageService instance already exists.")
             return cls._instance
 
         cls._instance = cls()
         cls._instance.blob_service_client = BlobServiceClient.from_connection_string(
             Config.AZURE_STORAGE_CONNECTION_STRING
         )
-        await cls._instance._ensure_containers_exist()
+        if ensure_containers:
+            await cls._instance._ensure_containers_exist()
+        else:
+            logger.info("Skipping container existence check (ensure_containers=False)")
         return cls._instance
 
     async def _ensure_containers_exist(self):

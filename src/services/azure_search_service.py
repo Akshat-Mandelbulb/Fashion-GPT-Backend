@@ -32,9 +32,12 @@ class AzureSearchService:
     search_client: Optional[SearchClient] = None
 
     @classmethod
-    async def create(cls) -> "AzureSearchService":
+    async def create(
+        cls, ensure_indexes: Optional[bool] = False
+    ) -> "AzureSearchService":
         """The actual async entry point."""
         if cls._instance:
+            logger.info("AzureSearchService instance already exists.")
             return cls._instance
 
         cls._instance = cls()
@@ -43,7 +46,10 @@ class AzureSearchService:
             endpoint=Config.AZURE_SEARCH_ENDPOINT, credential=cls._instance.credential
         )
 
-        await cls._instance._ensure_index_exists(Config.AZURE_SEARCH_INDEX_NAME)
+        if ensure_indexes:
+            await cls._instance._ensure_index_exists(Config.AZURE_SEARCH_INDEX_NAME)
+        else:
+            logger.info("Skipping index existence check (ensure_indexes=False)")
 
         cls._instance.search_client = SearchClient(
             endpoint=Config.AZURE_SEARCH_ENDPOINT,
@@ -59,8 +65,10 @@ class AzureSearchService:
             raise ValueError("Index client not initialized")
 
         try:
+            logger.info(f"Checking for existing indexes in Azure Search...")
             list_indexes = self.index_client.list_indexes()
             existing_indexes = [index.name async for index in list_indexes]
+            logger.info(f"Found existing indexes: {existing_indexes}")
 
             if Config.AZURE_SEARCH_RECREATE_INDEX and index_name in existing_indexes:
                 logger.info(f"Recreating index: {index_name}")
@@ -214,6 +222,7 @@ class AzureSearchService:
 
             index = SearchIndex(name=index_name, fields=fields)
 
+            logger.info(f"Sending create index request for {index_name}...")
             await self.index_client.create_index(index)
             logger.info(f"Index {index_name} created successfully.")
         except Exception as e:

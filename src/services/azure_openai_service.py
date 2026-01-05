@@ -26,6 +26,9 @@ class AzureOpenAIService:
                 timeout=120.0,  # 2 minute timeout
                 max_retries=3,  # Retry up to 3 times on transient failures
             )
+            logger.info("AzureOpenAIService initialized successfully.")
+        else:
+            logger.info("AzureOpenAIService instance already exists.")
         return cls._instance
 
     def __init__(self):
