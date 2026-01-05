@@ -53,7 +53,7 @@ class AzureVisionService:
     """Handle Azure Function-based image analysis with async support"""
 
     def __init__(self):
-        pass
+        logger.info("Initializing AzureVisionService [per-request instantation]")
 
     async def analyze_fashion_image(
         self, image_url: str, custom_prompt: Optional[str] = None
