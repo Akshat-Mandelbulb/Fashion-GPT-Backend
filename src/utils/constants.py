@@ -45,6 +45,6 @@ class ThumbnailSizes:
     Constants for thumbnail sizes.
     """
 
-    SMALL = "small_200x200"
-    MEDIUM = "medium_400x400"
-    LARGE = "large_800x800"
+    SMALL = "300x300"
+    MEDIUM = "600x600"
+    LARGE = "1200x1200"

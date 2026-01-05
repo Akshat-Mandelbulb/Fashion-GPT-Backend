@@ -6,7 +6,7 @@ from openai.types.chat import ChatCompletionContentPartParam, ChatCompletionMess
 from agents.base_agent import AgentType, BaseAgent, ProcessQueryReturnType
 from agents.fashion_agent import FashionAgent
 from agents.generic_agent import GenericAgent
-from models.image_model import BulkImageUploadResult
+from models.image_model import Image
 from services.azure_openai_service import AzureOpenAIService
 from utils.decorators import time_execution
 
@@ -40,7 +40,7 @@ class MasterOrchestrator(BaseAgent):
 
     @time_execution
     async def classify_query_agent(
-        self, user_query: str, images: Optional[List[BulkImageUploadResult]] = None
+        self, user_query: str, images: Optional[List[Image]] = None
     ) -> AgentType:
         """
         Master Agent: Classify if query is generic or fashion-related
@@ -55,12 +55,12 @@ class MasterOrchestrator(BaseAgent):
             Generic queries: ONLY simple greetings (hi, hello), thank you, goodbye, etc.
 
             Fashion queries: ANY of the following:
-            - Questions about clothes, colors, styles, outfits, fashion advice
-            - Questions about images (analyze, describe, show, tell me about images)
-            - Requests to analyze, describe, or explain uploaded images
-            - Questions about fabrics, patterns, materials
-            - Any mention of "images", "photos", "pictures", "analysis", "uploaded"
-            - Fashion recommendations or suggestions
+            - **Questions about clothes, colors, styles, outfits, fashion advice**
+            - **Questions about images (analyze, describe, show, tell me about images)**
+            - **Requests to analyze, describe, or explain uploaded images**
+            - **Questions about fabrics, patterns, materials**
+            - **Any mention of "images", "photos", "pictures", "analysis", "uploaded"**
+            - **Fashion recommendations or suggestions**
 
             IMPORTANT: If the user mentions "images", "pictures", "analysis", "analyze", "describe" or asks about uploaded content, classify as "fashion".
 
@@ -74,13 +74,12 @@ class MasterOrchestrator(BaseAgent):
 
             if images:
                 for image in images:
-                    if image and image.image and image.image.original_url:
-                        content.append(
-                            {
-                                "type": "image_url",
-                                "image_url": {"url": image.image.original_url},
-                            }
-                        )
+                    content.append(
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": image.original_url},
+                        }
+                    )
 
             messages: Iterable[ChatCompletionMessageParam] = [
                 {
@@ -107,7 +106,7 @@ class MasterOrchestrator(BaseAgent):
         self,
         user_query: str,
         conversation_history: List[ChatCompletionMessageParam] = [],
-        images: Optional[List[BulkImageUploadResult]] = None,
+        images: Optional[List[Image]] = None,
     ) -> ProcessQueryReturnType:
         """
         Main orchestration method: classifies the query and delegates execution.

@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, AsyncGenerator, Dict, List, Optional, Set, Tuple
 
 from pymongo import UpdateOne
 from werkzeug.datastructures import FileStorage
@@ -13,15 +13,15 @@ from models.image_model import (
     BulkImageUploadResult,
     BulkUploadResponse,
     BulkUploadStatus,
+    FilePayload,
     Image,
     ImageMetadata,
-    ImageProperties,
     ImageSourceType,
 )
 from services.azure_search_service import AzureSearchService
 from services.azure_storage_service import AzureStorageService
 from services.azure_vision_service import AzureVisionService
-from utils.constants import ErrorMessages, ThumbnailSizes
+from utils.constants import ErrorMessages
 from utils.datetime import is_epoch_in_future
 from utils.decorators import time_execution
 from utils.exceptions import ResourceNotFoundError, ValidationError
@@ -69,25 +69,23 @@ class ImagesService:
         cls,
         file_data: bytes,
         filename: str,
-        designer_id: str,
         image_hash: Optional[str] = None,
         conversation_id: Optional[str] = None,
         collection_id: Optional[str] = None,
+        save_in_ai_search: Optional[bool] = True,
     ) -> Image:
         """
         Shared logic for processing a single image.
         """
         logger.info(
-            f"🔧 Processing single image logic for: {filename}, designer_id: {designer_id}, file_size: {len(file_data)} bytes"
+            f"🔧 Processing single image logic for: {filename}, file_size: {len(file_data)} bytes"
         )
-
-        image_properties = ImageProperties()
 
         # 1. Convert to WebP
         try:
             logger.info(f"   Converting image {filename} to WebP...")
             # Offload CPU-bound conversion to thread
-            file_data, image_properties = await asyncio.to_thread(
+            file_data = await asyncio.to_thread(
                 ImageProcessor.optimize_image, file_data
             )
             filename = filename.rsplit(".", 1)[0] + ".webp"
@@ -126,18 +124,19 @@ class ImagesService:
         logger.info(f"✅ Thumbnails generated: {list(thumbnail_blobs.keys())}")
         logger.info("✅ Azure Vision analysis completed")
 
-        thumbnail_urls = {
-            size: storage_service.generate_sas_url(blob, "thumbnails", expiry_hours=24)[
-                0
-            ]
-            for size, blob in thumbnail_blobs.items()
-        }
-        logger.debug(f"Generated SAS URL for image with 24h expiry")
+        thumbnail_urls = {}
+        for size, blob in thumbnail_blobs.items():
+            url, _ = storage_service.generate_sas_url(
+                blob, "thumbnails", expiry_hours=24
+            )
+            thumbnail_urls[size] = url
+
+        logger.info(f"Generated SAS URL for image with 24h expiry")
 
         search_document = ImageMetadata(
             image_id=image_id,
-            conversation_id=conversation_id,
-            collection_id=collection_id,
+            conversation_id=[conversation_id] if conversation_id else [],
+            collection_id=[collection_id] if collection_id else [],
             image_url=sas_url,
             description=analysis.description,
             detailed_description=analysis.detailed_description,
@@ -154,17 +153,13 @@ class ImagesService:
             pattern=analysis.pattern,
             primary_color=analysis.primary_color,
             shade=analysis.shade,
-            designer_id=designer_id,
             upload_timestamp=datetime.now(timezone.utc).isoformat(),
             filename=filename,
             original_blob=blob_name,
-            thumbnail_small=thumbnail_urls[ThumbnailSizes.SMALL],
-            thumbnail_medium=thumbnail_urls[ThumbnailSizes.MEDIUM],
-            thumbnail_large=thumbnail_urls[ThumbnailSizes.LARGE],
+            thumbnails=[
+                {"size": size, "url": url} for size, url in thumbnail_urls.items()
+            ],
             expiry=expiry,
-            aspect_ratio=image_properties.aspect_ratio,
-            height=image_properties.height,
-            width=image_properties.width,
             hash=image_hash,
         )
 
@@ -180,7 +175,8 @@ class ImagesService:
             except Exception as e:
                 logger.error(f"❌ Background indexing failed: {str(e)}", exc_info=True)
 
-        asyncio.create_task(_background_indexing())
+        if save_in_ai_search:
+            asyncio.create_task(_background_indexing())
 
         logger.info(f"✅ Single image processing logic completed for: {filename}")
         logger.debug(f"Converting search document to image model")
@@ -212,21 +208,21 @@ class ImagesService:
 
     @classmethod
     async def _process_single_image_upload(
-        cls, file_storage: FileStorage, conversation: Conversation
+        cls,
+        file: FilePayload,
+        conversation: Optional[Conversation] = None,
+        save_in_ai_search: Optional[bool] = True,
     ) -> BulkImageUploadResult:
         """
         Process a single image upload for a conversation.
         """
-        filename = file_storage.filename or "unknown"
+        filename = file.filename or "unknown"
         try:
             logger.debug(f"Processing conversation image: {filename}")
 
-            if (
-                file_storage.content_type is None
-                or not file_storage.content_type.startswith("image/")
-            ):
+            if file.content_type is None or not file.content_type.startswith("image/"):
                 logger.warning(
-                    f"❌ Skipped {filename}: Invalid content type {file_storage.content_type}"
+                    f"❌ Skipped {filename}: Invalid content type {file.content_type}"
                 )
                 return BulkImageUploadResult(
                     filename=filename,
@@ -234,7 +230,7 @@ class ImagesService:
                     message=ErrorMessages.INVALID_IMAGE_TYPE,
                 )
 
-            file_data = file_storage.read()
+            file_data = file.content
             logger.debug(f"Read {len(file_data)} bytes from {filename}")
 
             image_hash, existing_image = await cls.find_similar_image(file_data)
@@ -264,8 +260,8 @@ class ImagesService:
                 file_data=file_data,
                 filename=filename,
                 image_hash=image_hash,
-                conversation_id=conversation.get_id(),
-                designer_id=conversation.designer_id,
+                conversation_id=conversation.get_id() if conversation else None,
+                save_in_ai_search=save_in_ai_search,
             )
 
             logger.info(
@@ -286,7 +282,9 @@ class ImagesService:
 
     @classmethod
     async def _batch_upsert_images_to_db(
-        cls, results: List[BulkImageUploadResult], conversation: Conversation
+        cls,
+        results: List[BulkImageUploadResult],
+        conversation: Optional[Conversation] = None,
     ):
         """
         Batch insert or update images in the database after processing.
@@ -320,7 +318,7 @@ class ImagesService:
         if updating_images_count:
             await cls.update_reference_counts(updating_images_count)
 
-        if inserting_images:
+        if inserting_images and conversation:
             conversations_collection = db.get_collection("conversations")
             await conversations_collection.update_one(
                 {"conversation_id": conversation.get_id()},
@@ -330,13 +328,19 @@ class ImagesService:
     @classmethod
     @time_execution
     async def upload_and_analyse_images(
-        cls, conversation: Conversation, files: List[FileStorage]
+        cls,
+        files: List[FilePayload],
+        conversation: Optional[Conversation] = None,
+        save_in_ai_search: Optional[bool] = True,
     ) -> BulkUploadResponse:
         logger.info(
-            f"🚀 Starting conversation image upload. Conversation ID: {conversation.get_id()}, Files count: {len(files)}"
+            f"🚀 Starting image analysis and upload., Files count: {len(files)}"
         )
 
-        tasks = [cls._process_single_image_upload(f, conversation) for f in files]
+        tasks = [
+            cls._process_single_image_upload(f, conversation, save_in_ai_search)
+            for f in files
+        ]
         logger.debug(f"Created {len(tasks)} tasks for image processing")
 
         results = await asyncio.gather(*tasks)
@@ -360,6 +364,27 @@ class ImagesService:
         )
 
         return response
+
+    @classmethod
+    async def stream_upload_and_analyse_images(
+        cls, files: List[FilePayload], conversation: Optional[Conversation] = None
+    ) -> AsyncGenerator[BulkUploadResponse, Any]:
+        tasks = [cls._process_single_image_upload(f, conversation) for f in files]
+        results = await asyncio.gather(*tasks)
+
+        successful = sum(1 for r in results if r.status == BulkUploadStatus.SUCCESS)
+        failed = sum(1 for r in results if r.status == BulkUploadStatus.FAILED)
+
+        asyncio.create_task(cls._batch_upsert_images_to_db(results, conversation))
+
+        response = BulkUploadResponse(
+            total=len(files),
+            successful=successful,
+            failed=failed,
+            message=f"Processed {len(files)} images",
+            results=results,
+        )
+        yield response
 
     @classmethod
     async def _ensure_image_access(cls, image_doc: Dict[str, Any]) -> Image:
@@ -588,3 +613,26 @@ class ImagesService:
             return await cls.get_collection_images(source_id)
 
         return await cls.get_conversation_images(source_id)
+
+    @classmethod
+    @time_execution
+    async def get_images_map_by_ids(cls, image_ids: List[str]) -> Dict[str, Image]:
+        """
+        Get a map of image ID to Image object for a list of image IDs.
+        Handles checking for image expiry and refreshing if needed.
+
+        Args:
+            image_ids: List of image IDs to retrieve.
+
+        Returns:
+            Dict[str, Image]: Dictionary mapping image ID to Image object.
+        """
+        if not image_ids:
+            return {}
+
+        # Remove duplicates
+        unique_ids = list(set(image_ids))
+
+        images = await cls.get_images_by_ids(unique_ids)
+
+        return {img.image_id: img for img in images}

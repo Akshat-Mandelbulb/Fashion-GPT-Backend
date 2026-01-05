@@ -8,6 +8,7 @@ from models.image_model import (
     AiSearchImage,
     BulkImageUploadResult,
     BulkUploadStatus,
+    Image,
     ImageMetadata,
 )
 from services.azure_openai_service import AzureOpenAIService
@@ -50,7 +51,7 @@ class FashionAgent(BaseAgent):
         self,
         user_query: str,
         conversation_history: List[ChatCompletionMessageParam] = [],
-        images: Optional[List[BulkImageUploadResult]] = None,
+        images: Optional[List[Image]] = None,
     ) -> ProcessQueryReturnType:
         """
         Handles the RAG pipeline specific to fashion queries.
@@ -77,7 +78,9 @@ class FashionAgent(BaseAgent):
             if (not search_results or len(search_results) == 0) and (
                 not images or len(images) == 0
             ):
-                return await self._handle_fashion_without_images(user_query)
+                return await self._handle_fashion_without_images(
+                    user_query, conversation_history
+                )
 
             concise_info = ""
             if search_results:
@@ -89,26 +92,24 @@ class FashionAgent(BaseAgent):
 
             user_content_parts: List[ChatCompletionContentPartParam] = []
             prompt_text = f"""User Question: {user_query}
+                Fashion Sub-Agent Report:
+                {concise_info}
 
-            Fashion Sub-Agent Report:
-            {concise_info}
-
-            Please provide a personalized fashion response.
-            If specific images were found by the Sub-Agent, reference them.
-            If the user uploaded an image, provide advice based on that image.
+                Please provide a personalized fashion response.
+                If specific images were found by the Sub-Agent, reference them.
+                If the user uploaded an image, provide advice based on that image.
             """
             user_content_parts.append({"type": "text", "text": prompt_text})
 
             # 2. Image Part (User Uploaded Images)
             if images:
                 for image in images:
-                    if image and image.image and image.image.original_url:
-                        user_content_parts.append(
-                            {
-                                "type": "image_url",
-                                "image_url": {"url": image.image.original_url},
-                            }
-                        )
+                    user_content_parts.append(
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": image.original_url},
+                        }
+                    )
 
             messages: Iterable[ChatCompletionMessageParam] = [
                 {
@@ -124,10 +125,11 @@ class FashionAgent(BaseAgent):
                     - Mention colors, styles, and occasions
                     - Keep responses conversational and helpful""",
                 },
+                *conversation_history,
                 {"role": "user", "content": user_content_parts},
             ]
 
-            answer, tokens = await self.openai_service.chat_completion_text(
+            result = await self.openai_service.stream_chat_completion_text(
                 messages, max_tokens=600
             )
 
@@ -137,8 +139,7 @@ class FashionAgent(BaseAgent):
             image_results = await ImagesService.get_images_by_ids(image_ids)
 
             return ProcessQueryReturnType(
-                answer=answer,
-                tokens_used=tokens,
+                result=result,
                 images=image_results,
                 agent_type=AgentType.FASHION,
             )
@@ -157,18 +158,18 @@ class FashionAgent(BaseAgent):
             Image {idx}:
             - Description: {item.description}
             - {item.detailed_description}
-            - Type: {item.item_type}
-            - Colors: {item.primary_color}, {item.colors}
-            - Style: {item.style}
-            - Occasion: {item.occasion}
-            - Material: {item.material}
-            - Tags: {item.tags}
-            - Pattern: {item.pattern}
-            - Brand: {item.brand}
-            - Category: {item.category}
-            - Fabric: {item.fabric}
-            - Shade: {item.shade}
-            - Season: {item.season}
+            - Type: {",".join(item.item_type)}
+            - Colors: {",".join([c.get("name", "") for c in item.primary_color])},{",".join([c.get("name", "") for c in item.colors])}
+            - Style: {",".join(item.style)}
+            - Occasion: {",".join(item.occasion)}
+            - Material: {",".join(item.material)}
+            - Tags: {",".join(item.tags)}
+            - Pattern: {",".join(item.pattern)}
+            - Brand: {",".join(item.brand)}
+            - Category: {",".join(item.category)}
+            - Fabric: {",".join(item.fabric)}
+            - Shade: {",".join(item.shade)}
+            - Season: {",".join(item.season)}
             """
             concise_items.append(item_info.strip())
 
@@ -181,7 +182,9 @@ class FashionAgent(BaseAgent):
 
     @time_execution
     async def _handle_fashion_without_images(
-        self, user_query: str
+        self,
+        user_query: str,
+        conversation_history: List[ChatCompletionMessageParam] = [],
     ) -> ProcessQueryReturnType:
         """
         Handle fashion queries when no images are uploaded yet.
@@ -196,18 +199,18 @@ class FashionAgent(BaseAgent):
                 "content": "You are FashNova AI, a fashion expert. The user hasn't uploaded any images yet. "
                 "Provide helpful general fashion advice and encourage them to upload images for personalized recommendations.",
             },
+            *conversation_history,
             {"role": "user", "content": user_query},
         ]
 
-        answer, tokens = await self.openai_service.chat_completion_text(
+        result = await self.openai_service.stream_chat_completion_text(
             messages, max_tokens=400
         )
 
         return ProcessQueryReturnType(
-            answer=answer,
-            tokens_used=tokens,
+            result=result,
             images=[],
-            agent_type=AgentType.FASHION_NO_IMAGES,
+            agent_type=AgentType.FASHION,
         )
 
     @time_execution
