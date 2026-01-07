@@ -2,10 +2,11 @@ import uuid
 from typing import Any, Dict, List, Optional, Type
 
 from mongoengine import Document
-from mongoengine.fields import IntField, StringField, UUIDField
+from mongoengine.fields import DateTimeField, IntField, StringField, UUIDField
+from pydantic import BaseModel, Field
 from typing_extensions import Self
 
-from shared.utils.datetime import getCurrentEpochInUTC
+from shared.utils.datetime import datetime_to_epoch, utc_now
 
 
 class Conversation(Document):
@@ -15,8 +16,8 @@ class Conversation(Document):
     title = StringField(default="New Chat", required=True)
     designer_id = StringField(default="Demo Designer", required=True)
 
-    created_at = IntField(default=lambda: getCurrentEpochInUTC())
-    updated_at = IntField(default=lambda: getCurrentEpochInUTC())
+    created_at = DateTimeField(default=utc_now)
+    updated_at = DateTimeField(default=utc_now)
 
     message_count = IntField(default=0)
     image_count = IntField(default=0)
@@ -69,3 +70,24 @@ class Conversation(Document):
 
     def get_id(self) -> str:
         return str(self.conversation_id)
+
+    def to_response(self) -> "ConversationResponse":
+        return ConversationResponse(
+            conversation_id=self.get_id(),
+            title=self.title,
+            designer_id=self.designer_id,
+            created_at=datetime_to_epoch(self.created_at),
+            updated_at=datetime_to_epoch(self.updated_at),
+            message_count=self.message_count,
+            image_count=self.image_count,
+        )
+
+
+class ConversationResponse(BaseModel):
+    conversation_id: str = Field(...)
+    title: str = Field(...)
+    designer_id: str = Field(...)
+    created_at: int = Field(...)
+    updated_at: int = Field(...)
+    message_count: int = Field(...)
+    image_count: int = Field(...)

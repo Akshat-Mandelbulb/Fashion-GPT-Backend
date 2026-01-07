@@ -109,7 +109,7 @@ class MessagesController:
             {
                 "success": True,
                 "data": [
-                    to_camel_case_dict(message.model_to_dict()) for message in messages
+                    to_camel_case_dict(message.model_dump()) for message in messages
                 ],
             }
         )

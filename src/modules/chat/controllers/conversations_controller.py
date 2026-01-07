@@ -53,7 +53,10 @@ class ConversationsController:
             "size": len(conversations),
             "limit": limit,
             "offset": offset,
-            "results": [conversation.model_to_dict() for conversation in conversations],
+            "results": [
+                conversation.to_response().model_dump()
+                for conversation in conversations
+            ],
         }
 
         return (
@@ -88,7 +91,7 @@ class ConversationsController:
             jsonify(
                 {
                     "success": True,
-                    "data": to_camel_case_dict(conversation.model_to_dict()),
+                    "data": to_camel_case_dict(conversation.to_response().model_dump()),
                 }
             ),
             200,
@@ -117,7 +120,9 @@ class ConversationsController:
             jsonify(
                 {
                     "success": True,
-                    "data": to_camel_case_dict(new_conversation.model_to_dict()),
+                    "data": to_camel_case_dict(
+                        new_conversation.to_response().model_dump()
+                    ),
                 }
             ),
             201,

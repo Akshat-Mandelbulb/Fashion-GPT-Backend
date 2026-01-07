@@ -4,15 +4,17 @@ from typing import Any, Dict, List, Optional, Type, final
 
 from mongoengine import Document, EmbeddedDocument
 from mongoengine.fields import (
+    DateTimeField,
     EmbeddedDocumentField,
     IntField,
     ListField,
     StringField,
 )
+from pydantic import BaseModel, Field
 from typing_extensions import Self
 
 from shared.utils.constants import ThumbnailSizes
-from shared.utils.datetime import getCurrentEpochInUTC
+from shared.utils.datetime import datetime_to_epoch, epoch_to_datetime, utc_now
 
 
 @final
@@ -37,7 +39,7 @@ class Image(Document):
     expiry = IntField(default=None)
     thumbnails = ListField(EmbeddedDocumentField(Thumbnail), default=[])
     collection_ids = ListField(StringField(), default=[])
-    uploaded_at = IntField(default=lambda: getCurrentEpochInUTC())
+    uploaded_at = DateTimeField(default=utc_now)
     hash = StringField(default="")
     image_reference_count = IntField(default=0)
 
@@ -87,6 +89,19 @@ class Image(Document):
         instance = cls(**document)
 
         return instance
+
+    def to_response(self) -> "ImageResponse":
+        return ImageResponse(
+            image_id=self.image_id,
+            filename=self.filename,
+            original_url=self.original_url,
+            expiry=self.expiry,
+            thumbnails=self.thumbnails,
+            collection_ids=self.collection_ids,
+            uploaded_at=datetime_to_epoch(self.uploaded_at),
+            hash=self.hash,
+            image_reference_count=self.image_reference_count,
+        )
 
 
 @dataclass
@@ -202,7 +217,7 @@ class ImageMetadata:
 
         # Only set uploaded_at if we successfully parsed it, otherwise rely on default
         if upload_epoch:
-            image_doc.uploaded_at = upload_epoch
+            image_doc.uploaded_at = epoch_to_datetime(upload_epoch)
 
         return image_doc
 
@@ -332,3 +347,15 @@ class FilePayload:
     filename: str
     content: bytes
     content_type: str
+
+
+class ImageResponse(BaseModel):
+    image_id: str = Field(...)
+    filename: str = Field(...)
+    original_url: str = Field(...)
+    expiry: Optional[int] = Field(None)
+    thumbnails: List[Dict[str, str]] = Field(default_factory=list)
+    collection_ids: List[str] = Field(default_factory=list)
+    uploaded_at: int = Field(...)
+    hash: Optional[str] = Field(None)
+    image_reference_count: int = Field(0)

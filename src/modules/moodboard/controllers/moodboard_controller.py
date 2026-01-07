@@ -19,8 +19,8 @@ class MoodboardController:
         moodboard, images = await moodboard_service.generate_moodboard(req)
 
         response_data = {
-            "moodboard": moodboard.model_to_dict(),
-            "images": [image.model_to_dict() for image in images],
+            "moodboard": moodboard.to_response().model_dump(),
+            "images": [image.to_response().model_dump() for image in images],
         }
 
         return jsonify({"success": True, "data": to_camel_case_dict(response_data)})
@@ -29,5 +29,8 @@ class MoodboardController:
     async def get_moodboard_by_id(moodboard_id: str):
         moodboard = await moodboard_service.get_moodboard_by_id(moodboard_id)
         return jsonify(
-            {"success": True, "data": to_camel_case_dict(moodboard.model_to_dict())}
+            {
+                "success": True,
+                "data": to_camel_case_dict(moodboard.to_response().model_dump()),
+            }
         )

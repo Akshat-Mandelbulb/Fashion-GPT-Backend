@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from datetime import datetime
 from typing import Dict, List, Optional
 
 import pymongo
@@ -22,7 +23,7 @@ from modules.chat.utils.streaming import stream_data
 from modules.images.models.image_model import BulkUploadStatus, FilePayload, Image
 from modules.images.services.images_service import ImagesService
 from shared.utils.constants import ErrorMessages
-from shared.utils.datetime import getCurrentEpochInUTC
+from shared.utils.datetime import utc_now
 from shared.utils.decorators import time_execution
 from shared.utils.exceptions import ResourceNotFoundError
 
@@ -120,12 +121,10 @@ async def _internal_stream_add_conversation_message(
         StreamingCustom(
             type="messages",
             data={
-                "user": new_message.to_message_response(
-                    user_input_images
-                ).model_to_dict(),
-                "assistant": response_message.to_message_response(
+                "user": new_message.to_response(user_input_images).model_dump(),
+                "assistant": response_message.to_response(
                     processed_query.images
-                ).model_to_dict(),
+                ).model_dump(),
             },
         )
     )
@@ -163,9 +162,9 @@ async def _internal_stream_add_conversation_message(
 
     conversation.message_count += 2
     conversation.image_count += len(user_input_images) + len(processed_query.images)
-    conversation.updated_at = getCurrentEpochInUTC()
+    conversation.updated_at = utc_now()
 
-    update_conversation_ops: Dict[str, Dict[str, int | str]] = {
+    update_conversation_ops: Dict[str, Dict[str, int | datetime | str]] = {
         "$set": {
             "updated_at": conversation.updated_at,
             "message_count": conversation.message_count,
@@ -316,7 +315,7 @@ async def get_conversation_messages(
                         f"Image {img_id} found in message {msg.message_id} but not in database."
                     )
 
-        message_responses.append(msg.to_message_response(msg_images))
+        message_responses.append(msg.to_response(msg_images))
 
     return message_responses
 

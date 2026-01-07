@@ -61,16 +61,7 @@ async def create_collection(
     await collection_collection.insert_one(new_collection.model_to_dict())
     logger.info(f"Created new collection: {new_collection.get_id()}")
 
-    new_collection_response = CollectionResponse(
-        **new_collection.model_to_dict(
-            ignore_keys=["cover_image_id", "is_custom_cover_image", "_id"]
-        ),
-        cover_image=(
-            cover_image_response.model_to_dict() if cover_image_response else None
-        ),
-    )
-
-    return new_collection_response
+    return new_collection.to_response(cover_image_response)
 
 
 @time_execution
