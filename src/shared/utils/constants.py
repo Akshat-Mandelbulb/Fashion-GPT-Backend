@@ -48,3 +48,7 @@ class ThumbnailSizes:
     SMALL = "300x300"
     MEDIUM = "600x600"
     LARGE = "1200x1200"
+
+
+class Regex:
+    EMAIL = r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"
