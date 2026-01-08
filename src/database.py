@@ -2,18 +2,19 @@ import asyncio
 import logging
 from typing import Optional
 
-from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
+from pymongo.asynchronous.database import AsyncDatabase
+from pymongo.asynchronous.mongo_client import AsyncMongoClient
 
 from config import Config
 from shared.utils.exceptions import DatabaseConnectionError
 
 logger = logging.getLogger(__name__)
 
-client: Optional[AsyncIOMotorClient] = None
-db: Optional[AsyncIOMotorDatabase] = None
+client: Optional[AsyncMongoClient] = None
+db: Optional[AsyncDatabase] = None
 
 
-def init_db() -> AsyncIOMotorDatabase:
+def init_db() -> AsyncDatabase:
     """
     Initializes the MongoDB connection and sets the global db object.
 
@@ -26,7 +27,7 @@ def init_db() -> AsyncIOMotorDatabase:
     if client is None:
         try:
             # Connect to MongoDB using the URI with timeout configuration
-            client = AsyncIOMotorClient(
+            client = AsyncMongoClient(
                 Config.MONGO_URI,
                 serverSelectionTimeoutMS=5000,  # 5 second timeout for server selection
                 connectTimeoutMS=10000,  # 10 second timeout for connection
@@ -49,7 +50,7 @@ def init_db() -> AsyncIOMotorDatabase:
     return db
 
 
-def close_db(e=None):
+async def close_db(e=None):
     """
     Closes the MongoDB connection.
 
@@ -60,10 +61,10 @@ def close_db(e=None):
     global db
 
     # Close the client if it's open
-    if isinstance(client, AsyncIOMotorClient):
+    if isinstance(client, AsyncMongoClient):
         try:
             # 2. Call the client's close method
-            client.close()
+            await client.close()
         except Exception:
             # Ignore exceptions during close, as the main goal is to free the socket.
             pass
@@ -74,7 +75,7 @@ def close_db(e=None):
     logger.info("MongoDB connection closed.")
 
 
-def get_db() -> AsyncIOMotorDatabase:
+async def get_db() -> AsyncDatabase:
     """
     Returns the current MongoDB database object.
     Checks if the connected client belongs to the current running loop.
@@ -93,7 +94,7 @@ def get_db() -> AsyncIOMotorDatabase:
             logger.warning(
                 "⚠️ Loop mismatch detected (Main Loop vs Request Loop). Reconnecting..."
             )
-            client.close()
+            await client.close()
             client = None
             db = None
 

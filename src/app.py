@@ -69,7 +69,7 @@ def create_app() -> Quart:
             logger.error(f"Error closing Azure Storage Service: {e}")
 
         # Clean up database connection
-        close_db()
+        await close_db()
         logger.info("Database connection closed.")
 
     # Load config

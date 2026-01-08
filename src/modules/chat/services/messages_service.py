@@ -4,7 +4,6 @@ from datetime import datetime
 from typing import Dict, List, Optional
 
 import pymongo
-from motor.motor_asyncio import AsyncIOMotorCollection
 
 from database import get_db
 from modules.chat.agents.summarizer_agent import SummarizerAgent
@@ -37,8 +36,8 @@ async def _internal_stream_add_conversation_message(
 ):
     yield stream_data(StreamingStatus(data="Processing"))
 
-    db = get_db()
-    conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
+    db = await get_db()
+    conversation_collection = db.get_collection("conversations")
 
     from modules.chat.services import conversation_service
 
@@ -260,8 +259,8 @@ async def get_conversation_messages(
     Returns:
         List[Message]: A list of message objects.
     """
-    db = get_db()
-    conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
+    db = await get_db()
+    conversation_collection = db.get_collection("conversations")
 
     if not conversation_exist:
         conversation = await conversation_collection.find_one(
@@ -274,7 +273,7 @@ async def get_conversation_messages(
                 f"Conversation with ID {conversation_id} not found."
             )
 
-    messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
+    messages_collection = db.get_collection("messages")
 
     sort_direction = pymongo.ASCENDING if sort_order == "asc" else pymongo.DESCENDING
     cursor = messages_collection.find(
@@ -322,7 +321,7 @@ async def get_conversation_messages(
 
 @time_execution
 async def delete_message_by_id(message_id: str) -> bool:
-    db = get_db()
+    db = await get_db()
 
     messages_collection = db.get_collection("messages")
     result = await messages_collection.delete_one({"message_id": message_id})
@@ -337,7 +336,7 @@ async def delete_message_by_id(message_id: str) -> bool:
 
 @time_execution
 async def delete_messages_by_conversation(conversation_id: str):
-    db = get_db()
+    db = await get_db()
     messages_collection = db.get_collection("messages")
     await messages_collection.delete_many({"conversation_id": conversation_id})
 
@@ -353,7 +352,7 @@ async def get_image_ids_by_conversation(conversation_id: str) -> dict[str, int]:
     Returns:
         dict[str, int]: A dictionary where keys are image IDs and values are their counts.
     """
-    db = get_db()
+    db = await get_db()
     messages_collection = db.get_collection("messages")
     # Projection for performance: only fetch 'images' field
     cursor = messages_collection.find(

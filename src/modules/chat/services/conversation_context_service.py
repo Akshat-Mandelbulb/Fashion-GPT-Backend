@@ -24,7 +24,7 @@ class ConversationContextService:
     async def __get_past_conversation_messages(
         cls, conversation_id: str
     ) -> List[Tuple[Message, Message]]:
-        db = get_db()
+        db = await get_db()
         messages_collection = db.get_collection("messages")
 
         cursor = messages_collection.find(
@@ -89,7 +89,7 @@ class ConversationContextService:
         context: List[ChatCompletionMessageParam] = [system_message] + messages
         summary, _ = await openai_service.chat_completion_text(context)
 
-        db = get_db()
+        db = await get_db()
         conversations_collection = db.get_collection("conversations")
 
         await conversations_collection.update_one(
@@ -124,7 +124,7 @@ class ConversationContextService:
     async def get_conversation_context(
         cls, conversation_id: str
     ) -> List[ChatCompletionMessageParam]:
-        db = get_db()
+        db = await get_db()
         conversations_collection = db.get_collection("conversations")
 
         conversation = await conversations_collection.find_one(
