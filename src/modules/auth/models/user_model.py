@@ -32,7 +32,7 @@ class User(Document):
 
     created_at = DateTimeField(default=utc_now)
     updated_at = DateTimeField(default=utc_now)
-    last_login = DateTimeField(default=utc_now)
+    last_login = DateTimeField()
 
     meta = {
         "collection": "users",

@@ -5,6 +5,7 @@ from quart_cors import cors
 
 from config import Config
 from database import close_db, init_db
+from modules.auth.routes.auth_routes import auth_bp
 from modules.chat.routes.conversations_routes import conversation_bp
 from modules.collections.routes.collections_routes import collection_bp
 from modules.images.routes.images_routes import images_bp
@@ -85,6 +86,7 @@ def create_app() -> Quart:
     api_v1 = Blueprint("api", __name__, url_prefix="/api")
 
     # NOTE: Ensure your blueprints are also imported from 'quart' inside those files
+    api_v1.register_blueprint(auth_bp)
     api_v1.register_blueprint(conversation_bp)
     api_v1.register_blueprint(images_bp)
     api_v1.register_blueprint(collection_bp)

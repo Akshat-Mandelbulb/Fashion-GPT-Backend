@@ -1,0 +1,15 @@
+import logging
+
+from quart import Blueprint
+
+from modules.auth.controllers.auth_controller import AuthController
+
+logger = logging.getLogger(__name__)
+
+auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
+
+
+@auth_bp.post("register")
+async def register():
+    logger.info("📡 Endpoint hit: POST /auth/register")
+    return await AuthController.register()

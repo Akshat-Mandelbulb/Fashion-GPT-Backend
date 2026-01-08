@@ -27,3 +27,4 @@ aiohttp==3.13.2
 orjson==3.11.5
 pymongo==4.15.5
 azure-communication-email==1.1.0
+bcrypt==5.0.0

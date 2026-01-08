@@ -18,6 +18,7 @@ class ErrorCodes:
     DATABASE_CONNECTION_ERROR = "DATABASE_CONNECTION_ERROR"
     INTERNAL_SERVER_ERROR = "INTERNAL_SERVER_ERROR"
     INVALID_REQUEST = "INVALID_REQUEST"
+    USER_ALREADY_EXISTS = "USER_ALREADY_EXISTS"
 
 
 class ErrorMessages:
@@ -38,6 +39,7 @@ class ErrorMessages:
     NO_SELECTED_FILE = "No selected file"
     INVALID_IMAGE_TYPE = "File must be an image"
     IMAGE_SIZE_LIMIT_EXCEEDED = "Image must be less than 10MB"
+    USER_EMAIL_ALREADY_EXISTS = "User with this email already exists"
 
 
 class ThumbnailSizes:
