@@ -9,6 +9,7 @@ from modules.chat.routes.conversations_routes import conversation_bp
 from modules.collections.routes.collections_routes import collection_bp
 from modules.images.routes.images_routes import images_bp
 from modules.moodboard.routes.moodboard_routes import moodboard_bp
+from shared.services.azure_email_service import AzureEmailService
 from shared.services.azure_openai_service import AzureOpenAIService
 from shared.utils.constants import IS_PRODUCTION, ErrorCodes
 from shared.utils.exceptions import AppError
@@ -37,6 +38,7 @@ def create_app() -> Quart:
         await AzureSearchService.create()
         await AzureStorageService.create()
         AzureOpenAIService()
+        AzureEmailService()
 
     @app.after_serving
     async def shutdown():

@@ -34,7 +34,20 @@ class Config:
     AZURE_STORAGE_ACCOUNT_NAME: str = os.environ.get("AZURE_STORAGE_ACCOUNT_NAME") or ""
     AZURE_STORAGE_ACCOUNT_KEY: str = os.environ.get("AZURE_STORAGE_ACCOUNT_KEY") or ""
 
+    # Azure Function App Configuration
     AZURE_FUNCTION_URL: str = os.environ.get("AZURE_FUNCTION_URL") or ""
+
+    # Azure Communication Configuration
+    AZURE_COMMUNICATION_ENDPOINT: str = (
+        os.environ.get("AZURE_COMMUNICATION_ENDPOINT") or ""
+    )
+    AZURE_COMMUNICATION_KEY: str = os.environ.get("AZURE_COMMUNICATION_KEY") or ""
+    AZURE_COMMUNICATION_CONNECTION_STRING: str = (
+        os.environ.get("AZURE_COMMUNICATION_CONNECTION_STRING") or ""
+    )
+
+    # Azure Email Service Configuration
+    AZURE_EMAIL_SENDER_ADDRESS: str = os.environ.get("AZURE_EMAIL_SENDER_ADDRESS") or ""
 
     MAX_CONTENT_LENGTH: int = 100 * 1024 * 1024
     RESPONSE_TIMEOUT: int = 300
