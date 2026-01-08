@@ -2,8 +2,6 @@ import asyncio
 import logging
 from typing import List, Optional, Tuple, cast
 
-from motor.motor_asyncio import AsyncIOMotorCollection
-
 from database import get_db
 from modules.chat.models.conversations_model import Conversation
 from modules.chat.services.messages_service import (
@@ -30,9 +28,9 @@ async def get_conversations(limit: int, offset: int) -> Tuple[List[Conversation]
     Returns:
         Tuple[List[Conversation], int]: A tuple containing the list of conversations and the total count.
     """
-    db = get_db()
+    db = await get_db()
 
-    conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
+    conversation_collection = db.get_collection("conversations")
 
     num_of_documents = await conversation_collection.count_documents({})
 
@@ -69,8 +67,8 @@ async def get_conversation_by_id(conversation_id: str) -> Conversation:
     Returns:
         Conversation: The conversation object.
     """
-    db = get_db()
-    conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
+    db = await get_db()
+    conversation_collection = db.get_collection("conversations")
 
     document = await conversation_collection.find_one(
         {"conversation_id": conversation_id}
@@ -99,8 +97,8 @@ async def create_conversation(
     Returns:
         Conversation: The created conversation object.
     """
-    db = get_db()
-    conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
+    db = await get_db()
+    conversation_collection = db.get_collection("conversations")
 
     new_conversation = Conversation(title=title, designer_id=designer_id)
 
@@ -112,7 +110,7 @@ async def create_conversation(
 
 @time_execution
 async def delete_conversation(conversation_id: str) -> bool:
-    db = get_db()
+    db = await get_db()
     conversation_collection = db.get_collection("conversations")
 
     result = await conversation_collection.delete_one(
@@ -143,7 +141,7 @@ async def delete_conversation(conversation_id: str) -> bool:
 
 @time_execution
 async def get_conversation_title(conversation_id: str) -> Optional[str]:
-    db = get_db()
+    db = await get_db()
 
     conversations_collection = db.get_collection("conversations")
 

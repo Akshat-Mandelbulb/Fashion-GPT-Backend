@@ -15,7 +15,7 @@ from modules.moodboard.models.moodboard_model import (
     Styles,
 )
 from shared.services.azure_search_service import AzureSearchService
-from shared.utils.datetime import getCurrentEpochInUTC
+from shared.utils.datetime import utc_now
 from shared.utils.decorators import time_execution
 from shared.utils.exceptions import ResourceNotFoundError
 from shared.utils.helpers import create_cryptographic_hash_of_string
@@ -74,7 +74,7 @@ async def get_moodboard_name(request: MoodboardRequest) -> str:
 async def generate_moodboard(
     request: MoodboardRequest,
 ) -> Tuple[Moodboard, List[Image]]:
-    db = get_db()
+    db = await get_db()
     moodboards_collection = db.get_collection("moodboards")
 
     match request.referenceType:
@@ -135,7 +135,7 @@ async def generate_moodboard(
         moodboard.styles = styles
         moodboard.aesthetics = ""
         moodboard.hash = moodboard_hash
-        moodboard.updated_at = getCurrentEpochInUTC()
+        moodboard.updated_at = utc_now()
 
         logger.info("Updating moodboard")
 
@@ -163,7 +163,7 @@ async def generate_moodboard(
 
 @time_execution
 async def get_moodboard_by_id(moodboard_id: str) -> Moodboard:
-    db = get_db()
+    db = await get_db()
 
     moodboards_collection = db.get_collection("moodboards")
 

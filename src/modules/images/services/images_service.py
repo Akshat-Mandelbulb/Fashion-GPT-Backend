@@ -189,7 +189,7 @@ class ImagesService:
     async def find_similar_image(
         cls, image_data: bytes
     ) -> Tuple[Optional[str], Optional[Image]]:
-        db = get_db()
+        db = await get_db()
         images_collection = db.get_collection("images")
 
         image_hash = ImageProcessor.create_cryptographic_hash(image_data)
@@ -289,7 +289,7 @@ class ImagesService:
         """
         Batch insert or update images in the database after processing.
         """
-        db = get_db()
+        db = await get_db()
         inserting_images: List[Dict[str, Any]] = []
         updating_images_count: Dict[str, int] = {}
 
@@ -408,7 +408,7 @@ class ImagesService:
             "expiry": new_expiry,
         }
 
-        db = get_db()
+        db = await get_db()
         images_collection = db.get_collection("images")
         await images_collection.update_one({"image_id": image_id}, {"$set": update_ops})
 
@@ -428,7 +428,7 @@ class ImagesService:
             ImageMetadata: The image metadata.
         """
         logger.info(f"Getting image by ID: {image_id}")
-        db = get_db()
+        db = await get_db()
 
         images_collection = db["images"]
         image_doc = await images_collection.find_one(
@@ -456,7 +456,7 @@ class ImagesService:
         if not image_ids:
             return []
 
-        db = get_db()
+        db = await get_db()
         images_collection = db["images"]
 
         cursor = images_collection.find(
@@ -534,7 +534,7 @@ class ImagesService:
         if not image_id_dict:
             return
 
-        db = get_db()
+        db = await get_db()
 
         images_collection = db.get_collection("images")
         operations = [
@@ -549,7 +549,7 @@ class ImagesService:
     @classmethod
     @time_execution
     async def get_collection_images(cls, collection_id: str) -> List[Image]:
-        db = get_db()
+        db = await get_db()
 
         collections_collection = db.get_collection("collections")
         images_collection = db.get_collection("images")
@@ -583,7 +583,7 @@ class ImagesService:
     @classmethod
     @time_execution
     async def get_conversation_images(cls, conversation_id: str) -> List[Image]:
-        db = get_db()
+        db = await get_db()
 
         messages_collection = db.get_collection("messages")
 

@@ -22,7 +22,7 @@ async def create_collection(
     collection_description: Optional[str] = None,
     cover_image: Optional[FileStorage] = None,
 ) -> CollectionResponse:
-    db = get_db()
+    db = await get_db()
 
     collection_collection = db.get_collection("collections")
 
@@ -68,7 +68,7 @@ async def create_collection(
 async def get_collections(
     limit: int, offset: int
 ) -> Tuple[List[CollectionResponse], int]:
-    db = get_db()
+    db = await get_db()
     collection_collection = db.get_collection("collections")
     images_collection = db.get_collection("images")
 
@@ -133,7 +133,7 @@ async def get_collection_by_id(collection_id: str) -> CollectionResponse:
     Returns:
         CollectionResponse: The collection response object.
     """
-    db = get_db()
+    db = await get_db()
     collection_collection = db.get_collection("collections")
 
     document = await collection_collection.find_one({"collection_id": collection_id})
@@ -170,7 +170,7 @@ async def delete_collection(collection_id: str) -> bool:
     Returns:
         bool: True if the collection was deleted, False otherwise.
     """
-    db = get_db()
+    db = await get_db()
     collections_collection = db.get_collection("collections")
     images_collection = db.get_collection("images")
 
@@ -198,7 +198,7 @@ async def delete_collection(collection_id: str) -> bool:
 async def get_collection_images(
     collection_id: str, limit: int, offset: int
 ) -> Tuple[List[Image], int]:
-    db = get_db()
+    db = await get_db()
     collections_collection = db.get_collection("collections")
     images_collection = db.get_collection("images")
 
@@ -234,7 +234,7 @@ async def get_collection_images(
 
 @time_execution
 async def add_image_to_collection(collection_id: str, image_id: str):
-    db = get_db()
+    db = await get_db()
     images_collection = db.get_collection("images")
     collections_collection = db.get_collection("collections")
 
@@ -268,7 +268,7 @@ async def add_image_to_collection(collection_id: str, image_id: str):
 
 @time_execution
 async def remove_image_from_collection(collection_id: str, image_id: str):
-    db = get_db()
+    db = await get_db()
     images_collection = db.get_collection("images")
     collections_collection = db.get_collection("collections")
 
@@ -304,7 +304,7 @@ async def remove_image_from_collection(collection_id: str, image_id: str):
 async def manage_image_in_collections(
     image_id: str, collection_ids_to_add: List[str], collection_ids_to_remove: List[str]
 ):
-    db = get_db()
+    db = await get_db()
     images_collection = db.get_collection("images")
     collections_collection = db.get_collection("collections")
 
@@ -419,7 +419,7 @@ async def get_image_collection_ids(image_id: str) -> List[str]:
     Returns:
         List[str]: A list of collection IDs.
     """
-    db = get_db()
+    db = await get_db()
     images_collection = db.get_collection("images")
 
     image = await images_collection.find_one(
@@ -438,7 +438,7 @@ async def get_image_collection_ids(image_id: str) -> List[str]:
 
 @time_execution
 async def get_collection_name(collection_id: str) -> Optional[str]:
-    db = get_db()
+    db = await get_db()
 
     collections_collection = db.get_collection("collections")
 
