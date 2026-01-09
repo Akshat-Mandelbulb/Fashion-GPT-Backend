@@ -17,5 +17,11 @@ async def register():
 
 @auth_bp.post("/verify-email")
 async def verify_email():
-    logger.info("📡 Endpoint hit: POST /auth/register")
+    logger.info("📡 Endpoint hit: POST /auth/verify-email")
     return await AuthController.verify_email()
+
+
+@auth_bp.post("/login")
+async def login():
+    logger.info("📡 Endpoint hit: POST /auth/loginr")
+    return await AuthController.login()

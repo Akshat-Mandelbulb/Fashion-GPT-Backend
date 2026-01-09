@@ -21,6 +21,10 @@ def hash_text(text: str) -> str:
     return hashed_text.decode()
 
 
+def compare_hash(text: str, hashed_text: str) -> bool:
+    return bcrypt.checkpw(text_to_sha256_hexdigits_bytes(text), hashed_text.encode())
+
+
 def generate_otp(
     length: int = 6, expiry_minutes: int = 10
 ) -> Tuple[str, bytes, datetime]:

@@ -22,6 +22,8 @@ class ErrorCodes:
     USER_NOT_EXISTS = "USER_NOT_EXISTS"
     OTP_EXPIRED = "OTP_EXPIRED"
     INVALID_OTP = "INVALID_OTP"
+    UNVERIFIED_EMAIL = "UNVERIFIED_EMAIL"
+    INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
 
 
 class ErrorMessages:
@@ -46,6 +48,8 @@ class ErrorMessages:
     USER_NOT_EXISTS = "User does not exists"
     OTP_EXPIRED = "OTP has expired"
     INVALID_OTP = "OTP is incorrect"
+    UNVERIFIED_EMAIL = "Email not verified"
+    INVALID_CREDENTIALS = "User credentials are incorrect"
 
 
 class ThumbnailSizes:

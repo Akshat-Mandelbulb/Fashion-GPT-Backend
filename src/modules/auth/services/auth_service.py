@@ -8,12 +8,23 @@ from modules.auth.models.auth_token_model import (
     RefreshTokenModel,
     UserAuthTokens,
 )
-from modules.auth.models.user_model import RegisterUserRequest, User, VerifyEmailRequest
+from modules.auth.models.user_model import (
+    LoginUserRequest,
+    RegisterUserRequest,
+    User,
+    VerifyEmailRequest,
+)
 from shared.services.azure_email_service import AzureEmailService
 from shared.utils.constants import ErrorCodes, ErrorMessages
 from shared.utils.datetime import get_expiry_datetime, is_expired, utc_now
 from shared.utils.exceptions import AppError
-from shared.utils.jwt import generate_otp, generate_token, hash_text, verify_otp
+from shared.utils.jwt import (
+    compare_hash,
+    generate_otp,
+    generate_token,
+    hash_text,
+    verify_otp,
+)
 
 
 class AuthService:
@@ -96,6 +107,68 @@ class AuthService:
                     "hashed_otp": user.hashed_otp,
                     "expires_at": user.expires_at,
                     "is_email_verified": user.is_email_verified,
+                    "last_login": user.last_login,
+                }
+            },
+        )
+
+        access_token, access_token_payload, refresh_token, refresh_token_payload = (
+            cls.generate_jwt_tokens(user)
+        )
+
+        auth_token = UserAuthTokens(
+            jti=refresh_token_payload.jti,
+            user_id=refresh_token_payload.user_id,
+            token=refresh_token,
+            expires_at=refresh_token_payload.expires_at,
+            device_info=device_info,
+            ip_address=ip_address,
+        )
+
+        auth_tokens_collection = db.get_collection("auth_tokens")
+        await auth_tokens_collection.insert_one(auth_token.to_mongo().to_dict())
+
+        return access_token, access_token_payload, refresh_token, refresh_token_payload
+
+    @classmethod
+    async def login(
+        cls,
+        request: LoginUserRequest,
+        ip_address: Optional[str],
+        device_info: Dict[str, Any],
+    ) -> Tuple[str, AccessTokenModel, str, RefreshTokenModel]:
+        user = await cls.find_user_by_email(request.email)
+
+        if not user:
+            raise AppError(
+                status_code=400,
+                code=ErrorCodes.USER_NOT_EXISTS,
+                message=ErrorMessages.USER_NOT_EXISTS,
+            )
+
+        if not user.is_email_verified:
+            raise AppError(
+                status_code=401,
+                code=ErrorCodes.UNVERIFIED_EMAIL,
+                message=ErrorMessages.UNVERIFIED_EMAIL,
+            )
+
+        if not compare_hash(request.password, user.password_hash):
+            raise AppError(
+                status_code=400,
+                code=ErrorCodes.INVALID_CREDENTIALS,
+                message=ErrorMessages.INVALID_CREDENTIALS,
+            )
+
+        user.last_login = utc_now()
+
+        db = await get_db()
+
+        users_collection = db.get_collection("users")
+        await users_collection.update_one(
+            {"user_id": str(user.user_id)},
+            {
+                "$set": {
                     "last_login": user.last_login,
                 }
             },
