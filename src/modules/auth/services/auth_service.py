@@ -8,7 +8,7 @@ from modules.auth.models.auth_token_model import (
     RefreshTokenModel,
     UserAuthTokens,
 )
-from modules.auth.models.user_model import (
+from modules.user.models.user_model import (
     LoginUserRequest,
     RegisterUserRequest,
     ResendOtpRequest,

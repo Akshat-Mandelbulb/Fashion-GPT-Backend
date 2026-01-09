@@ -1,13 +1,13 @@
 from quart import Response, jsonify, request
 
 from config import Config
-from modules.auth.models.user_model import (
+from modules.auth.services.auth_service import AuthService
+from modules.user.models.user_model import (
     LoginUserRequest,
     RegisterUserRequest,
     ResendOtpRequest,
     VerifyEmailRequest,
 )
-from modules.auth.services.auth_service import AuthService
 from shared.utils.exceptions import InvalidRequestError
 from shared.utils.request import (
     get_device_info_from_request_headers,
