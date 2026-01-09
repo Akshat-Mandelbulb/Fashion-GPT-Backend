@@ -1,11 +1,19 @@
-from typing import Optional
+from typing import Any, Dict, Optional, Tuple
+from uuid import uuid4
 
+from config import Config
 from database import get_db
-from modules.auth.models.user_model import RegisterUserRequest, User
+from modules.auth.models.auth_token_model import (
+    AccessTokenModel,
+    RefreshTokenModel,
+    UserAuthTokens,
+)
+from modules.auth.models.user_model import RegisterUserRequest, User, VerifyEmailRequest
 from shared.services.azure_email_service import AzureEmailService
 from shared.utils.constants import ErrorCodes, ErrorMessages
+from shared.utils.datetime import get_expiry_datetime, is_expired, utc_now
 from shared.utils.exceptions import AppError
-from shared.utils.jwt import generate_otp, hash_text
+from shared.utils.jwt import generate_otp, generate_token, hash_text, verify_otp
 
 
 class AuthService:
@@ -43,6 +51,74 @@ class AuthService:
 
         return True
 
+    @classmethod
+    async def verify_email(
+        cls,
+        request: VerifyEmailRequest,
+        ip_address: Optional[str],
+        device_info: Dict[str, Any],
+    ) -> Tuple[str, AccessTokenModel, str, RefreshTokenModel]:
+        user = await cls.find_user_by_email(request.email)
+
+        if not user:
+            raise AppError(
+                status_code=400,
+                code=ErrorCodes.USER_NOT_EXISTS,
+                message=ErrorMessages.USER_NOT_EXISTS,
+            )
+
+        if not user.hashed_otp or is_expired(user.expires_at):
+            raise AppError(
+                status_code=403,
+                code=ErrorCodes.OTP_EXPIRED,
+                message=ErrorMessages.OTP_EXPIRED,
+            )
+
+        if not verify_otp(request.otp, user.hashed_otp):
+            raise AppError(
+                status_code=400,
+                code=ErrorCodes.INVALID_OTP,
+                message=ErrorMessages.INVALID_OTP,
+            )
+
+        user.hashed_otp = None
+        user.expires_at = None
+        user.is_email_verified = True
+        user.last_login = utc_now()
+
+        db = await get_db()
+
+        users_collection = db.get_collection("users")
+        await users_collection.update_one(
+            {"user_id": str(user.user_id)},
+            {
+                "$set": {
+                    "hashed_otp": user.hashed_otp,
+                    "expires_at": user.expires_at,
+                    "is_email_verified": user.is_email_verified,
+                    "last_login": user.last_login,
+                }
+            },
+        )
+
+        access_token, access_token_payload, refresh_token, refresh_token_payload = (
+            cls.generate_jwt_tokens(user)
+        )
+
+        auth_token = UserAuthTokens(
+            jti=refresh_token_payload.jti,
+            user_id=refresh_token_payload.user_id,
+            token=refresh_token,
+            expires_at=refresh_token_payload.expires_at,
+            device_info=device_info,
+            ip_address=ip_address,
+        )
+
+        auth_tokens_collection = db.get_collection("auth_tokens")
+        await auth_tokens_collection.insert_one(auth_token.to_mongo().to_dict())
+
+        return access_token, access_token_payload, refresh_token, refresh_token_payload
+
     @staticmethod
     async def find_user_by_email(email: str) -> Optional[User]:
         db = await get_db()
@@ -56,3 +132,31 @@ class AuthService:
             return None
 
         return User(**existed_user)
+
+    @staticmethod
+    def generate_jwt_tokens(
+        user: User,
+    ) -> Tuple[str, AccessTokenModel, str, RefreshTokenModel]:
+        access_token_expiry = get_expiry_datetime(
+            minutes=Config.ACCESS_TOKEN_EXPIRE_MINUTES
+        )
+        access_token_payload = AccessTokenModel(
+            user_id=str(user.user_id),
+            email=user.email,
+            expires_at=int(access_token_expiry.timestamp() * 1000),
+            jti=str(uuid4()),
+        )
+
+        refresh_token_expiry = get_expiry_datetime(
+            minutes=Config.REFRESH_TOKEN_EXPIRE_MINUTES
+        )
+        refresh_token_payload = RefreshTokenModel(
+            user_id=str(user.user_id),
+            expires_at=int(refresh_token_expiry.timestamp() * 1000),
+            jti=str(uuid4()),
+        )
+
+        access_token = generate_token(access_token_payload.model_dump())
+        refresh_token = generate_token(refresh_token_payload.model_dump())
+
+        return access_token, access_token_payload, refresh_token, refresh_token_payload

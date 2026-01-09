@@ -13,19 +13,19 @@ class UserAuthTokens(Document):
     Container for user authentication tokens.
     """
 
+    jti = StringField(required=True)
     user_id = StringField(required=True)
     token = StringField(null=True)
     expires_at = DateTimeField(null=True)
     device_info = DictField()
     ip_address = StringField()
     is_revoked = BooleanField(default=False)
-    created_at = DateTimeField(default=utc_now)
+    created_at = DateTimeField(default=lambda: utc_now())
 
     meta = {
         "collection": "auth_tokens",
         "indexes": [
-            "user_id",
-            "token",
+            "jti",
             {"fields": ["expires_at"], "expireAfterSeconds": 0},
         ],
         "auto_create_index": True,
@@ -63,6 +63,21 @@ class UserAuthTokens(Document):
             access_token=access_token,
             refresh_token=refresh_token,
         )
+
+
+class AccessTokenModel(BaseModel):
+    user_id: str = Field(...)
+    email: str = Field(...)
+    expires_at: int = Field(...)
+    jti: str = Field(...)
+    type: str = Field(default="access", frozen=True)
+
+
+class RefreshTokenModel(BaseModel):
+    user_id: str = Field(...)
+    expires_at: int = Field(...)
+    jti: str = Field(...)
+    type: str = Field(default="refresh", frozen=True)
 
 
 class ResponseUserAuthTokens(BaseModel):

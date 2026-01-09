@@ -53,20 +53,23 @@ def get_expiry_epoch(minutes: int) -> int:
     return getCurrentEpochInUTC() + (minutes * 60 * 1000)
 
 
-def is_expired(datetime: Optional[datetime]) -> bool:
+def is_expired(dt: Optional[datetime]) -> bool:
     """
     Checks if a given datetime is expired (in the past or now).
 
     Args:
-        datetime: The datetime to check.
+        dt: The datetime to check.
 
     Returns:
         bool: True if the datetime is <= current time or None.
     """
-    if datetime is None:
+    if dt is None:
         return True
 
-    return datetime <= utc_now()
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+
+    return dt <= utc_now()
 
 
 def get_expiry_datetime(minutes: int) -> datetime:

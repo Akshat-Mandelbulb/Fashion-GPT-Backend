@@ -70,6 +70,16 @@ class Config:
         MONGO_URI = "mongodb://localhost:27017/fashion_gpt"
         print("Using local MongoDB configuration.")
 
+    # JWT
+    JWT_SECRET_KEY: str = os.environ.get("JWT_SECRET_KEY") or ""
+    JWT_ALGORITHM: str = os.environ.get("JWT_ALGORITHM") or ""
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = int(
+        os.environ.get("ACCESS_TOKEN_EXPIRE_MINUTES", default="120")
+    )
+    REFRESH_TOKEN_EXPIRE_MINUTES: int = int(
+        os.environ.get("REFRESH_TOKEN_EXPIRE_MINUTES", default="43200")
+    )
+
     # Application
     BASE_URL: str = os.environ.get("BASE_URL") or "http://localhost:8000"
     PORT: int = 8000

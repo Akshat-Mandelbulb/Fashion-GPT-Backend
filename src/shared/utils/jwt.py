@@ -2,10 +2,12 @@ import hashlib
 import secrets
 import string
 from datetime import datetime
-from typing import Tuple
+from typing import Dict, Tuple, Union
 
 import bcrypt
+import jwt
 
+from config import Config
 from shared.utils.datetime import get_expiry_datetime
 
 
@@ -27,3 +29,11 @@ def generate_otp(
     expires_at = get_expiry_datetime(expiry_minutes)
 
     return plain_otp, hashed_otp, expires_at
+
+
+def verify_otp(otp: str, hashed_otp: str):
+    return bcrypt.checkpw(otp.encode(), hashed_otp.encode())
+
+
+def generate_token(payload: Dict[str, Union[int, str, bool]]) -> str:
+    return jwt.encode(payload, Config.JWT_SECRET_KEY, Config.JWT_ALGORITHM)

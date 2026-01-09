@@ -1,8 +1,13 @@
-from quart import jsonify, request
+from quart import Response, jsonify, request
 
-from modules.auth.models.user_model import RegisterUserRequest
+from config import Config
+from modules.auth.models.user_model import RegisterUserRequest, VerifyEmailRequest
 from modules.auth.services.auth_service import AuthService
 from shared.utils.exceptions import InvalidRequestError
+from shared.utils.request import (
+    get_device_info_from_request_headers,
+    get_ip_address_from_request,
+)
 
 
 class AuthController:
@@ -20,3 +25,40 @@ class AuthController:
         return jsonify(
             {"success": True, "message": "Verification email sent successfully"}
         )
+
+    @staticmethod
+    async def verify_email():
+        request_data = await request.get_json()
+
+        if not request_data:
+            raise InvalidRequestError()
+
+        ip_address = get_ip_address_from_request(request)
+        device_info = get_device_info_from_request_headers(request)
+
+        request_model = VerifyEmailRequest(**request_data)
+
+        access_token, _, refresh_token, _ = await AuthService.verify_email(
+            request_model, ip_address, device_info
+        )
+
+        response = Response(
+            response={"success": True, "message": "Email verified successfully"},
+            status=201,
+        )
+        response.set_cookie(
+            "accessToken",
+            access_token,
+            max_age=Config.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+            secure=True,
+            httponly=True,
+        )
+        response.set_cookie(
+            "refreshToken",
+            refresh_token,
+            max_age=Config.REFRESH_TOKEN_EXPIRE_MINUTES * 60,
+            secure=True,
+            httponly=True,
+        )
+
+        return response
