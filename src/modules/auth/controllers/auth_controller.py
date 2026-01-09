@@ -1,3 +1,5 @@
+import asyncio
+
 from quart import Response, jsonify, request
 
 from config import Config
@@ -117,5 +119,21 @@ class AuthController:
             secure=True,
             httponly=True,
         )
+
+        return response
+
+    @staticmethod
+    async def logout():
+        access_token = request.cookies.get("accessToken")
+        refresh_token = request.cookies.get("refreshToken")
+
+        asyncio.create_task(AuthService.logout(access_token, refresh_token))
+
+        response = Response(
+            response={"success": True},
+            status=202,
+        )
+        response.delete_cookie("accessToken")
+        response.delete_cookie("refreshToken")
 
         return response

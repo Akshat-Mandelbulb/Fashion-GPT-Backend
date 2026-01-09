@@ -41,3 +41,9 @@ def verify_otp(otp: str, hashed_otp: str):
 
 def generate_token(payload: Dict[str, Union[int, str, bool]]) -> str:
     return jwt.encode(payload, Config.JWT_SECRET_KEY, Config.JWT_ALGORITHM)
+
+
+def decode_token(token: str):
+    return jwt.decode_complete(token, Config.JWT_SECRET_KEY, Config.JWT_ALGORITHM).get(
+        "payload", {}
+    )

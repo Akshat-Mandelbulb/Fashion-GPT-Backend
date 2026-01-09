@@ -12,7 +12,7 @@ class BlacklistToken(Document):
     expires_at = DateTimeField(required=True)
 
     meta = {
-        "collection": "blacklist_token",
+        "collection": "blacklist_tokens",
         "indexes": [
             "jti",
             {"fields": ["expires_at"], "expireAfterSeconds": 0},

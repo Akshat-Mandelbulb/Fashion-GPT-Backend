@@ -21,6 +21,7 @@ from shared.utils.datetime import get_expiry_datetime, is_expired, utc_now
 from shared.utils.exceptions import AppError
 from shared.utils.jwt import (
     compare_hash,
+    decode_token,
     generate_otp,
     generate_token,
     hash_text,
@@ -233,6 +234,26 @@ class AuthService:
         await auth_tokens_collection.insert_one(auth_token.to_mongo().to_dict())
 
         return access_token, access_token_payload, refresh_token, refresh_token_payload
+
+    @classmethod
+    async def logout(cls, access_token: Optional[str], refresh_token: Optional[str]):
+        db = await get_db()
+        if access_token:
+            access_token_model = AccessTokenModel.model_validate(
+                decode_token(access_token)
+            )
+            blacklists_collection = db.get_collection("blacklist_tokens")
+            await blacklists_collection.insert_one(access_token_model.model_dump())
+
+        if refresh_token:
+            refresh_token_model = RefreshTokenModel.model_validate(
+                decode_token(refresh_token)
+            )
+            auth_tokens_collection = db.get_collection("auth_tokens")
+            await auth_tokens_collection.update_one(
+                {"jti": str(refresh_token_model.jti)},
+                {"$set": {"is_revoked": True}},
+            )
 
     @staticmethod
     async def find_user_by_email(email: str) -> Optional[User]:

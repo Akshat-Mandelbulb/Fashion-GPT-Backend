@@ -29,5 +29,11 @@ async def resend_otp():
 
 @auth_bp.post("/login")
 async def login():
-    logger.info("📡 Endpoint hit: POST /auth/loginr")
+    logger.info("📡 Endpoint hit: POST /auth/login")
     return await AuthController.login()
+
+
+@auth_bp.post("/logout")
+async def logout():
+    logger.info("📡 Endpoint hit: POST /auth/logout")
+    return await AuthController.logout()
