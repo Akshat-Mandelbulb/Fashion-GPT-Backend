@@ -4,6 +4,7 @@ from config import Config
 from modules.auth.models.user_model import (
     LoginUserRequest,
     RegisterUserRequest,
+    ResendOtpRequest,
     VerifyEmailRequest,
 )
 from modules.auth.services.auth_service import AuthService
@@ -66,6 +67,21 @@ class AuthController:
         )
 
         return response
+
+    @staticmethod
+    async def resend_otp():
+        request_data = await request.get_json()
+
+        if not request_data:
+            raise InvalidRequestError()
+
+        request_model = ResendOtpRequest(**request_data)
+
+        await AuthService.resend_otp(request_model)
+
+        return jsonify(
+            {"success": True, "message": "Verification email sent successfully"}
+        )
 
     @staticmethod
     async def login():

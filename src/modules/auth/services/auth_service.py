@@ -11,6 +11,7 @@ from modules.auth.models.auth_token_model import (
 from modules.auth.models.user_model import (
     LoginUserRequest,
     RegisterUserRequest,
+    ResendOtpRequest,
     User,
     VerifyEmailRequest,
 )
@@ -131,6 +132,47 @@ class AuthService:
         return access_token, access_token_payload, refresh_token, refresh_token_payload
 
     @classmethod
+    async def resend_otp(cls, request: ResendOtpRequest) -> bool:
+        user = await cls.find_user_by_email(request.email)
+
+        if not user:
+            raise AppError(
+                status_code=400,
+                code=ErrorCodes.USER_NOT_EXISTS,
+                message=ErrorMessages.USER_NOT_EXISTS,
+            )
+
+        if user.is_email_verified:
+            raise AppError(
+                status_code=400,
+                code=ErrorCodes.ALREADY_VERIFIED,
+                message=ErrorMessages.ALREADY_VERIFIED,
+            )
+
+        otp, hashed_otp, expired_at = generate_otp()
+        email_service = AzureEmailService()
+        await email_service.send_verification_email(
+            email=request.email, verification_code=otp
+        )
+
+        user.hashed_otp = hashed_otp.decode()
+        user.expires_at = expired_at
+
+        db = await get_db()
+        users_collection = db.get_collection("users")
+        await users_collection.update_one(
+            {"user_id": str(user.user_id)},
+            {
+                "$set": {
+                    "hashed_otp": user.hashed_otp,
+                    "expires_at": user.expires_at,
+                }
+            },
+        )
+
+        return True
+
+    @classmethod
     async def login(
         cls,
         request: LoginUserRequest,
@@ -149,8 +191,8 @@ class AuthService:
         if not user.is_email_verified:
             raise AppError(
                 status_code=401,
-                code=ErrorCodes.UNVERIFIED_EMAIL,
-                message=ErrorMessages.UNVERIFIED_EMAIL,
+                code=ErrorCodes.UNVERIFIED,
+                message=ErrorMessages.UNVERIFIED,
             )
 
         if not compare_hash(request.password, user.password_hash):

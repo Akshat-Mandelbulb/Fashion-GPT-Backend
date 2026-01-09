@@ -21,6 +21,12 @@ async def verify_email():
     return await AuthController.verify_email()
 
 
+@auth_bp.post("/resend-otp")
+async def resend_otp():
+    logger.info("📡 Endpoint hit: POST /auth/resend-otp")
+    return await AuthController.resend_otp()
+
+
 @auth_bp.post("/login")
 async def login():
     logger.info("📡 Endpoint hit: POST /auth/loginr")

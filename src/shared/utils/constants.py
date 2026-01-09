@@ -22,7 +22,8 @@ class ErrorCodes:
     USER_NOT_EXISTS = "USER_NOT_EXISTS"
     OTP_EXPIRED = "OTP_EXPIRED"
     INVALID_OTP = "INVALID_OTP"
-    UNVERIFIED_EMAIL = "UNVERIFIED_EMAIL"
+    UNVERIFIED = "UNVERIFIED"
+    ALREADY_VERIFIED = "ALREADY_VERIFIED"
     INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
 
 
@@ -48,7 +49,8 @@ class ErrorMessages:
     USER_NOT_EXISTS = "User does not exists"
     OTP_EXPIRED = "OTP has expired"
     INVALID_OTP = "OTP is incorrect"
-    UNVERIFIED_EMAIL = "Email not verified"
+    UNVERIFIED = "Email not verified"
+    ALREADY_VERIFIED = "Email already verified, Please login to continue"
     INVALID_CREDENTIALS = "User credentials are incorrect"
 
 
