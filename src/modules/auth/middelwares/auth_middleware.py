@@ -3,6 +3,7 @@ import logging
 import jwt
 from quart import g, request
 
+from database import get_db
 from modules.auth.models.auth_token_model import AccessTokenModel
 from shared.utils.exceptions import UnauthorizedError
 from shared.utils.jwt import decode_token
@@ -46,6 +47,16 @@ async def authenticate_request():
         decoded_token = decode_token(token)
         # Validate structure
         token_model = AccessTokenModel(**decoded_token)
+
+        db = await get_db()
+        blacklist_tokens_collection = db.get_collection("blacklist_tokens")
+        blacklisted_token = await blacklist_tokens_collection.find_one(
+            {"jti": token_model.jti}
+        )
+        if blacklisted_token:
+            logger.error("Token blacklisted")
+            raise UnauthorizedError()
+
         g.user_id = token_model.user_id
     except jwt.ExpiredSignatureError:
         logger.error("Token expired")
@@ -53,5 +64,7 @@ async def authenticate_request():
     except jwt.InvalidTokenError:
         logger.error("Invalid token")
         raise UnauthorizedError()
+    except Exception as e:
+        raise e
 
-    return None  # proceed
+    return None
