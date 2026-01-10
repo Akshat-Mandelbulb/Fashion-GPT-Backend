@@ -6,6 +6,7 @@ from quart_cors import cors
 
 from config import Config
 from database import close_db, init_db
+from modules.auth.middelwares.auth_middleware import authenticate_request
 from modules.auth.routes.auth_routes import auth_bp
 from modules.chat.routes.conversations_routes import conversation_bp
 from modules.collections.routes.collections_routes import collection_bp
@@ -82,6 +83,10 @@ def create_app() -> Quart:
 
     # Quart CORS setup (slightly different than Flask-CORS)
     cors(app)
+
+    @app.before_request
+    async def auth_middleware():
+        await authenticate_request()
 
     # Register Blueprints
     api_v1 = Blueprint("api", __name__, url_prefix="/api")

@@ -30,7 +30,6 @@ from shared.utils.constants import (
     ErrorMessages,
 )
 from shared.utils.datetime import (
-    epoch_to_datetime,
     get_expiry_datetime,
     is_expired,
     utc_now,
@@ -462,7 +461,7 @@ class AuthService:
 
         if not auth_token_updation.modified_count:
             token = await auth_tokens_collection.find_one(
-                {"jti": refresh_token_model.jti}
+                {"jti": refresh_token_model.jti}, {"_id": 0}
             )
 
             if token:
@@ -523,7 +522,7 @@ class AuthService:
         auth_token.jti = refresh_token_payload.jti
         auth_token.user_id = refresh_token_payload.user_id
         auth_token.token = refresh_token
-        auth_token.expires_at = epoch_to_datetime(refresh_token_payload.expires_at)
+        auth_token.expires_at = refresh_token_payload.exp
         auth_token.device_info = device_info
         auth_token.ip_address = ip_address
         auth_token.family_id = family_id
@@ -574,7 +573,7 @@ class AuthService:
         access_token_payload = AccessTokenModel(
             user_id=str(user.user_id),
             email=user.email,
-            expires_at=int(access_token_expiry.timestamp() * 1000),
+            exp=access_token_expiry,
             jti=str(uuid4()),
         )
 
@@ -583,7 +582,7 @@ class AuthService:
         )
         refresh_token_payload = RefreshTokenModel(
             user_id=str(user.user_id),
-            expires_at=int(refresh_token_expiry.timestamp() * 1000),
+            exp=refresh_token_expiry,
             jti=str(uuid4()),
             family_id=family_id,
         )

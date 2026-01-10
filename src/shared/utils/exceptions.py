@@ -84,3 +84,15 @@ class InvalidRequestError(AppError):
         code: Optional[str] = ErrorCodes.INVALID_REQUEST,
     ):
         super().__init__(message, status_code=400, payload=payload, code=code)
+
+
+class UnauthorizedError(AppError):
+    """Raised when the request is not authorized."""
+
+    def __init__(
+        self,
+        message: Optional[str] = ErrorMessages.UNAUTHORIZED,
+        payload: Optional[Dict[str, Any]] = None,
+        code: Optional[str] = ErrorCodes.UNAUTHORIZED,
+    ):
+        super().__init__(message, status_code=401, payload=payload, code=code)

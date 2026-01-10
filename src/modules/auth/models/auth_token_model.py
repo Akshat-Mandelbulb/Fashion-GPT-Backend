@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Type
 
 from mongoengine import Document
@@ -70,14 +71,14 @@ class UserAuthTokens(Document):
 class AccessTokenModel(BaseModel):
     user_id: str = Field(...)
     email: str = Field(...)
-    expires_at: int = Field(...)
+    exp: datetime = Field(...)
     jti: str = Field(...)
     type: str = Field(default="access", frozen=True)
 
 
 class RefreshTokenModel(BaseModel):
     user_id: str = Field(...)
-    expires_at: int = Field(...)
+    exp: datetime = Field(...)
     jti: str = Field(...)
     family_id: str = Field(...)
     type: str = Field(default="refresh", frozen=True)
