@@ -5,6 +5,7 @@ from quart import Response, jsonify, request
 from config import Config
 from modules.auth.services.auth_service import AuthService
 from modules.user.models.user_model import (
+    ChangePasswordRequest,
     LoginUserRequest,
     RegisterUserRequest,
     ResendOtpOrForgotPasswordRequest,
@@ -113,6 +114,19 @@ class AuthController:
         await AuthService.reset_password(request_model)
 
         return jsonify({"success": True, "message": "Password reset successfully"})
+
+    @staticmethod
+    async def change_password():
+        request_data = await request.get_json()
+
+        if not request_data:
+            raise InvalidRequestError()
+
+        request_model = ChangePasswordRequest(**request_data)
+
+        await AuthService.change_password(request_model)
+
+        return jsonify({"success": True, "message": "Password changed successfully"})
 
     @staticmethod
     async def login():

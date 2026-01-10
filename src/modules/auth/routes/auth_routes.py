@@ -39,6 +39,12 @@ async def reset_password():
     return await AuthController.reset_password()
 
 
+@auth_bp.post("/change-password")
+async def change_password():
+    logger.info("📡 Endpoint hit: POST /auth/change-password")
+    return await AuthController.change_password()
+
+
 @auth_bp.post("/login")
 async def login():
     logger.info("📡 Endpoint hit: POST /auth/login")

@@ -31,6 +31,7 @@ class ErrorCodes:
     PASSWORD_REUSED = "PASSWORD_REUSED"
     CODE_EXPIRED = "CODE_EXPIRED"
     INVALID_CODE = "INVALID_CODE"
+    INCORRECT_CURRENT_PASSWORD = "INCORRECT_CURRENT_PASSWORD"
 
 
 class ErrorMessages:
@@ -63,6 +64,7 @@ class ErrorMessages:
     PASSWORD_REUSED = "You cannot use one of your last 3 passwords."
     CODE_EXPIRED = "Code has expired"
     INVALID_CODE = "Code is invalid"
+    INCORRECT_CURRENT_PASSWORD = "Current password is incorrect"
 
 
 class ThumbnailSizes:

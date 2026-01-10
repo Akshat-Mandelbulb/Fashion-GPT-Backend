@@ -12,6 +12,7 @@ from modules.auth.models.auth_token_model import (
     UserAuthTokens,
 )
 from modules.user.models.user_model import (
+    ChangePasswordRequest,
     LoginUserRequest,
     RegisterUserRequest,
     ResendOtpOrForgotPasswordRequest,
@@ -358,6 +359,52 @@ class AuthService:
                 "$unset": {
                     "reset_password_code": "",
                     "reset_password_code_expires_at": "",
+                },
+            },
+        )
+
+    @classmethod
+    async def change_password(cls, request: ChangePasswordRequest):
+        user = await cls.find_user_by_email(request.email)
+
+        if not user:
+            raise AppError(
+                status_code=BAD_REQUEST,
+                code=ErrorCodes.USER_NOT_EXISTS,
+                message=ErrorMessages.USER_NOT_EXISTS,
+            )
+
+        if not compare_hash(request.currentPassword, user.password_hash):
+            raise AppError(
+                status_code=BAD_REQUEST,
+                code=ErrorCodes.INCORRECT_CURRENT_PASSWORD,
+                message=ErrorMessages.INCORRECT_CURRENT_PASSWORD,
+            )
+
+        all_password_hashes = user.previous_password_hashes + [user.password_hash]
+
+        for old_hash in all_password_hashes:
+            if old_hash and compare_hash(request.newPassword, old_hash):
+                raise AppError(
+                    status_code=BAD_REQUEST,
+                    code=ErrorCodes.PASSWORD_REUSED,
+                    message=ErrorMessages.PASSWORD_REUSED,
+                )
+
+        new_password_hash = hash_text(request.newPassword)
+
+        db = await get_db()
+        users_collection = db.get_collection("users")
+
+        await users_collection.update_one(
+            {"user_id": str(user.user_id)},
+            {
+                "$set": {"password_hash": new_password_hash},
+                "$push": {
+                    "previous_password_hashes": {
+                        "$each": [user.password_hash],
+                        "$slice": -2,
+                    }
                 },
             },
         )
