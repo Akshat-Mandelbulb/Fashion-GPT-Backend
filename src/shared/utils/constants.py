@@ -6,6 +6,8 @@ from config import Config
 
 IS_PRODUCTION = Config.ENVIRONMENT == "production"
 
+VERIFICATION_EMAIL_VALIDITY = 10
+
 
 class ErrorCodes:
     """

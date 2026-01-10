@@ -27,6 +27,12 @@ async def resend_otp():
     return await AuthController.resend_otp()
 
 
+@auth_bp.post("/forgot-password")
+async def forgot_password():
+    logger.info("📡 Endpoint hit: POST /auth/forgot-password")
+    return await AuthController.forgot_password()
+
+
 @auth_bp.post("/login")
 async def login():
     logger.info("📡 Endpoint hit: POST /auth/login")

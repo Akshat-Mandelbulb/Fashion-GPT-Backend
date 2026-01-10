@@ -7,7 +7,7 @@ from modules.auth.services.auth_service import AuthService
 from modules.user.models.user_model import (
     LoginUserRequest,
     RegisterUserRequest,
-    ResendOtpRequest,
+    ResendOtpOrForgotPasswordRequest,
     VerifyEmailRequest,
 )
 from shared.utils.exceptions import InvalidRequestError
@@ -77,12 +77,27 @@ class AuthController:
         if not request_data:
             raise InvalidRequestError()
 
-        request_model = ResendOtpRequest(**request_data)
+        request_model = ResendOtpOrForgotPasswordRequest(**request_data)
 
         await AuthService.resend_otp(request_model)
 
         return jsonify(
             {"success": True, "message": "Verification email sent successfully"}
+        )
+
+    @staticmethod
+    async def forgot_password():
+        request_data = await request.get_json()
+
+        if not request_data:
+            raise InvalidRequestError()
+
+        request_model = ResendOtpOrForgotPasswordRequest(**request_data)
+
+        await AuthService.forgot_password(request_model)
+
+        return jsonify(
+            {"success": True, "message": "Reset password email sent successfully"}
         )
 
     @staticmethod

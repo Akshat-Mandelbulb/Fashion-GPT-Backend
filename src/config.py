@@ -81,6 +81,8 @@ class Config:
     )
 
     # Application
-    BASE_URL: str = os.environ.get("BASE_URL") or "http://localhost:8000"
+    FRONTEND_BASE_URL: str = (
+        os.environ.get("FRONTEND_BASE_URL") or "http://localhost:5173"
+    )
     PORT: int = 8000
     ENVIRONMENT: str = os.environ.get("ENVIRONMENT") or "production"

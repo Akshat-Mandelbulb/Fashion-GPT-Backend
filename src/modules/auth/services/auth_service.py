@@ -1,3 +1,4 @@
+import secrets
 from typing import Any, Dict, Optional, Tuple
 from uuid import uuid4
 
@@ -11,12 +12,16 @@ from modules.auth.models.auth_token_model import (
 from modules.user.models.user_model import (
     LoginUserRequest,
     RegisterUserRequest,
-    ResendOtpRequest,
+    ResendOtpOrForgotPasswordRequest,
     User,
     VerifyEmailRequest,
 )
 from shared.services.azure_email_service import AzureEmailService
-from shared.utils.constants import ErrorCodes, ErrorMessages
+from shared.utils.constants import (
+    VERIFICATION_EMAIL_VALIDITY,
+    ErrorCodes,
+    ErrorMessages,
+)
 from shared.utils.datetime import (
     epoch_to_datetime,
     get_expiry_datetime,
@@ -47,7 +52,9 @@ class AuthService:
             )
 
         password_hash = hash_text(request.password)
-        otp, hashed_otp, expired_at = generate_otp()
+        otp, hashed_otp, expired_at = generate_otp(
+            expiry_minutes=VERIFICATION_EMAIL_VALIDITY
+        )
 
         email_service = AzureEmailService()
         await email_service.send_verification_email(
@@ -133,7 +140,7 @@ class AuthService:
         return access_token, access_token_payload, refresh_token, refresh_token_payload
 
     @classmethod
-    async def resend_otp(cls, request: ResendOtpRequest) -> bool:
+    async def resend_otp(cls, request: ResendOtpOrForgotPasswordRequest) -> bool:
         user = await cls.find_user_by_email(request.email)
 
         if not user:
@@ -150,7 +157,9 @@ class AuthService:
                 message=ErrorMessages.ALREADY_VERIFIED,
             )
 
-        otp, hashed_otp, expired_at = generate_otp()
+        otp, hashed_otp, expired_at = generate_otp(
+            expiry_minutes=VERIFICATION_EMAIL_VALIDITY
+        )
         email_service = AzureEmailService()
         await email_service.send_verification_email(
             email=request.email, verification_code=otp
@@ -230,6 +239,40 @@ class AuthService:
         await auth_tokens_collection.insert_one(auth_token.to_mongo().to_dict())
 
         return access_token, access_token_payload, refresh_token, refresh_token_payload
+
+    @classmethod
+    async def forgot_password(cls, request: ResendOtpOrForgotPasswordRequest) -> bool:
+        user = await cls.find_user_by_email(request.email)
+
+        if not user:
+            raise AppError(
+                status_code=400,
+                code=ErrorCodes.USER_NOT_EXISTS,
+                message=ErrorMessages.USER_NOT_EXISTS,
+            )
+
+        reset_token = secrets.token_urlsafe(32)
+        expires_at = get_expiry_datetime(VERIFICATION_EMAIL_VALIDITY)
+
+        email_service = AzureEmailService()
+        await email_service.send_reset_password_email(
+            email=request.email,
+            redirect_link=f"{Config.FRONTEND_BASE_URL}/reset-password?email={request.email}&code={reset_token}",
+        )
+
+        db = await get_db()
+        users_collection = db.get_collection("users")
+        await users_collection.update_one(
+            {"user_id": str(user.user_id)},
+            {
+                "$set": {
+                    "reset_password_otp": reset_token,
+                    "reset_password_expires_at": expires_at,
+                }
+            },
+        )
+
+        return True
 
     @classmethod
     async def logout(cls, access_token: Optional[str], refresh_token: Optional[str]):

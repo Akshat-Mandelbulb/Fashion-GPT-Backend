@@ -30,6 +30,9 @@ class User(Document):
     verification_expires_at = DateTimeField(null=True)
     is_email_verified = BooleanField(default=False)
 
+    reset_password_otp = StringField(null=True)
+    reset_password_expires_at = DateTimeField(null=True)
+
     created_at = DateTimeField(default=utc_now)
     updated_at = DateTimeField(default=utc_now)
     last_login = DateTimeField()
@@ -99,5 +102,5 @@ class VerifyEmailRequest(BaseModel):
     otp: str = Field(..., min_length=6, max_length=6)
 
 
-class ResendOtpRequest(BaseModel):
+class ResendOtpOrForgotPasswordRequest(BaseModel):
     email: str = Field(..., pattern=r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$")
