@@ -1,5 +1,5 @@
 import asyncio
-from http.client import ACCEPTED, CREATED
+from http.client import ACCEPTED, BAD_REQUEST, CREATED
 
 from quart import Response, g, jsonify, request
 
@@ -15,8 +15,10 @@ from modules.user.models.user_model import (
     ResetPasswordRequest,
     VerifyEmailRequest,
 )
-from shared.utils.exceptions import InvalidRequestError
+from shared.utils.constants import ErrorCodes, ErrorMessages
+from shared.utils.exceptions import AppError, InvalidRequestError
 from shared.utils.jwt import decode_token
+from shared.utils.password_validations import validate_strong_password
 from shared.utils.request import (
     get_device_info_from_request_headers,
     get_ip_address_from_request,
@@ -32,6 +34,15 @@ class AuthController:
             raise InvalidRequestError()
 
         register_request = RegisterUserRequest(**request_data.to_dict())
+
+        password_errors = validate_strong_password(register_request.password)
+        if len(password_errors):
+            raise AppError(
+                status_code=BAD_REQUEST,
+                code=ErrorCodes.REQUEST_MALFORMED,
+                message=ErrorMessages.REQUEST_MALFORMED,
+                detail={"password": password_errors},
+            )
 
         await AuthService.register(register_request)
 
@@ -120,6 +131,15 @@ class AuthController:
 
         request_model = ResetPasswordRequest(**request_data)
 
+        password_errors = validate_strong_password(request_model.newPassword)
+        if len(password_errors):
+            raise AppError(
+                status_code=BAD_REQUEST,
+                code=ErrorCodes.REQUEST_MALFORMED,
+                message=ErrorMessages.REQUEST_MALFORMED,
+                detail={"password": password_errors},
+            )
+
         await AuthService.reset_password(request_model)
 
         return jsonify({"success": True, "message": "Password reset successfully"})
@@ -133,6 +153,15 @@ class AuthController:
             raise InvalidRequestError()
 
         request_model = ChangePasswordRequest(**request_data)
+
+        password_errors = validate_strong_password(request_model.newPassword)
+        if len(password_errors):
+            raise AppError(
+                status_code=BAD_REQUEST,
+                code=ErrorCodes.REQUEST_MALFORMED,
+                message=ErrorMessages.REQUEST_MALFORMED,
+                detail={"password": password_errors},
+            )
 
         await AuthService.change_password(user_id, request_model)
 

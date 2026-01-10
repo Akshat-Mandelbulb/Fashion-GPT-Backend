@@ -10,17 +10,18 @@ class AppError(Exception):
         self,
         message: Optional[str],
         status_code: int = 500,
-        payload: Optional[Dict[str, Any]] = None,
+        detail: Optional[Any] = None,
         code: Optional[str] = ErrorCodes.INTERNAL_SERVER_ERROR,
     ):
         super().__init__(message)
         self.message = message
         self.status_code = status_code
-        self.payload = payload
+        self.detail = detail
         self.code = code
 
     def to_dict(self) -> Dict[str, Any]:
-        rv = dict(self.payload or ())
+        rv: Dict[str, Any] = {}
+        rv["detail"] = self.detail
         rv["message"] = self.message
         rv["code"] = self.code if self.code else self.__class__.__name__
         return rv
@@ -32,10 +33,10 @@ class ResourceNotFoundError(AppError):
     def __init__(
         self,
         message: Optional[str] = ErrorMessages.RESOURCE_NOT_FOUND,
-        payload: Optional[Dict[str, Any]] = None,
+        detail: Optional[Dict[str, Any]] = None,
         code: Optional[str] = ErrorCodes.RESOURCE_NOT_FOUND,
     ):
-        super().__init__(message, status_code=404, payload=payload, code=code)
+        super().__init__(message, status_code=404, detail=detail, code=code)
 
 
 class ValidationError(AppError):
@@ -44,10 +45,10 @@ class ValidationError(AppError):
     def __init__(
         self,
         message: Optional[str] = ErrorMessages.VALIDATION_FAILED,
-        payload: Optional[Dict[str, Any]] = None,
+        detail: Optional[Dict[str, Any]] = None,
         code: Optional[str] = ErrorCodes.VALIDATION_FAILED,
     ):
-        super().__init__(message, status_code=400, payload=payload, code=code)
+        super().__init__(message, status_code=400, detail=detail, code=code)
 
 
 class DatabaseError(AppError):
@@ -56,10 +57,10 @@ class DatabaseError(AppError):
     def __init__(
         self,
         message: Optional[str] = ErrorMessages.DATABASE_ERROR,
-        payload: Optional[Dict[str, Any]] = None,
+        detail: Optional[Dict[str, Any]] = None,
         code: Optional[str] = ErrorCodes.DATABASE_ERROR,
     ):
-        super().__init__(message, status_code=500, payload=payload, code=code)
+        super().__init__(message, status_code=500, detail=detail, code=code)
 
 
 class DatabaseConnectionError(DatabaseError):
@@ -68,10 +69,10 @@ class DatabaseConnectionError(DatabaseError):
     def __init__(
         self,
         message: Optional[str] = ErrorMessages.DATABASE_CONNECTION_ERROR,
-        payload: Optional[Dict[str, Any]] = None,
+        detail: Optional[Dict[str, Any]] = None,
         code: Optional[str] = ErrorCodes.DATABASE_CONNECTION_ERROR,
     ):
-        super().__init__(message, payload=payload, code=code)
+        super().__init__(message, detail=detail, code=code)
 
 
 class InvalidRequestError(AppError):
@@ -80,10 +81,10 @@ class InvalidRequestError(AppError):
     def __init__(
         self,
         message: Optional[str] = ErrorMessages.INVALID_REQUEST,
-        payload: Optional[Dict[str, Any]] = None,
+        detail: Optional[Dict[str, Any]] = None,
         code: Optional[str] = ErrorCodes.INVALID_REQUEST,
     ):
-        super().__init__(message, status_code=400, payload=payload, code=code)
+        super().__init__(message, status_code=400, detail=detail, code=code)
 
 
 class UnauthorizedError(AppError):
@@ -92,7 +93,7 @@ class UnauthorizedError(AppError):
     def __init__(
         self,
         message: Optional[str] = ErrorMessages.UNAUTHORIZED,
-        payload: Optional[Dict[str, Any]] = None,
+        detail: Optional[Dict[str, Any]] = None,
         code: Optional[str] = ErrorCodes.UNAUTHORIZED,
     ):
-        super().__init__(message, status_code=401, payload=payload, code=code)
+        super().__init__(message, status_code=401, detail=detail, code=code)

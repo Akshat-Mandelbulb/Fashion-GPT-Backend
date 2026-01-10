@@ -33,6 +33,8 @@ class ErrorCodes:
     INVALID_CODE = "INVALID_CODE"
     INCORRECT_CURRENT_PASSWORD = "INCORRECT_CURRENT_PASSWORD"
     UNAUTHORIZED = "UNAUTHORIZED"
+    STRONG_PASSWORD = "STRONG_PASSWORD"
+    REQUEST_MALFORMED = "REQUEST_MALFORMED"
 
 
 class ErrorMessages:
@@ -67,6 +69,8 @@ class ErrorMessages:
     INVALID_CODE = "Code is invalid"
     INCORRECT_CURRENT_PASSWORD = "Current password is incorrect"
     UNAUTHORIZED = "Unauthorized access"
+    STRONG_PASSWORD = "Strong password required"
+    REQUEST_MALFORMED = "Request is malformed"
 
 
 class ThumbnailSizes:

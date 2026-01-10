@@ -106,12 +106,12 @@ class RegisterUserRequest(BaseModel):
     firstname: str = Field(..., min_length=3, max_length=16)
     lastname: str = Field(..., min_length=3, max_length=16)
     email: str = Field(..., pattern=r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$")
-    password: str = Field(..., min_length=8, max_length=72)
+    password: str = Field(...)
 
 
 class LoginUserRequest(BaseModel):
     email: str = Field(..., pattern=r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$")
-    password: str = Field(..., min_length=8, max_length=72)
+    password: str = Field(...)
 
 
 class VerifyEmailRequest(BaseModel):
@@ -125,13 +125,13 @@ class ResendOtpOrForgotPasswordRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     email: str = Field(..., pattern=r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$")
-    newPassword: str = Field(..., min_length=8, max_length=72)
+    newPassword: str = Field(...)
     code: str = Field(...)
 
 
 class ChangePasswordRequest(BaseModel):
-    currentPassword: str = Field(..., min_length=8, max_length=72)
-    newPassword: str = Field(..., min_length=8, max_length=72)
+    currentPassword: str = Field(...)
+    newPassword: str = Field(...)
 
 
 class RefreshTokenRequest(BaseModel):

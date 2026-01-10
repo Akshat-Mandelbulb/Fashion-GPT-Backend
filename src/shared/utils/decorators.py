@@ -24,7 +24,7 @@ def time_execution(func: Callable[P, R]) -> Callable[P, R]:
     if inspect.iscoroutinefunction(func):
 
         @functools.wraps(func)
-        async def wrapper(*args: P.args, **kwargs: P.kwargs) -> Any:
+        async def coroutineWrapper(*args: P.args, **kwargs: P.kwargs) -> Any:
             start_time = time.time()
             try:
                 # We rely on the runtime check above to know this is awaitable
@@ -37,7 +37,7 @@ def time_execution(func: Callable[P, R]) -> Callable[P, R]:
                     f"⏱️ Function '{func.__name__}' execution time: {execution_time:.4f} seconds"
                 )
 
-        return cast(Callable[P, R], wrapper)
+        return cast(Callable[P, R], coroutineWrapper)
     else:
 
         @functools.wraps(func)
