@@ -8,6 +8,7 @@ from modules.user.models.user_model import (
     LoginUserRequest,
     RegisterUserRequest,
     ResendOtpOrForgotPasswordRequest,
+    ResetPasswordRequest,
     VerifyEmailRequest,
 )
 from shared.utils.exceptions import InvalidRequestError
@@ -99,6 +100,19 @@ class AuthController:
         return jsonify(
             {"success": True, "message": "Reset password email sent successfully"}
         )
+
+    @staticmethod
+    async def reset_password():
+        request_data = await request.get_json()
+
+        if not request_data:
+            raise InvalidRequestError()
+
+        request_model = ResetPasswordRequest(**request_data)
+
+        await AuthService.reset_password(request_model)
+
+        return jsonify({"success": True, "message": "Password reset successfully"})
 
     @staticmethod
     async def login():

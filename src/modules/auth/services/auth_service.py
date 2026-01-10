@@ -15,6 +15,7 @@ from modules.user.models.user_model import (
     LoginUserRequest,
     RegisterUserRequest,
     ResendOtpOrForgotPasswordRequest,
+    ResetPasswordRequest,
     User,
     VerifyEmailRequest,
 )
@@ -48,7 +49,7 @@ class AuthService:
 
         if existed_user:
             raise AppError(
-                status_code=400,
+                status_code=BAD_REQUEST,
                 code=ErrorCodes.USER_ALREADY_EXISTS,
                 message=ErrorMessages.USER_EMAIL_ALREADY_EXISTS,
             )
@@ -89,21 +90,21 @@ class AuthService:
 
         if not user:
             raise AppError(
-                status_code=400,
+                status_code=BAD_REQUEST,
                 code=ErrorCodes.USER_NOT_EXISTS,
                 message=ErrorMessages.USER_NOT_EXISTS,
             )
 
         if not user.verification_otp or is_expired(user.verification_expires_at):
             raise AppError(
-                status_code=400,
+                status_code=BAD_REQUEST,
                 code=ErrorCodes.OTP_EXPIRED,
                 message=ErrorMessages.OTP_EXPIRED,
             )
 
         if not verify_otp(request.otp, user.verification_otp):
             raise AppError(
-                status_code=400,
+                status_code=BAD_REQUEST,
                 code=ErrorCodes.INVALID_OTP,
                 message=ErrorMessages.INVALID_OTP,
             )
@@ -120,7 +121,6 @@ class AuthService:
                 "$unset": {
                     "verification_otp": "",
                     "verification_expires_at": "",
-                    "last_verification_otp_sent_at": "",
                 },
             },
         )
@@ -206,7 +206,7 @@ class AuthService:
 
         if not user:
             raise AppError(
-                status_code=400,
+                status_code=BAD_REQUEST,
                 code=ErrorCodes.USER_NOT_EXISTS,
                 message=ErrorMessages.USER_NOT_EXISTS,
             )
@@ -220,7 +220,7 @@ class AuthService:
 
         if not compare_hash(request.password, user.password_hash):
             raise AppError(
-                status_code=400,
+                status_code=BAD_REQUEST,
                 code=ErrorCodes.INVALID_CREDENTIALS,
                 message=ErrorMessages.INVALID_CREDENTIALS,
             )
@@ -262,12 +262,12 @@ class AuthService:
 
         if not user:
             raise AppError(
-                status_code=400,
+                status_code=BAD_REQUEST,
                 code=ErrorCodes.USER_NOT_EXISTS,
                 message=ErrorMessages.USER_NOT_EXISTS,
             )
 
-        last_sent = user.last_reset_password_otp_sent_at
+        last_sent = user.last_reset_password_code_sent_at
         if last_sent:
             time_since_last = utc_now() - last_sent.replace(
                 tzinfo=datetime.timezone.utc
@@ -294,14 +294,73 @@ class AuthService:
             {"user_id": str(user.user_id)},
             {
                 "$set": {
-                    "reset_password_otp": reset_token,
-                    "reset_password_expires_at": expires_at,
-                    "last_reset_password_otp_sent_at": utc_now(),
+                    "reset_password_code": reset_token,
+                    "reset_password_code_expires_at": expires_at,
+                    "last_reset_password_code_sent_at": utc_now(),
                 }
             },
         )
 
         return True
+
+    @classmethod
+    async def reset_password(cls, request: ResetPasswordRequest):
+        user = await cls.find_user_by_email(request.email)
+
+        if not user:
+            raise AppError(
+                status_code=BAD_REQUEST,
+                code=ErrorCodes.USER_NOT_EXISTS,
+                message=ErrorMessages.USER_NOT_EXISTS,
+            )
+
+        if not user.reset_password_code_expires_at or is_expired(
+            user.reset_password_code_expires_at
+        ):
+            raise AppError(
+                status_code=BAD_REQUEST,
+                code=ErrorCodes.CODE_EXPIRED,
+                message=ErrorMessages.CODE_EXPIRED,
+            )
+
+        if request.code != user.reset_password_code:
+            raise AppError(
+                status_code=BAD_REQUEST,
+                code=ErrorCodes.INVALID_CODE,
+                message=ErrorMessages.INVALID_CODE,
+            )
+
+        all_password_hashes = user.previous_password_hashes + [user.password_hash]
+
+        for old_hash in all_password_hashes:
+            if old_hash and compare_hash(request.newPassword, old_hash):
+                raise AppError(
+                    status_code=BAD_REQUEST,
+                    code=ErrorCodes.PASSWORD_REUSED,
+                    message=ErrorMessages.PASSWORD_REUSED,
+                )
+
+        new_password_hash = hash_text(request.newPassword)
+
+        db = await get_db()
+        users_collection = db.get_collection("users")
+
+        await users_collection.update_one(
+            {"user_id": str(user.user_id)},
+            {
+                "$set": {"password_hash": new_password_hash, "is_email_verified": True},
+                "$push": {
+                    "previous_password_hashes": {
+                        "$each": [user.password_hash],
+                        "$slice": -2,
+                    }
+                },
+                "$unset": {
+                    "reset_password_code": "",
+                    "reset_password_code_expires_at": "",
+                },
+            },
+        )
 
     @classmethod
     async def logout(cls, access_token: Optional[str], refresh_token: Optional[str]):

@@ -28,6 +28,9 @@ class ErrorCodes:
     ALREADY_VERIFIED = "ALREADY_VERIFIED"
     INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
     TOO_MANY_REQUESTS = "TOO_MANY_REQUESTS"
+    PASSWORD_REUSED = "PASSWORD_REUSED"
+    CODE_EXPIRED = "CODE_EXPIRED"
+    INVALID_CODE = "INVALID_CODE"
 
 
 class ErrorMessages:
@@ -57,6 +60,9 @@ class ErrorMessages:
     INVALID_CREDENTIALS = "User credentials are incorrect"
     TOO_MANY_REQUESTS = "Too many requests"
     TOO_MANY_EMAIL_REQUESTS = "Please wait 2 minute before requesting another email."
+    PASSWORD_REUSED = "You cannot use one of your last 3 passwords."
+    CODE_EXPIRED = "Code has expired"
+    INVALID_CODE = "Code is invalid"
 
 
 class ThumbnailSizes:

@@ -6,6 +6,7 @@ from mongoengine.fields import (
     BooleanField,
     DateTimeField,
     EmailField,
+    ListField,
     StringField,
     UUIDField,
 )
@@ -21,8 +22,11 @@ class User(Document):
 
     firstname = StringField(required=True, min_length=3, max_length=16)
     lastname = StringField(required=True, min_length=3, max_length=16)
+
     email = EmailField(unique=True, required=True, regex=Regex.EMAIL)
+
     password_hash = StringField(required=True)
+    previous_password_hashes = ListField(field=StringField(), default=[])
 
     profile_image_url = StringField()
 
@@ -31,9 +35,9 @@ class User(Document):
     last_verification_otp_sent_at = DateTimeField(null=True)
     is_email_verified = BooleanField(default=False)
 
-    reset_password_otp = StringField(null=True)
-    last_reset_password_otp_sent_at = DateTimeField(null=True)
-    reset_password_expires_at = DateTimeField(null=True)
+    reset_password_code = StringField(null=True)
+    last_reset_password_code_sent_at = DateTimeField(null=True)
+    reset_password_code_expires_at = DateTimeField(null=True)
 
     created_at = DateTimeField(default=utc_now)
     updated_at = DateTimeField(default=utc_now)
@@ -106,3 +110,9 @@ class VerifyEmailRequest(BaseModel):
 
 class ResendOtpOrForgotPasswordRequest(BaseModel):
     email: str = Field(..., pattern=r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$")
+
+
+class ResetPasswordRequest(BaseModel):
+    email: str = Field(..., pattern=r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$")
+    newPassword: str = Field(..., min_length=8, max_length=72)
+    code: str = Field(...)
