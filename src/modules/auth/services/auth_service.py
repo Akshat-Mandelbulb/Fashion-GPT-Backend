@@ -4,6 +4,8 @@ from http.client import BAD_REQUEST, TOO_MANY_REQUESTS
 from typing import Any, Dict, Optional, Tuple
 from uuid import uuid4
 
+from pymongo.errors import DuplicateKeyError
+
 from config import Config
 from database import get_db
 from modules.auth.models.auth_token_model import (
@@ -76,7 +78,15 @@ class AuthService:
             verification_otp=hashed_otp,
             verification_expires_at=expired_at,
         )
-        await users_collection.insert_one(user.to_mongo())
+
+        try:
+            await users_collection.insert_one(user.to_mongo())
+        except DuplicateKeyError:
+            raise AppError(
+                status_code=BAD_REQUEST,
+                code=ErrorCodes.USER_ALREADY_EXISTS,
+                message=ErrorMessages.USER_EMAIL_ALREADY_EXISTS,
+            )
 
         return True
 
@@ -166,7 +176,7 @@ class AuthService:
             time_since_last = utc_now() - last_sent.replace(
                 tzinfo=datetime.timezone.utc
             )
-            if time_since_last.total_seconds() < 120:
+            if time_since_last.total_seconds() < Config.EMAIL_RESEND_COOLDOWN_SECONDS:
                 raise AppError(
                     status_code=TOO_MANY_REQUESTS,
                     code=ErrorCodes.TOO_MANY_REQUESTS,
@@ -203,9 +213,13 @@ class AuthService:
         ip_address: Optional[str],
         device_info: Dict[str, Any],
     ) -> Tuple[str, AccessTokenModel, str, RefreshTokenModel]:
-        user = await cls.find_user_by_email(request.email)
+        existed_user = await cls.find_user_by_email(request.email)
 
-        if not user:
+        user = existed_user if existed_user else cls.create_dummy_user()
+
+        is_password_valid = compare_hash(request.password, user.password_hash)
+
+        if not existed_user:
             raise AppError(
                 status_code=BAD_REQUEST,
                 code=ErrorCodes.USER_NOT_EXISTS,
@@ -219,7 +233,7 @@ class AuthService:
                 message=ErrorMessages.UNVERIFIED,
             )
 
-        if not compare_hash(request.password, user.password_hash):
+        if not is_password_valid:
             raise AppError(
                 status_code=BAD_REQUEST,
                 code=ErrorCodes.INVALID_CREDENTIALS,
@@ -273,7 +287,7 @@ class AuthService:
             time_since_last = utc_now() - last_sent.replace(
                 tzinfo=datetime.timezone.utc
             )
-            if time_since_last.total_seconds() < 120:
+            if time_since_last.total_seconds() < Config.EMAIL_RESEND_COOLDOWN_SECONDS:
                 raise AppError(
                     status_code=TOO_MANY_REQUESTS,
                     code=ErrorCodes.TOO_MANY_REQUESTS,
@@ -470,3 +484,13 @@ class AuthService:
         refresh_token = generate_token(refresh_token_payload.model_dump())
 
         return access_token, access_token_payload, refresh_token, refresh_token_payload
+
+    @staticmethod
+    def create_dummy_user():
+        user = User()
+        user.email = "dummy@dummy.com"
+        user.password_hash = "dummy"
+        user.is_email_verified = False
+        user.last_login = utc_now()
+        user.previous_password_hashes = []
+        return user

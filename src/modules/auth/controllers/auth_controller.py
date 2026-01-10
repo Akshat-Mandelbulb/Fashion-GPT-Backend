@@ -1,4 +1,5 @@
 import asyncio
+from http.client import ACCEPTED, CREATED
 
 from quart import Response, jsonify, request
 
@@ -51,16 +52,15 @@ class AuthController:
             request_model, ip_address, device_info
         )
 
-        response = Response(
-            response={"success": True, "message": "Email verified successfully"},
-            status=201,
-        )
+        response = jsonify({"success": True, "message": "Email verified successfully"})
+        response.status_code = CREATED
         response.set_cookie(
             "accessToken",
             access_token,
             max_age=Config.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
             secure=True,
             httponly=True,
+            samesite="StrictMode",
         )
         response.set_cookie(
             "refreshToken",
@@ -68,6 +68,7 @@ class AuthController:
             max_age=Config.REFRESH_TOKEN_EXPIRE_MINUTES * 60,
             secure=True,
             httponly=True,
+            samesite="StrictMode",
         )
 
         return response
@@ -144,16 +145,15 @@ class AuthController:
             request_model, ip_address, device_info
         )
 
-        response = Response(
-            response={"success": True},
-            status=202,
-        )
+        response = jsonify({"success": True})
+        response.status_code = ACCEPTED
         response.set_cookie(
             "accessToken",
             access_token,
             max_age=Config.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
             secure=True,
             httponly=True,
+            samesite="StrictMode",
         )
         response.set_cookie(
             "refreshToken",
@@ -161,6 +161,7 @@ class AuthController:
             max_age=Config.REFRESH_TOKEN_EXPIRE_MINUTES * 60,
             secure=True,
             httponly=True,
+            samesite="StrictMode",
         )
 
         return response

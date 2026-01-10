@@ -33,15 +33,15 @@ async def forgot_password():
     return await AuthController.forgot_password()
 
 
-@auth_bp.post("/reset-password")
+@auth_bp.put("/reset-password")
 async def reset_password():
-    logger.info("📡 Endpoint hit: POST /auth/reset-password")
+    logger.info("📡 Endpoint hit: PUT /auth/reset-password")
     return await AuthController.reset_password()
 
 
-@auth_bp.post("/change-password")
+@auth_bp.put("/change-password")
 async def change_password():
-    logger.info("📡 Endpoint hit: POST /auth/change-password")
+    logger.info("📡 Endpoint hit: PUT /auth/change-password")
     return await AuthController.change_password()
 
 
@@ -51,7 +51,7 @@ async def login():
     return await AuthController.login()
 
 
-@auth_bp.post("/logout")
+@auth_bp.delete("/logout")
 async def logout():
     logger.info("📡 Endpoint hit: POST /auth/logout")
     return await AuthController.logout()

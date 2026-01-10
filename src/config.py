@@ -84,5 +84,8 @@ class Config:
     FRONTEND_BASE_URL: str = (
         os.environ.get("FRONTEND_BASE_URL") or "http://localhost:5173"
     )
+    EMAIL_RESEND_COOLDOWN_SECONDS: int = int(
+        os.environ.get("EMAIL_RESEND_COOLDOWN_SECONDS", default="120")
+    )
     PORT: int = 8000
     ENVIRONMENT: str = os.environ.get("ENVIRONMENT") or "production"
