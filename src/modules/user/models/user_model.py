@@ -26,8 +26,8 @@ class User(Document):
 
     profile_image_url = StringField()
 
-    hashed_otp = StringField(null=True)
-    expires_at = DateTimeField(null=True)
+    verification_otp = StringField(null=True)
+    verification_expires_at = DateTimeField(null=True)
     is_email_verified = BooleanField(default=False)
 
     created_at = DateTimeField(default=utc_now)

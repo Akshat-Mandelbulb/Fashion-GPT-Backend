@@ -17,7 +17,12 @@ from modules.user.models.user_model import (
 )
 from shared.services.azure_email_service import AzureEmailService
 from shared.utils.constants import ErrorCodes, ErrorMessages
-from shared.utils.datetime import get_expiry_datetime, is_expired, utc_now
+from shared.utils.datetime import (
+    epoch_to_datetime,
+    get_expiry_datetime,
+    is_expired,
+    utc_now,
+)
 from shared.utils.exceptions import AppError
 from shared.utils.jwt import (
     compare_hash,
@@ -57,8 +62,8 @@ class AuthService:
             lastname=request.lastname,
             email=request.email,
             password_hash=password_hash,
-            hashed_otp=hashed_otp,
-            expires_at=expired_at,
+            verification_otp=hashed_otp,
+            verification_expires_at=expired_at,
         )
         await users_collection.insert_one(user.to_mongo())
 
@@ -80,37 +85,33 @@ class AuthService:
                 message=ErrorMessages.USER_NOT_EXISTS,
             )
 
-        if not user.hashed_otp or is_expired(user.expires_at):
+        if not user.verification_otp or is_expired(user.verification_expires_at):
             raise AppError(
-                status_code=403,
+                status_code=400,
                 code=ErrorCodes.OTP_EXPIRED,
                 message=ErrorMessages.OTP_EXPIRED,
             )
 
-        if not verify_otp(request.otp, user.hashed_otp):
+        if not verify_otp(request.otp, user.verification_otp):
             raise AppError(
                 status_code=400,
                 code=ErrorCodes.INVALID_OTP,
                 message=ErrorMessages.INVALID_OTP,
             )
 
-        user.hashed_otp = None
-        user.expires_at = None
-        user.is_email_verified = True
-        user.last_login = utc_now()
-
         db = await get_db()
-
         users_collection = db.get_collection("users")
         await users_collection.update_one(
             {"user_id": str(user.user_id)},
             {
                 "$set": {
-                    "hashed_otp": user.hashed_otp,
-                    "expires_at": user.expires_at,
-                    "is_email_verified": user.is_email_verified,
-                    "last_login": user.last_login,
-                }
+                    "is_email_verified": True,
+                    "last_login": utc_now(),
+                },
+                "$unset": {
+                    "verification_otp": "",
+                    "verification_expires_at": "",
+                },
             },
         )
 
@@ -118,14 +119,13 @@ class AuthService:
             cls.generate_jwt_tokens(user)
         )
 
-        auth_token = UserAuthTokens(
-            jti=refresh_token_payload.jti,
-            user_id=refresh_token_payload.user_id,
-            token=refresh_token,
-            expires_at=refresh_token_payload.expires_at,
-            device_info=device_info,
-            ip_address=ip_address,
-        )
+        auth_token = UserAuthTokens()
+        auth_token.jti = refresh_token_payload.jti
+        auth_token.user_id = refresh_token_payload.user_id
+        auth_token.token = refresh_token
+        auth_token.expires_at = epoch_to_datetime(refresh_token_payload.expires_at)
+        auth_token.device_info = device_info
+        auth_token.ip_address = ip_address
 
         auth_tokens_collection = db.get_collection("auth_tokens")
         await auth_tokens_collection.insert_one(auth_token.to_mongo().to_dict())
@@ -156,17 +156,14 @@ class AuthService:
             email=request.email, verification_code=otp
         )
 
-        user.hashed_otp = hashed_otp.decode()
-        user.expires_at = expired_at
-
         db = await get_db()
         users_collection = db.get_collection("users")
         await users_collection.update_one(
             {"user_id": str(user.user_id)},
             {
                 "$set": {
-                    "hashed_otp": user.hashed_otp,
-                    "expires_at": user.expires_at,
+                    "verification_otp": hashed_otp.decode(),
+                    "verification_expires_at": expired_at,
                 }
             },
         )
@@ -221,14 +218,13 @@ class AuthService:
             cls.generate_jwt_tokens(user)
         )
 
-        auth_token = UserAuthTokens(
-            jti=refresh_token_payload.jti,
-            user_id=refresh_token_payload.user_id,
-            token=refresh_token,
-            expires_at=refresh_token_payload.expires_at,
-            device_info=device_info,
-            ip_address=ip_address,
-        )
+        auth_token = UserAuthTokens()
+        auth_token.jti = refresh_token_payload.jti
+        auth_token.user_id = refresh_token_payload.user_id
+        auth_token.token = refresh_token
+        auth_token.expires_at = epoch_to_datetime(refresh_token_payload.expires_at)
+        auth_token.device_info = device_info
+        auth_token.ip_address = ip_address
 
         auth_tokens_collection = db.get_collection("auth_tokens")
         await auth_tokens_collection.insert_one(auth_token.to_mongo().to_dict())
