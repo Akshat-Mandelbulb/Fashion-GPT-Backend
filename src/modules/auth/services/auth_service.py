@@ -1,4 +1,5 @@
 import datetime
+import logging
 import secrets
 from http.client import BAD_REQUEST, TOO_MANY_REQUESTS, UNAUTHORIZED
 from typing import Any, Dict, Optional, Tuple
@@ -43,6 +44,8 @@ from shared.utils.jwt import (
     hash_text,
     verify_otp,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class AuthService:
@@ -142,7 +145,9 @@ class AuthService:
             access_token_payload,
             refresh_token,
             refresh_token_payload,
-        ) = await cls.create_user_auth_token(user, ip_address, device_info)
+        ) = await cls.create_user_auth_token(
+            user, ip_address, device_info, family_id=str(uuid4())
+        )
 
         auth_tokens_collection = db.get_collection("auth_tokens")
         await auth_tokens_collection.insert_one(auth_token.to_mongo())
@@ -250,17 +255,15 @@ class AuthService:
             },
         )
 
-        access_token, access_token_payload, refresh_token, refresh_token_payload = (
-            cls.generate_jwt_tokens(user)
+        (
+            auth_token,
+            access_token,
+            access_token_payload,
+            refresh_token,
+            refresh_token_payload,
+        ) = await cls.create_user_auth_token(
+            user, ip_address, device_info, family_id=str(uuid4())
         )
-
-        auth_token = UserAuthTokens()
-        auth_token.jti = refresh_token_payload.jti
-        auth_token.user_id = refresh_token_payload.user_id
-        auth_token.token = refresh_token
-        auth_token.expires_at = epoch_to_datetime(refresh_token_payload.expires_at)
-        auth_token.device_info = device_info
-        auth_token.ip_address = ip_address
 
         auth_tokens_collection = db.get_collection("auth_tokens")
         await auth_tokens_collection.insert_one(auth_token.to_mongo().to_dict())
@@ -458,6 +461,24 @@ class AuthService:
         )
 
         if not auth_token_updation.modified_count:
+            token = await auth_tokens_collection.find_one(
+                {"jti": refresh_token_model.jti}
+            )
+
+            if token:
+                token_model = UserAuthTokens(**token)
+                if token_model.is_revoked:
+                    logger.warning(
+                        msg="Theft attempt detected for jti: {}".format(token_model.jti)
+                    )
+                    await auth_tokens_collection.update_many(
+                        {
+                            "family_id": refresh_token_model.family_id,
+                            "is_revoked": False,
+                        },
+                        {"$set": {"is_revoked": True}},
+                    )
+
             raise AppError(
                 status_code=UNAUTHORIZED,
                 code=ErrorCodes.UNAUTHORIZED,
@@ -478,7 +499,9 @@ class AuthService:
             access_token_payload,
             refresh_token,
             refresh_token_payload,
-        ) = await cls.create_user_auth_token(user, ip_address, device_info)
+        ) = await cls.create_user_auth_token(
+            user, ip_address, device_info, family_id=refresh_token_model.family_id
+        )
 
         await auth_tokens_collection.insert_one(auth_token.to_mongo())
 
@@ -490,9 +513,10 @@ class AuthService:
         user: User,
         ip_address: Optional[str],
         device_info: Dict[str, Any],
+        family_id: str,
     ):
         access_token, access_token_payload, refresh_token, refresh_token_payload = (
-            cls.generate_jwt_tokens(user)
+            cls.generate_jwt_tokens(user, family_id)
         )
 
         auth_token = UserAuthTokens()
@@ -502,6 +526,7 @@ class AuthService:
         auth_token.expires_at = epoch_to_datetime(refresh_token_payload.expires_at)
         auth_token.device_info = device_info
         auth_token.ip_address = ip_address
+        auth_token.family_id = family_id
 
         return (
             auth_token,
@@ -541,7 +566,7 @@ class AuthService:
 
     @staticmethod
     def generate_jwt_tokens(
-        user: User,
+        user: User, family_id: str
     ) -> Tuple[str, AccessTokenModel, str, RefreshTokenModel]:
         access_token_expiry = get_expiry_datetime(
             minutes=Config.ACCESS_TOKEN_EXPIRE_MINUTES
@@ -560,6 +585,7 @@ class AuthService:
             user_id=str(user.user_id),
             expires_at=int(refresh_token_expiry.timestamp() * 1000),
             jti=str(uuid4()),
+            family_id=family_id,
         )
 
         access_token = generate_token(access_token_payload.model_dump())

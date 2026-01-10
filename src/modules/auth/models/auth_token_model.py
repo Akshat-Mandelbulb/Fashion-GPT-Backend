@@ -14,6 +14,7 @@ class UserAuthTokens(Document):
     """
 
     jti = StringField(required=True)
+    family_id = StringField(required=True)
     user_id = StringField(required=True)
     token = StringField(null=True)
     expires_at = DateTimeField(null=True)
@@ -26,6 +27,7 @@ class UserAuthTokens(Document):
         "collection": "auth_tokens",
         "indexes": [
             "jti",
+            "family_id",
             {"fields": ["expires_at"], "expireAfterSeconds": 0},
         ],
         "auto_create_index": True,
@@ -77,6 +79,7 @@ class RefreshTokenModel(BaseModel):
     user_id: str = Field(...)
     expires_at: int = Field(...)
     jti: str = Field(...)
+    family_id: str = Field(...)
     type: str = Field(default="refresh", frozen=True)
 
 
