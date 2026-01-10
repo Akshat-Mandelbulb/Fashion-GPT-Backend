@@ -119,7 +119,6 @@ class ResetPasswordRequest(BaseModel):
 
 
 class ChangePasswordRequest(BaseModel):
-    email: str = Field(..., pattern=r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$")
     currentPassword: str = Field(..., min_length=8, max_length=72)
     newPassword: str = Field(..., min_length=8, max_length=72)
 

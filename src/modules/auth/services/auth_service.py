@@ -376,8 +376,8 @@ class AuthService:
         )
 
     @classmethod
-    async def change_password(cls, request: ChangePasswordRequest):
-        user = await cls.find_user_by_email(request.email)
+    async def change_password(cls, user_id: str, request: ChangePasswordRequest):
+        user = await cls.find_user_by_id(user_id)
 
         if not user:
             raise AppError(

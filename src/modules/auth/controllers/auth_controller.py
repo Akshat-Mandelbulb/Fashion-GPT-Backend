@@ -1,7 +1,7 @@
 import asyncio
 from http.client import ACCEPTED, CREATED
 
-from quart import Response, jsonify, request
+from quart import Response, g, jsonify, request
 
 from config import Config
 from modules.auth.models.auth_token_model import RefreshTokenModel
@@ -126,14 +126,15 @@ class AuthController:
 
     @staticmethod
     async def change_password():
+        user_id = g.get("user_id")
         request_data = await request.get_json()
 
-        if not request_data:
+        if not user_id or not request_data:
             raise InvalidRequestError()
 
         request_model = ChangePasswordRequest(**request_data)
 
-        await AuthService.change_password(request_model)
+        await AuthService.change_password(user_id, request_model)
 
         return jsonify({"success": True, "message": "Password changed successfully"})
 
