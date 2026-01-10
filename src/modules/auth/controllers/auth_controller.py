@@ -4,16 +4,19 @@ from http.client import ACCEPTED, CREATED
 from quart import Response, jsonify, request
 
 from config import Config
+from modules.auth.models.auth_token_model import RefreshTokenModel
 from modules.auth.services.auth_service import AuthService
 from modules.user.models.user_model import (
     ChangePasswordRequest,
     LoginUserRequest,
+    RefreshTokenRequest,
     RegisterUserRequest,
     ResendOtpOrForgotPasswordRequest,
     ResetPasswordRequest,
     VerifyEmailRequest,
 )
 from shared.utils.exceptions import InvalidRequestError
+from shared.utils.jwt import decode_token
 from shared.utils.request import (
     get_device_info_from_request_headers,
     get_ip_address_from_request,
@@ -52,7 +55,12 @@ class AuthController:
             request_model, ip_address, device_info
         )
 
-        response = jsonify({"success": True, "message": "Email verified successfully"})
+        response = jsonify(
+            {
+                "success": True,
+                "data": {"accessToken": access_token, "refreshToken": refresh_token},
+            }
+        )
         response.status_code = CREATED
         response.set_cookie(
             "accessToken",
@@ -60,7 +68,7 @@ class AuthController:
             max_age=Config.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
             secure=True,
             httponly=True,
-            samesite="StrictMode",
+            samesite="Strict",
         )
         response.set_cookie(
             "refreshToken",
@@ -68,7 +76,7 @@ class AuthController:
             max_age=Config.REFRESH_TOKEN_EXPIRE_MINUTES * 60,
             secure=True,
             httponly=True,
-            samesite="StrictMode",
+            samesite="Strict",
         )
 
         return response
@@ -145,7 +153,12 @@ class AuthController:
             request_model, ip_address, device_info
         )
 
-        response = jsonify({"success": True})
+        response = jsonify(
+            {
+                "success": True,
+                "data": {"accessToken": access_token, "refreshToken": refresh_token},
+            }
+        )
         response.status_code = ACCEPTED
         response.set_cookie(
             "accessToken",
@@ -153,7 +166,7 @@ class AuthController:
             max_age=Config.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
             secure=True,
             httponly=True,
-            samesite="StrictMode",
+            samesite="Strict",
         )
         response.set_cookie(
             "refreshToken",
@@ -161,7 +174,7 @@ class AuthController:
             max_age=Config.REFRESH_TOKEN_EXPIRE_MINUTES * 60,
             secure=True,
             httponly=True,
-            samesite="StrictMode",
+            samesite="Strict",
         )
 
         return response
@@ -179,5 +192,53 @@ class AuthController:
         )
         response.delete_cookie("accessToken")
         response.delete_cookie("refreshToken")
+
+        return response
+
+    @staticmethod
+    async def refresh_token():
+        request_data = await request.get_json() or {}
+
+        request_model = RefreshTokenRequest(**request_data)
+
+        refresh_token = request.cookies.get("refreshToken", request_model.refreshToken)
+
+        if not refresh_token:
+            raise InvalidRequestError()
+
+        refresh_token_model = RefreshTokenModel.model_validate(
+            decode_token(refresh_token)
+        )
+
+        ip_address = get_ip_address_from_request(request)
+        device_info = get_device_info_from_request_headers(request)
+
+        access_token, _, refresh_token, _ = await AuthService.refresh_token(
+            refresh_token_model, ip_address, device_info
+        )
+
+        response = jsonify(
+            {
+                "success": True,
+                "data": {"accessToken": access_token, "refreshToken": refresh_token},
+            }
+        )
+        response.status_code = CREATED
+        response.set_cookie(
+            "accessToken",
+            access_token,
+            max_age=Config.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+            secure=True,
+            httponly=True,
+            samesite="Strict",
+        )
+        response.set_cookie(
+            "refreshToken",
+            refresh_token,
+            max_age=Config.REFRESH_TOKEN_EXPIRE_MINUTES * 60,
+            secure=True,
+            httponly=True,
+            samesite="Strict",
+        )
 
         return response

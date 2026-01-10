@@ -32,6 +32,7 @@ class ErrorCodes:
     CODE_EXPIRED = "CODE_EXPIRED"
     INVALID_CODE = "INVALID_CODE"
     INCORRECT_CURRENT_PASSWORD = "INCORRECT_CURRENT_PASSWORD"
+    UNAUTHORIZED = "UNAUTHORIZED"
 
 
 class ErrorMessages:
@@ -65,6 +66,7 @@ class ErrorMessages:
     CODE_EXPIRED = "Code has expired"
     INVALID_CODE = "Code is invalid"
     INCORRECT_CURRENT_PASSWORD = "Current password is incorrect"
+    UNAUTHORIZED = "Unauthorized access"
 
 
 class ThumbnailSizes:

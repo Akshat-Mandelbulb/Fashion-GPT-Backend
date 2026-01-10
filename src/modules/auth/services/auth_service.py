@@ -1,6 +1,6 @@
 import datetime
 import secrets
-from http.client import BAD_REQUEST, TOO_MANY_REQUESTS
+from http.client import BAD_REQUEST, TOO_MANY_REQUESTS, UNAUTHORIZED
 from typing import Any, Dict, Optional, Tuple
 from uuid import uuid4
 
@@ -136,20 +136,16 @@ class AuthService:
             },
         )
 
-        access_token, access_token_payload, refresh_token, refresh_token_payload = (
-            cls.generate_jwt_tokens(user)
-        )
-
-        auth_token = UserAuthTokens()
-        auth_token.jti = refresh_token_payload.jti
-        auth_token.user_id = refresh_token_payload.user_id
-        auth_token.token = refresh_token
-        auth_token.expires_at = epoch_to_datetime(refresh_token_payload.expires_at)
-        auth_token.device_info = device_info
-        auth_token.ip_address = ip_address
+        (
+            auth_token,
+            access_token,
+            access_token_payload,
+            refresh_token,
+            refresh_token_payload,
+        ) = await cls.create_user_auth_token(user, ip_address, device_info)
 
         auth_tokens_collection = db.get_collection("auth_tokens")
-        await auth_tokens_collection.insert_one(auth_token.to_mongo().to_dict())
+        await auth_tokens_collection.insert_one(auth_token.to_mongo())
 
         return access_token, access_token_payload, refresh_token, refresh_token_payload
 
@@ -443,6 +439,78 @@ class AuthService:
                 {"$set": {"is_revoked": True}},
             )
 
+    @classmethod
+    async def refresh_token(
+        cls,
+        refresh_token_model: RefreshTokenModel,
+        ip_address: Optional[str],
+        device_info: Dict[str, Any],
+    ):
+        db = await get_db()
+        auth_tokens_collection = db.get_collection("auth_tokens")
+        auth_token_updation = await auth_tokens_collection.update_one(
+            {
+                "jti": refresh_token_model.jti,
+                "is_revoked": False,
+                "expires_at": {"$gt": utc_now()},
+            },
+            {"$set": {"is_revoked": True}},
+        )
+
+        if not auth_token_updation.modified_count:
+            raise AppError(
+                status_code=UNAUTHORIZED,
+                code=ErrorCodes.UNAUTHORIZED,
+                message=ErrorMessages.UNAUTHORIZED,
+            )
+
+        user = await cls.find_user_by_id(refresh_token_model.user_id)
+        if not user:
+            raise AppError(
+                status_code=UNAUTHORIZED,
+                code=ErrorCodes.UNAUTHORIZED,
+                message=ErrorMessages.UNAUTHORIZED,
+            )
+
+        (
+            auth_token,
+            access_token,
+            access_token_payload,
+            refresh_token,
+            refresh_token_payload,
+        ) = await cls.create_user_auth_token(user, ip_address, device_info)
+
+        await auth_tokens_collection.insert_one(auth_token.to_mongo())
+
+        return access_token, access_token_payload, refresh_token, refresh_token_payload
+
+    @classmethod
+    async def create_user_auth_token(
+        cls,
+        user: User,
+        ip_address: Optional[str],
+        device_info: Dict[str, Any],
+    ):
+        access_token, access_token_payload, refresh_token, refresh_token_payload = (
+            cls.generate_jwt_tokens(user)
+        )
+
+        auth_token = UserAuthTokens()
+        auth_token.jti = refresh_token_payload.jti
+        auth_token.user_id = refresh_token_payload.user_id
+        auth_token.token = refresh_token
+        auth_token.expires_at = epoch_to_datetime(refresh_token_payload.expires_at)
+        auth_token.device_info = device_info
+        auth_token.ip_address = ip_address
+
+        return (
+            auth_token,
+            access_token,
+            access_token_payload,
+            refresh_token,
+            refresh_token_payload,
+        )
+
     @staticmethod
     async def find_user_by_email(email: str) -> Optional[User]:
         db = await get_db()
@@ -450,6 +518,20 @@ class AuthService:
 
         existed_user = await users_collection.find_one(
             {"email": email}, projection={"_id": 0}
+        )
+
+        if not existed_user:
+            return None
+
+        return User(**existed_user)
+
+    @staticmethod
+    async def find_user_by_id(user_id: str) -> Optional[User]:
+        db = await get_db()
+        users_collection = db.get_collection("users")
+
+        existed_user = await users_collection.find_one(
+            {"user_id": user_id}, projection={"_id": 0}
         )
 
         if not existed_user:

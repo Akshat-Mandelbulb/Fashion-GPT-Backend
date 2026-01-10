@@ -51,6 +51,12 @@ async def login():
     return await AuthController.login()
 
 
+@auth_bp.post("/refresh-token")
+async def refresh_token():
+    logger.info("📡 Endpoint hit: POST /auth/refresh-token")
+    return await AuthController.refresh_token()
+
+
 @auth_bp.delete("/logout")
 async def logout():
     logger.info("📡 Endpoint hit: POST /auth/logout")

@@ -88,15 +88,24 @@ async def get_db() -> AsyncDatabase:
     except RuntimeError:
         current_loop = None
 
-    # 2. Check if we have a client, and if it's attached to the WRONG loop
+    # 2. Check if we have a client
     if client is not None:
-        if client.io_loop != current_loop:
-            logger.warning(
-                "⚠️ Loop mismatch detected (Main Loop vs Request Loop). Reconnecting..."
-            )
-            await client.close()
-            client = None
-            db = None
+        try:
+            client_loop = getattr(client, "io_loop", None)
+            if client_loop and client_loop.is_closed():
+                logger.warning("⚠️ MongoDB client loop is closed. Reconnecting...")
+                await close_db()
+            elif client_loop != current_loop:
+                # Log a warning but DO NOT close. Closing causes 'Cannot use AsyncMongoClient after close'
+                # if other parts of the request are using the db instance.
+                # If they are truly incompatible, we will get a RuntimeError about Futures attached to different loops.
+                logger.debug(
+                    "⚠️ Loop mismatch detected (Main Loop vs Request Loop) but loop is open. "
+                    "Keeping connection to avoid interrupting concurrent operations."
+                )
+        except Exception as e:
+            logger.error(f"Error checking DB loop status: {e}")
+            # If we can't verify, safer to leave it unless it's known broken
 
     # 3. Re-initialize if necessary
     if db is None:

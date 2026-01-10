@@ -1,3 +1,4 @@
+from http.client import UNAUTHORIZED
 from typing import Tuple
 
 from quart import Blueprint, Quart, Response, jsonify
@@ -124,9 +125,14 @@ def create_app() -> Quart:
 
     # --- Error Handlers ---
     @app.errorhandler(AppError)
-    async def handle_app_error(error):
+    async def handle_app_error(error: AppError):
         response = jsonify({"success": False, "error": error.to_dict()})
         response.status_code = error.status_code
+
+        if error.status_code == UNAUTHORIZED:
+            response.delete_cookie("accessToken")
+            response.delete_cookie("refreshToken")
+
         return response
 
     @app.errorhandler(Exception)
