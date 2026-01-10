@@ -28,9 +28,11 @@ class User(Document):
 
     verification_otp = StringField(null=True)
     verification_expires_at = DateTimeField(null=True)
+    last_verification_otp_sent_at = DateTimeField(null=True)
     is_email_verified = BooleanField(default=False)
 
     reset_password_otp = StringField(null=True)
+    last_reset_password_otp_sent_at = DateTimeField(null=True)
     reset_password_expires_at = DateTimeField(null=True)
 
     created_at = DateTimeField(default=utc_now)

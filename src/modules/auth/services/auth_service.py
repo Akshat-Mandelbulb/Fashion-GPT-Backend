@@ -1,4 +1,6 @@
+import datetime
 import secrets
+from http.client import BAD_REQUEST, TOO_MANY_REQUESTS
 from typing import Any, Dict, Optional, Tuple
 from uuid import uuid4
 
@@ -118,6 +120,7 @@ class AuthService:
                 "$unset": {
                     "verification_otp": "",
                     "verification_expires_at": "",
+                    "last_verification_otp_sent_at": "",
                 },
             },
         )
@@ -145,17 +148,29 @@ class AuthService:
 
         if not user:
             raise AppError(
-                status_code=400,
+                status_code=BAD_REQUEST,
                 code=ErrorCodes.USER_NOT_EXISTS,
                 message=ErrorMessages.USER_NOT_EXISTS,
             )
 
         if user.is_email_verified:
             raise AppError(
-                status_code=400,
+                status_code=BAD_REQUEST,
                 code=ErrorCodes.ALREADY_VERIFIED,
                 message=ErrorMessages.ALREADY_VERIFIED,
             )
+
+        last_sent = user.last_verification_otp_sent_at
+        if last_sent:
+            time_since_last = utc_now() - last_sent.replace(
+                tzinfo=datetime.timezone.utc
+            )
+            if time_since_last.total_seconds() < 120:
+                raise AppError(
+                    status_code=TOO_MANY_REQUESTS,
+                    code=ErrorCodes.TOO_MANY_REQUESTS,
+                    message=ErrorMessages.TOO_MANY_EMAIL_REQUESTS,
+                )
 
         otp, hashed_otp, expired_at = generate_otp(
             expiry_minutes=VERIFICATION_EMAIL_VALIDITY
@@ -173,6 +188,7 @@ class AuthService:
                 "$set": {
                     "verification_otp": hashed_otp.decode(),
                     "verification_expires_at": expired_at,
+                    "last_verification_otp_sent_at": utc_now(),
                 }
             },
         )
@@ -251,6 +267,18 @@ class AuthService:
                 message=ErrorMessages.USER_NOT_EXISTS,
             )
 
+        last_sent = user.last_reset_password_otp_sent_at
+        if last_sent:
+            time_since_last = utc_now() - last_sent.replace(
+                tzinfo=datetime.timezone.utc
+            )
+            if time_since_last.total_seconds() < 120:
+                raise AppError(
+                    status_code=TOO_MANY_REQUESTS,
+                    code=ErrorCodes.TOO_MANY_REQUESTS,
+                    message=ErrorMessages.TOO_MANY_EMAIL_REQUESTS,
+                )
+
         reset_token = secrets.token_urlsafe(32)
         expires_at = get_expiry_datetime(VERIFICATION_EMAIL_VALIDITY)
 
@@ -268,6 +296,7 @@ class AuthService:
                 "$set": {
                     "reset_password_otp": reset_token,
                     "reset_password_expires_at": expires_at,
+                    "last_reset_password_otp_sent_at": utc_now(),
                 }
             },
         )

@@ -27,6 +27,7 @@ class ErrorCodes:
     UNVERIFIED = "UNVERIFIED"
     ALREADY_VERIFIED = "ALREADY_VERIFIED"
     INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
+    TOO_MANY_REQUESTS = "TOO_MANY_REQUESTS"
 
 
 class ErrorMessages:
@@ -54,6 +55,8 @@ class ErrorMessages:
     UNVERIFIED = "Email not verified"
     ALREADY_VERIFIED = "Email already verified, Please login to continue"
     INVALID_CREDENTIALS = "User credentials are incorrect"
+    TOO_MANY_REQUESTS = "Too many requests"
+    TOO_MANY_EMAIL_REQUESTS = "Please wait 2 minute before requesting another email."
 
 
 class ThumbnailSizes:
