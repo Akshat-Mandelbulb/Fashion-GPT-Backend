@@ -23,6 +23,7 @@ from modules.user.models.user_model import (
     User,
     VerifyEmailRequest,
 )
+from modules.user.services.user_service import UserService
 from shared.services.azure_email_service import AzureEmailService
 from shared.utils.constants import (
     VERIFICATION_EMAIL_VALIDITY,
@@ -50,7 +51,7 @@ logger = logging.getLogger(__name__)
 class AuthService:
     @classmethod
     async def register(cls, request: RegisterUserRequest) -> bool:
-        existed_user = await cls.find_user_by_email(request.email)
+        existed_user = await UserService.find_user_by_query({"email": request.email})
 
         if existed_user:
             raise AppError(
@@ -99,7 +100,9 @@ class AuthService:
         ip_address: Optional[str],
         device_info: Dict[str, Any],
     ) -> Tuple[str, AccessTokenModel, str, RefreshTokenModel]:
-        user = await cls.find_user_by_email(request.email)
+        user = await UserService.find_user_by_query(
+            {"email": request.email}, protect_credentials=False
+        )
 
         if not user:
             raise AppError(
@@ -134,6 +137,8 @@ class AuthService:
                 "$unset": {
                     "verification_otp": "",
                     "verification_expires_at": "",
+                    "reset_password_code": "",
+                    "reset_password_code_expires_at": "",
                 },
             },
         )
@@ -155,7 +160,9 @@ class AuthService:
 
     @classmethod
     async def resend_otp(cls, request: ResendOtpOrForgotPasswordRequest) -> bool:
-        user = await cls.find_user_by_email(request.email)
+        user = await UserService.find_user_by_query(
+            {"email": request.email}, include_keys=["last_verification_otp_sent_at"]
+        )
 
         if not user:
             raise AppError(
@@ -213,7 +220,9 @@ class AuthService:
         ip_address: Optional[str],
         device_info: Dict[str, Any],
     ) -> Tuple[str, AccessTokenModel, str, RefreshTokenModel]:
-        existed_user = await cls.find_user_by_email(request.email)
+        existed_user = await UserService.find_user_by_query(
+            {"email": request.email}, protect_credentials=False
+        )
 
         user = existed_user if existed_user else cls.create_dummy_user()
 
@@ -271,7 +280,9 @@ class AuthService:
 
     @classmethod
     async def forgot_password(cls, request: ResendOtpOrForgotPasswordRequest) -> bool:
-        user = await cls.find_user_by_email(request.email)
+        user = await UserService.find_user_by_query(
+            {"email": request.email}, include_keys=["last_reset_password_code_sent_at"]
+        )
 
         if not user:
             raise AppError(
@@ -310,7 +321,11 @@ class AuthService:
                     "reset_password_code": reset_token,
                     "reset_password_code_expires_at": expires_at,
                     "last_reset_password_code_sent_at": utc_now(),
-                }
+                },
+                "$unset": {
+                    "verification_otp": "",
+                    "verification_expires_at": "",
+                },
             },
         )
 
@@ -318,7 +333,9 @@ class AuthService:
 
     @classmethod
     async def reset_password(cls, request: ResetPasswordRequest):
-        user = await cls.find_user_by_email(request.email)
+        user = await UserService.find_user_by_query(
+            {"email": request.email}, protect_credentials=False
+        )
 
         if not user:
             raise AppError(
@@ -371,13 +388,17 @@ class AuthService:
                 "$unset": {
                     "reset_password_code": "",
                     "reset_password_code_expires_at": "",
+                    "verification_otp": "",
+                    "verification_expires_at": "",
                 },
             },
         )
 
     @classmethod
     async def change_password(cls, user_id: str, request: ChangePasswordRequest):
-        user = await cls.find_user_by_id(user_id)
+        user = await UserService.find_user_by_query(
+            {"user_id": user_id}, protect_credentials=False
+        )
 
         if not user:
             raise AppError(
@@ -484,7 +505,9 @@ class AuthService:
                 message=ErrorMessages.UNAUTHORIZED,
             )
 
-        user = await cls.find_user_by_id(refresh_token_model.user_id)
+        user = await UserService.find_user_by_query(
+            {"user_id": refresh_token_model.user_id}
+        )
         if not user:
             raise AppError(
                 status_code=UNAUTHORIZED,
@@ -534,34 +557,6 @@ class AuthService:
             refresh_token,
             refresh_token_payload,
         )
-
-    @staticmethod
-    async def find_user_by_email(email: str) -> Optional[User]:
-        db = await get_db()
-        users_collection = db.get_collection("users")
-
-        existed_user = await users_collection.find_one(
-            {"email": email}, projection={"_id": 0}
-        )
-
-        if not existed_user:
-            return None
-
-        return User(**existed_user)
-
-    @staticmethod
-    async def find_user_by_id(user_id: str) -> Optional[User]:
-        db = await get_db()
-        users_collection = db.get_collection("users")
-
-        existed_user = await users_collection.find_one(
-            {"user_id": user_id}, projection={"_id": 0}
-        )
-
-        if not existed_user:
-            return None
-
-        return User(**existed_user)
 
     @staticmethod
     def generate_jwt_tokens(

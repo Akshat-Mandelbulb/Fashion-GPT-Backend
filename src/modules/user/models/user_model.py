@@ -16,6 +16,17 @@ from typing_extensions import Self
 from shared.utils.constants import Regex
 from shared.utils.datetime import datetime_to_epoch, utc_now
 
+USER_CREDENTIALS_KEYS = [
+    "password_hash",
+    "previous_password_hashes",
+    "verification_otp",
+    "verification_expires_at",
+    "last_verification_otp_sent_at",
+    "reset_password_code",
+    "last_reset_password_code_sent_at",
+    "reset_password_code_expires_at",
+]
+
 
 class User(Document):
     user_id = UUIDField(default=uuid.uuid4, binary=False, unique=True)
@@ -30,14 +41,14 @@ class User(Document):
 
     profile_image_url = StringField()
 
-    verification_otp = StringField(null=True)
-    verification_expires_at = DateTimeField(null=True)
-    last_verification_otp_sent_at = DateTimeField(null=True)
+    verification_otp = StringField()
+    verification_expires_at = DateTimeField()
+    last_verification_otp_sent_at = DateTimeField()
     is_email_verified = BooleanField(default=False)
 
-    reset_password_code = StringField(null=True)
-    last_reset_password_code_sent_at = DateTimeField(null=True)
-    reset_password_code_expires_at = DateTimeField(null=True)
+    reset_password_code = StringField()
+    reset_password_code_expires_at = DateTimeField()
+    last_reset_password_code_sent_at = DateTimeField()
 
     created_at = DateTimeField(default=utc_now)
     updated_at = DateTimeField(default=utc_now)
