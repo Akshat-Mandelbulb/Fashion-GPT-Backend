@@ -63,4 +63,4 @@ jobs:
         with:
           app-name: 'cf-b'
           slot-name: 'Production'
-          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_439E535505FB495091AD369D0B5A2692 }}
+          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_FF10F065C6A84AFF868BEEAC37B3CCB9 }}
