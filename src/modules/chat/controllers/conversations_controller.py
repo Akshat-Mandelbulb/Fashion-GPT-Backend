@@ -21,7 +21,7 @@ class ConversationsController:
         Returns:
             Response: JSON response containing the list of conversations and metadata.
         """
-        logger.info("Received request to get conversations.")
+        logger.info("Received request to get conversations: ", request)
         limit = request.args.get("limit", default=20, type=int)
         offset = request.args.get("offset", default=0, type=int)
 
