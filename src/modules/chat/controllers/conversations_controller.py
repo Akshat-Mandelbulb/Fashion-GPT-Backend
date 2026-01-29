@@ -21,9 +21,15 @@ class ConversationsController:
         Returns:
             Response: JSON response containing the list of conversations and metadata.
         """
+        # Capture all request attributes automatically
+        request_details = {
+            attr: str(getattr(request, attr))
+            for attr in dir(request)
+            if not attr.startswith("_") and not callable(getattr(request, attr))
+        }
+
         logger.info(
-            "😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️Received request to get conversations: ",
-            request,
+            f"😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️😶‍🌫️Received request to get conversations: {request_details}"
         )
         limit = request.args.get("limit", default=20, type=int)
         offset = request.args.get("offset", default=0, type=int)
