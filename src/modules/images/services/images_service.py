@@ -1,6 +1,5 @@
 import asyncio
 import logging
-from datetime import datetime, timezone
 from typing import Any, AsyncGenerator, Dict, List, Optional, Set, Tuple
 
 from pymongo import UpdateOne
@@ -24,7 +23,7 @@ from shared.services.azure_search_service import AzureSearchService
 from shared.services.azure_storage_service import AzureStorageService
 from shared.services.azure_vision_service import AzureVisionService
 from shared.utils.constants import ErrorMessages
-from shared.utils.datetime import is_epoch_in_future
+from shared.utils.datetime import is_epoch_in_future, utc_now
 from shared.utils.decorators import time_execution
 from shared.utils.exceptions import ResourceNotFoundError, ValidationError
 
@@ -110,19 +109,15 @@ class ImagesService:
         logger.info("   Starting parallel tasks: Thumbnails & Vision Analysis...")
 
         # Prepare arguments for parallel execution
-        vision_service = AzureVisionService()
         sas_url, expiry = storage_service.generate_sas_url(
             blob_name, "images", expiry_hours=24
         )
 
         # Execute both tasks concurrently
-        thumbnail_blobs, analysis = await asyncio.gather(
-            storage_service.generate_and_upload_thumbnails(file_data, image_id),
-            vision_service.analyze_fashion_image(sas_url),
+        thumbnail_blobs = await storage_service.generate_and_upload_thumbnails(
+            file_data, image_id
         )
-
         logger.info(f"✅ Thumbnails generated: {list(thumbnail_blobs.keys())}")
-        logger.info("✅ Azure Vision analysis completed")
 
         thumbnail_urls = {}
         for size, blob in thumbnail_blobs.items():
@@ -133,56 +128,69 @@ class ImagesService:
 
         logger.info(f"Generated SAS URL for image with 24h expiry")
 
-        search_document = ImageMetadata(
-            image_id=image_id,
-            conversation_id=[conversation_id] if conversation_id else [],
-            collection_id=[collection_id] if collection_id else [],
-            image_url=sas_url,
-            description=analysis.description,
-            detailed_description=analysis.detailed_description,
-            item_type=analysis.item_type,
-            category=analysis.category,
-            tags=analysis.tags,
-            colors=analysis.colors,
-            style=analysis.style,
-            season=analysis.season,
-            occasion=analysis.occasion,
-            material=analysis.material,
-            brand=analysis.brand,
-            fabric=analysis.fabric,
-            pattern=analysis.pattern,
-            primary_color=analysis.primary_color,
-            shade=analysis.shade,
-            upload_timestamp=datetime.now(timezone.utc).isoformat(),
-            filename=filename,
-            original_blob=blob_name,
-            thumbnails=[
-                {"size": size, "url": url} for size, url in thumbnail_urls.items()
-            ],
-            expiry=expiry,
-            hash=image_hash,
-        )
-
-        # 4. Index in Azure Search (Background Task)
-        # We don't want to wait for indexing to complete before returning the response
-        async def _background_indexing():
-            try:
-                search_service = await AzureSearchService.create()
-                logger.info("   Indexing document in Azure Search (Background)...")
-                ai_search_image = AiSearchImage.from_image_metadata(search_document)
-                await search_service.index_document(ai_search_image)
-                logger.info("✅ Document indexed successfully (Background)")
-            except Exception as e:
-                logger.error(f"❌ Background indexing failed: {str(e)}", exc_info=True)
+        image = Image()
+        image.image_id = image_id
+        image.filename = filename
+        image.original_url = sas_url
+        image.expiry = expiry
+        image.thumbnails = [
+            {"size": size, "url": url} for size, url in thumbnail_urls.items()
+        ]
+        image.collection_ids = [collection_id] if collection_id else []
+        image.uploaded_at = utc_now()
+        image.hash = image_hash
 
         if save_in_ai_search:
-            asyncio.create_task(_background_indexing())
+            asyncio.create_task(
+                cls.upload_image_analysis_to_ai_search(
+                    image=image,
+                    conversation_id=conversation_id,
+                    collection_id=collection_id,
+                )
+            )
 
         logger.info(f"✅ Single image processing logic completed for: {filename}")
-        logger.debug(f"Converting search document to image model")
-        image = search_document.to_image_model()
-        image.hash = image_hash
         return image
+
+    @staticmethod
+    async def upload_image_analysis_to_ai_search(
+        image: Image,
+        conversation_id: Optional[str] = None,
+        collection_id: Optional[str] = None,
+    ):
+        try:
+            analysis = await AzureVisionService.analyze_fashion_image(
+                image.original_url
+            )
+            logger.info("✅ Azure Vision analysis completed")
+
+            search_document = ImageMetadata(
+                image_id=image.image_id,
+                conversation_id=[conversation_id] if conversation_id else [],
+                collection_id=[collection_id] if collection_id else [],
+                description=analysis.description,
+                detailed_description=analysis.detailed_description,
+                item_type=analysis.item_type,
+                category=analysis.category,
+                tags=analysis.tags,
+                colors=analysis.colors,
+                style=analysis.style,
+                season=analysis.season,
+                occasion=analysis.occasion,
+                material=analysis.material,
+                brand=analysis.brand,
+                fabric=analysis.fabric,
+                pattern=analysis.pattern,
+                primary_color=analysis.primary_color,
+                shade=analysis.shade,
+            )
+
+            search_service = await AzureSearchService.create()
+            ai_search_image = AiSearchImage.from_image_metadata(search_document)
+            await search_service.index_document(ai_search_image)
+            logger.info("✅ Document indexed successfully (Background)")
+        except Exception:
+            pass
 
     @classmethod
     @time_execution

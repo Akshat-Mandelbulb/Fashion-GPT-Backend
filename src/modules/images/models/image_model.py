@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from typing_extensions import Self
 
 from shared.utils.constants import ThumbnailSizes
-from shared.utils.datetime import datetime_to_epoch, epoch_to_datetime, utc_now
+from shared.utils.datetime import datetime_to_epoch, utc_now
 
 
 @final
@@ -96,7 +96,7 @@ class Image(Document):
             filename=self.filename,
             original_url=self.original_url,
             expiry=self.expiry,
-            thumbnails=self.thumbnails,
+            thumbnails=[t.to_mongo().to_dict() for t in self.thumbnails],
             collection_ids=self.collection_ids,
             uploaded_at=datetime_to_epoch(self.uploaded_at),
             hash=self.hash,
@@ -112,7 +112,6 @@ class ImageMetadata:
 
     # Core Identifiers and URLs
     image_id: str = field()
-    image_url: str = field(default="")
 
     # Descriptions and Categorization
     description: Optional[str] = field(default=None)
@@ -136,18 +135,8 @@ class ImageMetadata:
 
     # Brands and Timestamps
     brand: List[str] = field(default_factory=list)
-    designer_id: str = field(default="")
     conversation_id: List[str] = field(default_factory=list)
     collection_id: List[str] = field(default_factory=list)
-    upload_timestamp: str = field(default="")
-    filename: str = field(default="")
-
-    # Image Binary Data (or pointers/blobs)
-    original_blob: Optional[str] = field(default=None)
-    thumbnails: List[Dict[str, str]] = field(default_factory=list)
-    expiry: Optional[int] = field(default=None)
-
-    hash: Optional[str] = field(default=None)
 
     @staticmethod
     def _stringify_list_field(value: List[str]) -> str:
@@ -176,50 +165,6 @@ class ImageMetadata:
 
     def model_to_dict(self) -> Dict[str, Any]:
         return asdict(self)
-
-    def to_image_model(self) -> Image:
-        """
-        Converts an ImageMetadata dataclass object into an Image MongoEngine Document.
-        """
-
-        # 1. Handle Timestamp Conversion (String ISO -> Int Epoch)
-        # If metadata has no timestamp, the Image model default (current epoch) will take over if we pass None
-        upload_epoch = None
-        if self.upload_timestamp:
-            try:
-                # Assuming upload_timestamp is a standard ISO string or similar
-                # You might need dateutil.parser.parse if the format is complex
-                from datetime import datetime
-
-                dt = datetime.fromisoformat(
-                    self.upload_timestamp.replace("Z", "+00:00")
-                )
-                upload_epoch = int(dt.timestamp() * 1000)
-            except (ValueError, TypeError):
-                # Fallback: Let the Image model use its default lambda
-                upload_epoch = None
-
-        # 2. Handle Collection ID (Single -> List)
-        # The DB model expects a list of IDs, but self might only carry the current one
-        collection_ids_list = []
-        if self.collection_id:
-            collection_ids_list.append(self.collection_id)
-
-        # 3. Create the Image Document
-        image_doc = Image(
-            image_id=self.image_id,
-            filename=self.filename,
-            original_url=self.image_url,
-            thumbnails=self.thumbnails,
-            collection_ids=collection_ids_list,
-            expiry=self.expiry,
-        )
-
-        # Only set uploaded_at if we successfully parsed it, otherwise rely on default
-        if upload_epoch:
-            image_doc.uploaded_at = epoch_to_datetime(upload_epoch)
-
-        return image_doc
 
 
 @dataclass
