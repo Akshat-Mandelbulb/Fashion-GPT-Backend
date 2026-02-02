@@ -92,7 +92,7 @@ class Message(Document):
         return MessageResponse(
             message_id=str(self.message_id),
             conversation_id=self.conversation_id,
-            role=self.role,
+            role=self.role.value,
             text=self.text,
             images=[img.to_response() for img in images],
             created_at=datetime_to_epoch(self.created_at) if self.created_at else 0,
@@ -102,7 +102,7 @@ class Message(Document):
 class MessageResponse(BaseModel):
     message_id: str = Field(...)
     conversation_id: str = Field(...)
-    role: MessageRole = Field(...)
+    role: str = Field(...)
     text: str = Field(...)
     images: List[ImageResponse] = Field(...)
     created_at: int = Field(...)
