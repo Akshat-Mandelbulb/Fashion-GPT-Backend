@@ -15,6 +15,7 @@ from typing_extensions import Self
 
 from shared.utils.constants import ThumbnailSizes
 from shared.utils.datetime import datetime_to_epoch, utc_now
+from shared.utils.mongo_utils import MongoCollections
 
 
 @final
@@ -44,7 +45,7 @@ class Image(Document):
     image_reference_count = IntField(default=0)
 
     meta = {
-        "collection": "images",
+        "collection": MongoCollections.IMAGES.value,
         "indexes": [
             "collection_ids",
             "uploaded_at",

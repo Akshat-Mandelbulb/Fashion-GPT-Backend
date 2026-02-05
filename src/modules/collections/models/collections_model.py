@@ -14,6 +14,7 @@ from typing_extensions import Self
 
 from modules.images.models.image_model import Image
 from shared.utils.datetime import datetime_to_epoch, utc_now
+from shared.utils.mongo_utils import MongoCollections
 
 
 class Collection(Document):
@@ -29,7 +30,7 @@ class Collection(Document):
     description = StringField(null=True)
 
     meta = {
-        "collection": "collections",
+        "collection": MongoCollections.COLLECTIONS.value,
         "indexes": [
             "user_id",
         ],
@@ -55,7 +56,7 @@ class Collection(Document):
 
         return instance
 
-    def model_to_dict(self, ignore_keys: Optional[List[str]] = []) -> Dict[str, Any]:
+    def model_to_dict(self, ignore_keys: Optional[List[str]] = []) -> Dict:
         """Convert the MongoEngine Document to a dictionary."""
         # 1. Convert the MongoEngine Document instance to a BSON-aware dictionary (SON).
         bson_data = self.to_mongo()

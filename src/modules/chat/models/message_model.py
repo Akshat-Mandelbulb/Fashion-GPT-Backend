@@ -17,6 +17,7 @@ from typing_extensions import Self
 from modules.chat.agents.base_agent import AgentType
 from modules.images.models.image_model import Image, ImageResponse
 from shared.utils.datetime import datetime_to_epoch, utc_now
+from shared.utils.mongo_utils import MongoCollections
 
 
 @final
@@ -41,7 +42,7 @@ class Message(Document):
 
     # Meta settings
     meta = {
-        "collection": "messages",
+        "collection": MongoCollections.MESSAGES.value,
         "indexes": [
             [("conversation_id", 1), ("created_at", 1)],
         ],

@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from typing_extensions import Self
 
 from shared.utils.datetime import datetime_to_epoch, utc_now
+from shared.utils.mongo_utils import MongoCollections
 
 
 class Conversation(Document):
@@ -26,7 +27,7 @@ class Conversation(Document):
 
     # Meta settings
     meta = {
-        "collection": "conversations",
+        "collection": MongoCollections.CONVERSATIONS.value,
         "indexes": ["designer_id", "-updated_at"],
         "auto_create_index": False,
     }
