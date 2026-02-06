@@ -26,6 +26,7 @@ from shared.utils.constants import ErrorMessages
 from shared.utils.datetime import is_epoch_in_future, utc_now
 from shared.utils.decorators import time_execution
 from shared.utils.exceptions import ResourceNotFoundError, ValidationError
+from shared.utils.mongo_utils import Mongo, MongoCollections
 
 logger = logging.getLogger(__name__)
 
@@ -206,8 +207,10 @@ class ImagesService:
             logger.warning("Image hash generation failed.")
             return image_hash, None
 
-        existing_image = await images_collection.find_one(
-            {"hash": image_hash}, projection={"hash": 0}
+        existing_image = await Mongo.find_one(
+            collection_name=MongoCollections.IMAGES,
+            filters={"hash": image_hash},
+            projection={"hash": 0},
         )
 
         return image_hash, (
@@ -320,17 +323,19 @@ class ImagesService:
                 inserting_images.append(image_dict)
 
         if inserting_images:
-            images_collection = db.get_collection("images")
-            await images_collection.insert_many(inserting_images)
+            await Mongo.insert_many(
+                collection_name=MongoCollections.IMAGES,
+                documents=inserting_images,
+            )
 
         if updating_images_count:
             await cls.update_reference_counts(updating_images_count)
 
         if inserting_images and conversation:
-            conversations_collection = db.get_collection("conversations")
-            await conversations_collection.update_one(
-                {"conversation_id": conversation.get_id()},
-                {"$inc": {"image_count": len(inserting_images)}},
+            await Mongo.update_one(
+                collection_name=MongoCollections.CONVERSATIONS,
+                filters={"conversation_id": conversation.get_id()},
+                update={"$inc": {"image_count": len(inserting_images)}},
             )
 
     @classmethod
@@ -416,9 +421,11 @@ class ImagesService:
             "expiry": new_expiry,
         }
 
-        db = await get_db()
-        images_collection = db.get_collection("images")
-        await images_collection.update_one({"image_id": image_id}, {"$set": update_ops})
+        await Mongo.update_one(
+            collection_name=MongoCollections.IMAGES,
+            filters={"image_id": image_id},
+            update={"$set": update_ops},
+        )
 
         image_doc.update(update_ops)
         return Image.from_document(image_doc)
@@ -436,11 +443,11 @@ class ImagesService:
             ImageMetadata: The image metadata.
         """
         logger.info(f"Getting image by ID: {image_id}")
-        db = await get_db()
 
-        images_collection = db["images"]
-        image_doc = await images_collection.find_one(
-            {"image_id": image_id}, projection={"hash": 0}
+        image_doc = await Mongo.find_one(
+            collection_name=MongoCollections.IMAGES,
+            filters={"image_id": image_id},
+            projection={"hash": 0},
         )
 
         if image_doc is None:
@@ -464,13 +471,14 @@ class ImagesService:
         if not image_ids:
             return []
 
-        db = await get_db()
-        images_collection = db["images"]
-
-        cursor = images_collection.find(
-            {"image_id": {"$in": image_ids}}, projection={"hash": 0}
+        images_docs = (
+            await Mongo.find(
+                collection_name=MongoCollections.IMAGES,
+                filters={"image_id": {"$in": image_ids}},
+                projection={"hash": 0},
+            )
+            or []
         )
-        images_docs = await cursor.to_list(length=len(image_ids))
 
         results: List[Image] = []
         for image_doc in images_docs:
@@ -552,18 +560,18 @@ class ImagesService:
             )
             for img_id, count in image_id_dict.items()
         ]
-        await images_collection.bulk_write(operations)
+        await Mongo.bulk_write(
+            collection_name=MongoCollections.IMAGES,
+            sequence=operations,
+        )
 
     @classmethod
     @time_execution
     async def get_collection_images(cls, collection_id: str) -> List[Image]:
-        db = await get_db()
-
-        collections_collection = db.get_collection("collections")
-        images_collection = db.get_collection("images")
-
-        collection_exists = await collections_collection.find_one(
-            {"collection_id": collection_id}, projection={"_id": 1}
+        collection_exists = await Mongo.find_one(
+            collection_name=MongoCollections.COLLECTIONS,
+            filters={"collection_id": collection_id},
+            projection={"_id": 1},
         )
 
         if not collection_exists:
@@ -571,11 +579,18 @@ class ImagesService:
 
         query_filter = {"collection_ids": collection_id}
 
-        cursor = images_collection.find(query_filter).sort("uploaded_at", -1)
+        image_docs = (
+            await Mongo.find(
+                collection_name=MongoCollections.IMAGES,
+                filters=query_filter,
+                sort={"uploaded_at": -1},
+            )
+            or []
+        )
 
-        total_count, image_docs = await asyncio.gather(
-            images_collection.count_documents(query_filter),
-            cursor.to_list(),
+        total_count = await Mongo.count_documents(
+            collection_name=MongoCollections.IMAGES,
+            filters=query_filter,
         )
 
         if total_count == 0:
@@ -591,18 +606,16 @@ class ImagesService:
     @classmethod
     @time_execution
     async def get_conversation_images(cls, conversation_id: str) -> List[Image]:
-        db = await get_db()
-
-        messages_collection = db.get_collection("messages")
-
-        messages_cursor = messages_collection.find(
-            filter={"conversation_id": conversation_id},
-            projection={"_id": 0, "images": 1},
+        messages_list = (
+            await Mongo.find(
+                collection_name=MongoCollections.MESSAGES,
+                filters={"conversation_id": conversation_id},
+                projection={"_id": 0, "images": 1},
+            )
+            or []
         )
 
         images_set: Set[str] = set()
-
-        messages_list = await messages_cursor.to_list()
 
         for msg in messages_list:
             for img_id in msg["images"]:

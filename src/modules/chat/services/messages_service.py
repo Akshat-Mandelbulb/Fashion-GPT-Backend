@@ -5,7 +5,6 @@ from typing import Dict, List, Optional
 
 import pymongo
 
-from database import get_db
 from modules.chat.agents.summarizer_agent import SummarizerAgent
 from modules.chat.models.conversations_model import Conversation
 from modules.chat.models.message_model import Message, MessageResponse, MessageRole
@@ -21,10 +20,10 @@ from modules.chat.services.conversation_context_service import (
 from modules.chat.utils.streaming import stream_data
 from modules.images.models.image_model import BulkUploadStatus, FilePayload, Image
 from modules.images.services.images_service import ImagesService
-from shared.utils.constants import ErrorMessages
 from shared.utils.datetime import utc_now
 from shared.utils.decorators import time_execution
 from shared.utils.exceptions import ResourceNotFoundError
+from shared.utils.mongo_utils import Mongo, MongoCollections
 
 logger = logging.getLogger(__name__)
 
@@ -36,17 +35,15 @@ async def _internal_stream_add_conversation_message(
 ):
     yield stream_data(StreamingStatus(data="Processing"))
 
-    db = await get_db()
-    conversation_collection = db.get_collection("conversations")
-
     from modules.chat.services import conversation_service
 
     conversation = None
     isNewConversation = False
 
     if conversation_id is not None:
-        conversation_dict = await conversation_collection.find_one(
-            filter={"conversation_id": conversation_id}
+        conversation_dict = await Mongo.find_one(
+            collection_name=MongoCollections.CONVERSATIONS,
+            filters={"conversation_id": conversation_id},
         )
 
         if conversation_dict is not None:
@@ -184,22 +181,25 @@ async def _internal_stream_add_conversation_message(
 
     async def _background_persistence():
         try:
-            messages_collection = db.get_collection("messages")
-
             asyncio.create_task(
                 ConversationContextService.summarize_with_new_messages(
                     conversation, new_message, response_message
                 )
             )
 
+            documents = []
+            for message in [new_message, response_message]:
+                documents.append(message.model_to_dict())
+
             results = await asyncio.gather(
                 ImagesService.update_reference_counts(update_image_reference_count),
-                messages_collection.insert_many(
-                    message.model_to_dict()
-                    for message in [new_message, response_message]
+                Mongo.insert_many(
+                    collection_name=MongoCollections.MESSAGES, documents=documents
                 ),
-                conversation_collection.update_one(
-                    {"conversation_id": conversation_id}, update_conversation_ops
+                Mongo.update_one(
+                    collection_name=MongoCollections.CONVERSATIONS,
+                    filters={"conversation_id": conversation_id},
+                    update=update_conversation_ops,
                 ),
                 return_exceptions=True,
             )
@@ -259,12 +259,10 @@ async def get_conversation_messages(
     Returns:
         List[Message]: A list of message objects.
     """
-    db = await get_db()
-    conversation_collection = db.get_collection("conversations")
-
     if not conversation_exist:
-        conversation = await conversation_collection.find_one(
-            filter={"conversation_id": conversation_id}
+        conversation = await Mongo.find_one(
+            collection_name=MongoCollections.CONVERSATIONS,
+            filters={"conversation_id": conversation_id},
         )
 
         if conversation is None:
@@ -273,21 +271,16 @@ async def get_conversation_messages(
                 f"Conversation with ID {conversation_id} not found."
             )
 
-    messages_collection = db.get_collection("messages")
-
     sort_direction = pymongo.ASCENDING if sort_order == "asc" else pymongo.DESCENDING
-    cursor = messages_collection.find(
-        {"conversation_id": conversation_id},
-        sort=[("created_at", sort_direction)],
+    documents = await Mongo.find(
+        collection_name=MongoCollections.CONVERSATIONS,
+        filters={"conversation_id": conversation_id},
+        sort={"created_at": sort_direction},
+        skip=offset,
+        limit=limit,
     )
 
-    if offset > 0:
-        cursor.skip(offset)
-    if limit is not None:
-        cursor.limit(limit)
-
-    documents = await cursor.to_list(length=limit)
-    messages = [Message.from_document(doc) for doc in documents]
+    messages = [Message.from_document(doc) for doc in documents or []]
 
     # Helper to extract image ID safely
     # 1. Collect all image IDs
@@ -320,28 +313,6 @@ async def get_conversation_messages(
 
 
 @time_execution
-async def delete_message_by_id(message_id: str) -> bool:
-    db = await get_db()
-
-    messages_collection = db.get_collection("messages")
-    result = await messages_collection.delete_one({"message_id": message_id})
-
-    if result.deleted_count > 0:
-        logger.info(f"Deleted message: {message_id}")
-        return True
-
-    logger.warning(f"Message not found for deletion: {message_id}")
-    raise ResourceNotFoundError(ErrorMessages.RESOURCE_NOT_FOUND.format(id=message_id))
-
-
-@time_execution
-async def delete_messages_by_conversation(conversation_id: str):
-    db = await get_db()
-    messages_collection = db.get_collection("messages")
-    await messages_collection.delete_many({"conversation_id": conversation_id})
-
-
-@time_execution
 async def get_image_ids_by_conversation(conversation_id: str) -> dict[str, int]:
     """
     Retrieves the image IDs and their counts for a specific conversation.
@@ -352,16 +323,15 @@ async def get_image_ids_by_conversation(conversation_id: str) -> dict[str, int]:
     Returns:
         dict[str, int]: A dictionary where keys are image IDs and values are their counts.
     """
-    db = await get_db()
-    messages_collection = db.get_collection("messages")
-    # Projection for performance: only fetch 'images' field
-    cursor = messages_collection.find(
-        {"conversation_id": conversation_id}, {"images": 1}
+    documents = await Mongo.find(
+        collection_name=MongoCollections.MESSAGES,
+        filters={"conversation_id": conversation_id},
+        projection={"images": 1},
     )
 
     image_counts: dict[str, int] = {}
 
-    async for msg in cursor:
+    for msg in documents or []:
         for img_id in msg.get("images", []):
             image_counts[img_id] = image_counts.get(img_id, 0) + 1
     return image_counts

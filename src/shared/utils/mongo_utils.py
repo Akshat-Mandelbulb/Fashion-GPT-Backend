@@ -70,8 +70,9 @@ class Mongo:
     async def find(
         cls,
         collection_name: MongoCollections,
-        filters: dict,
+        filters: dict = {},
         projection: dict = {},
+        sort: dict = {},
         skip: Optional[int] = None,
         limit: Optional[int] = None,
     ) -> List[dict[Any, Any]] | None:
@@ -82,6 +83,7 @@ class Mongo:
                 projection=cls.format_projection(projection),
                 skip=skip,
                 limit=limit,
+                sort=sort,
             )
             return await cursor.to_list()
         except Exception as e:
@@ -91,14 +93,14 @@ class Mongo:
     async def update_one(
         cls,
         collection_name: MongoCollections,
-        filters: dict,
-        data: dict,
+        filters: dict = {},
+        update: dict = {},
         upsert: bool = False,
     ) -> UpdateResult:
         try:
             collection = await cls.get_collection(collection_name)
             update_result = await collection.update_one(
-                filter=filters, update=data, upsert=upsert
+                filter=filters, update=update, upsert=upsert
             )
             return update_result
         except Exception as e:
@@ -108,8 +110,8 @@ class Mongo:
     async def update_many(
         cls,
         collection_name: MongoCollections,
-        filters: dict,
-        data: dict,
+        filters: dict = {},
+        data: dict = {},
         upsert: bool = False,
     ) -> UpdateResult:
         try:
@@ -147,7 +149,7 @@ class Mongo:
 
     @classmethod
     async def delete_one(
-        cls, collection_name: MongoCollections, filters: dict
+        cls, collection_name: MongoCollections, filters: dict = {}
     ) -> DeleteResult:
         try:
             collection = await cls.get_collection(collection_name)
@@ -158,7 +160,7 @@ class Mongo:
 
     @classmethod
     async def delete_many(
-        cls, collection_name: MongoCollections, filters: dict
+        cls, collection_name: MongoCollections, filters: dict = {}
     ) -> DeleteResult:
         try:
             collection = await cls.get_collection(collection_name)
@@ -169,7 +171,7 @@ class Mongo:
 
     @classmethod
     async def count_documents(
-        cls, collection_name: MongoCollections, filters: dict
+        cls, collection_name: MongoCollections, filters: dict = {}
     ) -> int:
         try:
             collection = await cls.get_collection(collection_name)
