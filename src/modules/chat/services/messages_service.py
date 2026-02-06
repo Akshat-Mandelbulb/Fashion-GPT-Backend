@@ -43,7 +43,7 @@ async def _internal_stream_add_conversation_message(
     if conversation_id is not None:
         conversation_dict = await Mongo.find_one(
             collection_name=MongoCollections.CONVERSATIONS,
-            filters={"conversation_id": conversation_id},
+            filters={"conversation_id": conversation_id, "is_deleted": False},
         )
 
         if conversation_dict is not None:
@@ -262,7 +262,7 @@ async def get_conversation_messages(
     if not conversation_exist:
         conversation = await Mongo.find_one(
             collection_name=MongoCollections.CONVERSATIONS,
-            filters={"conversation_id": conversation_id},
+            filters={"conversation_id": conversation_id, "is_deleted": False},
         )
 
         if conversation is None:
@@ -273,7 +273,7 @@ async def get_conversation_messages(
 
     sort_direction = pymongo.ASCENDING if sort_order == "asc" else pymongo.DESCENDING
     documents = await Mongo.find(
-        collection_name=MongoCollections.CONVERSATIONS,
+        collection_name=MongoCollections.MESSAGES,
         filters={"conversation_id": conversation_id},
         sort={"created_at": sort_direction},
         skip=offset,

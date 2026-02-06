@@ -570,7 +570,7 @@ class ImagesService:
     async def get_collection_images(cls, collection_id: str) -> List[Image]:
         collection_exists = await Mongo.find_one(
             collection_name=MongoCollections.COLLECTIONS,
-            filters={"collection_id": collection_id},
+            filters={"collection_id": collection_id, "is_deleted": False},
             projection={"_id": 1},
         )
 
