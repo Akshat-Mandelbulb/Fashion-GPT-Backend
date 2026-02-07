@@ -505,15 +505,11 @@ class ImagesService:
         expired_indices: List[int] = []
         expired_image_ids: List[str] = []
 
-        # 1. Identify expired images
         for idx, img in enumerate(images):
-            # Check if expiry is present and valid. logic: is_epoch_in_future returns False if expired.
-            # We treat None expiry as expired/invalid to be safe, or if it's in the past.
             if not img.expiry or not is_epoch_in_future(img.expiry):
                 expired_indices.append(idx)
                 expired_image_ids.append(img.image_id)
 
-        # Optimization: If no images are expired, return original list immediately
         if not expired_image_ids:
             return images
 
@@ -521,22 +517,15 @@ class ImagesService:
             f"ensure_fresh_images: Refetching {len(expired_image_ids)} expired images out of {len(images)}."
         )
 
-        # 2. Batch fetch refreshed images
         refreshed_images_list = await cls.get_images_by_ids(expired_image_ids)
         refreshed_map = {img.image_id: img for img in refreshed_images_list}
 
-        # 3. Reconstruct the list preserving order
-        # We start with a shallow copy of the original list to modify it
         result_images = list(images)
 
         for idx, old_img in zip(expired_indices, [images[i] for i in expired_indices]):
-            # If we successfully fetched the fresh image, replace it
             if old_img.image_id in refreshed_map:
                 result_images[idx] = refreshed_map[old_img.image_id]
             else:
-                # Fallback: keep the old one (or could remove it?)
-                # Keeping the old one is safer than crashing or shrinking the list unexpectedly,
-                # ensuring the length matches.
                 logger.warning(
                     f"ensure_fresh_images: Could not refresh image {old_img.image_id}. Keeping original."
                 )
@@ -550,9 +539,6 @@ class ImagesService:
         if not image_id_dict:
             return
 
-        db = await get_db()
-
-        images_collection = db.get_collection("images")
         operations = [
             UpdateOne(
                 {"image_id": img_id},
@@ -651,7 +637,6 @@ class ImagesService:
         if not image_ids:
             return {}
 
-        # Remove duplicates
         unique_ids = list(set(image_ids))
 
         images = await cls.get_images_by_ids(unique_ids)
