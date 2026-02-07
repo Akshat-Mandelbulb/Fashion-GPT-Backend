@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import pymongo
 
@@ -28,32 +28,38 @@ from shared.utils.mongo_utils import Mongo, MongoCollections
 logger = logging.getLogger(__name__)
 
 
-async def _internal_stream_add_conversation_message(
-    text: str,
-    conversation_id: Optional[str] = None,
-    files: Optional[List[FilePayload]] = None,
-):
-    yield stream_data(StreamingStatus(data="Processing"))
-
+async def _get_message_conversation(
+    conversation_id: Optional[str],
+) -> Tuple[Conversation, bool]:
     from modules.chat.services import conversation_service
 
     conversation = None
     isNewConversation = False
 
     if conversation_id is not None:
-        conversation_dict = await Mongo.find_one(
-            collection_name=MongoCollections.CONVERSATIONS,
-            filters={"conversation_id": conversation_id, "is_deleted": False},
-        )
-
-        if conversation_dict is not None:
-            conversation = Conversation.from_document(conversation_dict)
+        try:
+            conversation = await conversation_service.get_conversation_by_id(
+                conversation_id
+            )
+        except:
+            pass
 
     if conversation is None:
-        yield stream_data(StreamingStatus(data="Creating Conversation"))
         conversation = await conversation_service.create_conversation()
-        conversation_id = conversation.get_id()
         isNewConversation = True
+
+    return conversation, isNewConversation
+
+
+async def _stream_message(
+    text: str,
+    conversation_id: Optional[str] = None,
+    files: Optional[List[FilePayload]] = None,
+):
+    yield stream_data(StreamingStatus(data="Processing"))
+
+    conversation, isNewConversation = await _get_message_conversation(conversation_id)
+    conversation_id = conversation.get_id()
 
     user_input_images: List[Image] = []
 
@@ -223,15 +229,13 @@ async def _internal_stream_add_conversation_message(
     asyncio.create_task(_background_persistence())
 
 
-async def stream_add_conversation_message(
+async def add_conversation_message_through_streaming(
     text: str,
     conversation_id: Optional[str] = None,
     files: Optional[List[FilePayload]] = None,
 ):
     try:
-        async for chunk in _internal_stream_add_conversation_message(
-            text, conversation_id, files
-        ):
+        async for chunk in _stream_message(text, conversation_id, files):
             yield chunk
     except Exception as e:
         logger.error(f"Streaming error: {str(e)}", exc_info=True)

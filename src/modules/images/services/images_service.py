@@ -1,11 +1,10 @@
 import asyncio
 import logging
+import uuid
 from typing import Any, AsyncGenerator, Dict, List, Optional, Set, Tuple
 
 from pymongo import UpdateOne
-from werkzeug.datastructures import FileStorage
 
-from database import get_db
 from modules.chat.models.conversations_model import Conversation
 from modules.images.models.image_model import (
     AiSearchImage,
@@ -25,7 +24,7 @@ from shared.services.azure_vision_service import AzureVisionService
 from shared.utils.constants import ErrorMessages
 from shared.utils.datetime import is_epoch_in_future, utc_now
 from shared.utils.decorators import time_execution
-from shared.utils.exceptions import ResourceNotFoundError, ValidationError
+from shared.utils.exceptions import ResourceNotFoundError
 from shared.utils.mongo_utils import Mongo, MongoCollections
 
 logger = logging.getLogger(__name__)
@@ -37,42 +36,48 @@ class ImagesService:
     """
 
     @classmethod
-    def _validate_file(cls, file: FileStorage):
-        """
-        Validate the uploaded file.
+    @time_execution
+    async def __generate_url_of_original_image(
+        cls, file_data: bytes, image_id: str
+    ) -> Tuple[str, int]:
+        storage_service = await AzureStorageService.create()
 
-        Args:
-            file: The file object to validate.
-
-        Raises:
-            ValidationError: If validation fails.
-        """
-        logger.debug(
-            f"Validating file: {file.filename}, content_type: {file.content_type}"
+        blob_name = await storage_service.upload_image(file_data, image_id)
+        sas_url, expiry = storage_service.generate_sas_url(
+            blob_name, "images", expiry_hours=24
         )
 
-        if file.filename is None or file.filename == "":
-            logger.warning("❌ Validation failed: No filename provided")
-            raise ValidationError(message=ErrorMessages.NO_SELECTED_FILE)
-
-        if file.content_type and not file.content_type.startswith("image/"):
-            logger.warning(
-                f"❌ Validation failed: Invalid content type {file.content_type}"
-            )
-            raise ValidationError(message=ErrorMessages.INVALID_IMAGE_TYPE)
-
-        logger.debug(f"✅ File validation passed for: {file.filename}")
+        return sas_url, expiry
 
     @classmethod
     @time_execution
-    async def _process_single_image_logic(
+    async def __generate_url_of_thumbnails(
+        cls, file_data: bytes, image_id: str
+    ) -> Dict[str, str]:
+        storage_service = await AzureStorageService.create()
+        thumbnail_blobs = await storage_service.generate_and_upload_thumbnails(
+            file_data, image_id
+        )
+
+        thumbnail_urls: Dict[str, str] = {}
+        for size, blob in thumbnail_blobs.items():
+            url, _ = storage_service.generate_sas_url(
+                blob, "thumbnails", expiry_hours=24
+            )
+            thumbnail_urls[size] = url
+
+        return thumbnail_urls
+
+    @classmethod
+    @time_execution
+    async def _create_processed_image(
         cls,
         file_data: bytes,
         filename: str,
         image_hash: Optional[str] = None,
         conversation_id: Optional[str] = None,
         collection_id: Optional[str] = None,
-        save_in_ai_search: Optional[bool] = True,
+        analyse_image: Optional[bool] = True,
     ) -> Image:
         """
         Shared logic for processing a single image.
@@ -81,53 +86,16 @@ class ImagesService:
             f"🔧 Processing single image logic for: {filename}, file_size: {len(file_data)} bytes"
         )
 
-        # 1. Convert to WebP
-        try:
-            logger.info(f"   Converting image {filename} to WebP...")
-            # Offload CPU-bound conversion to thread
-            file_data = await asyncio.to_thread(
-                ImageProcessor.optimize_image, file_data
-            )
-            filename = filename.rsplit(".", 1)[0] + ".webp"
-            logger.info(f"   Converted to WebP. New size: {len(file_data)} bytes")
-        except Exception as e:
-            logger.warning(
-                f"   Failed to convert to WebP: {e}. Proceeding with original image."
-            )
+        file_data = ImageProcessor.optimize_image(file_data)
+        filename = filename.rsplit(".", 1)[0] + ".webp"
 
-        # 2. Upload to Azure Storage (Offload blocking IO)
-        storage_service = await AzureStorageService.create()
-        logger.info(f"   Uploading image {filename} to Azure Storage...")
-
-        # Run synchronous upload in a separate thread
-        image_id, blob_name = await storage_service.upload_image(file_data, filename)
-
-        logger.info(
-            f"✅ Image uploaded successfully. Image ID: {image_id}, Blob: {blob_name}"
+        image_id = str(uuid.uuid4())
+        original_image_sas, thumbnail_urls = await asyncio.gather(
+            cls.__generate_url_of_original_image(file_data, image_id),
+            cls.__generate_url_of_thumbnails(file_data, image_id),
         )
 
-        # 3. Parallel Execution: Generate Thumbnails & Analyze with Azure Vision
-        logger.info("   Starting parallel tasks: Thumbnails & Vision Analysis...")
-
-        # Prepare arguments for parallel execution
-        sas_url, expiry = storage_service.generate_sas_url(
-            blob_name, "images", expiry_hours=24
-        )
-
-        # Execute both tasks concurrently
-        thumbnail_blobs = await storage_service.generate_and_upload_thumbnails(
-            file_data, image_id
-        )
-        logger.info(f"✅ Thumbnails generated: {list(thumbnail_blobs.keys())}")
-
-        thumbnail_urls = {}
-        for size, blob in thumbnail_blobs.items():
-            url, _ = storage_service.generate_sas_url(
-                blob, "thumbnails", expiry_hours=24
-            )
-            thumbnail_urls[size] = url
-
-        logger.info(f"Generated SAS URL for image with 24h expiry")
+        sas_url, expiry = original_image_sas
 
         image = Image()
         image.image_id = image_id
@@ -141,7 +109,7 @@ class ImagesService:
         image.uploaded_at = utc_now()
         image.hash = image_hash
 
-        if save_in_ai_search:
+        if analyse_image:
             asyncio.create_task(
                 cls.upload_image_analysis_to_ai_search(
                     image=image,
@@ -163,7 +131,6 @@ class ImagesService:
             analysis = await AzureVisionService.analyze_fashion_image(
                 image.original_url
             )
-            logger.info("✅ Azure Vision analysis completed")
 
             search_document = ImageMetadata(
                 image_id=image.image_id,
@@ -189,18 +156,19 @@ class ImagesService:
             search_service = await AzureSearchService.create()
             ai_search_image = AiSearchImage.from_image_metadata(search_document)
             await search_service.index_document(ai_search_image)
-            logger.info("✅ Document indexed successfully (Background)")
+            await Mongo.update_one(
+                MongoCollections.IMAGES,
+                {"image_id": image.image_id},
+                {"$set": {"is_analysed": True}},
+            )
         except Exception:
             pass
 
     @classmethod
     @time_execution
-    async def find_similar_image(
+    async def __detect_duplicate_image(
         cls, image_data: bytes
     ) -> Tuple[Optional[str], Optional[Image]]:
-        db = await get_db()
-        images_collection = db.get_collection("images")
-
         image_hash = ImageProcessor.create_cryptographic_hash(image_data)
 
         if not image_hash:
@@ -218,11 +186,11 @@ class ImagesService:
         )
 
     @classmethod
-    async def _process_single_image_upload(
+    async def _handle_single_image_upload(
         cls,
         file: FilePayload,
         conversation: Optional[Conversation] = None,
-        save_in_ai_search: Optional[bool] = True,
+        analyse_image: Optional[bool] = True,
     ) -> BulkImageUploadResult:
         """
         Process a single image upload for a conversation.
@@ -244,7 +212,7 @@ class ImagesService:
             file_data = file.content
             logger.debug(f"Read {len(file_data)} bytes from {filename}")
 
-            image_hash, existing_image = await cls.find_similar_image(file_data)
+            image_hash, existing_image = await cls.__detect_duplicate_image(file_data)
 
             if existing_image:
                 logger.info(
@@ -267,12 +235,12 @@ class ImagesService:
                     message=ErrorMessages.IMAGE_SIZE_LIMIT_EXCEEDED,
                 )
 
-            result = await cls._process_single_image_logic(
+            result = await cls._create_processed_image(
                 file_data=file_data,
                 filename=filename,
                 image_hash=image_hash,
                 conversation_id=conversation.get_id() if conversation else None,
-                save_in_ai_search=save_in_ai_search,
+                analyse_image=analyse_image,
             )
 
             logger.info(
@@ -292,7 +260,7 @@ class ImagesService:
             )
 
     @classmethod
-    async def _batch_upsert_images_to_db(
+    async def _upsert_images_to_db(
         cls,
         results: List[BulkImageUploadResult],
         conversation: Optional[Conversation] = None,
@@ -300,14 +268,12 @@ class ImagesService:
         """
         Batch insert or update images in the database after processing.
         """
-        db = await get_db()
         inserting_images: List[Dict[str, Any]] = []
         updating_images_count: Dict[str, int] = {}
 
         for r in results:
             if (
-                r.status == BulkUploadStatus.SUCCESS
-                or r.status == BulkUploadStatus.DUPLICATE
+                r.status in [BulkUploadStatus.SUCCESS, BulkUploadStatus.DUPLICATE]
             ) and r.image is not None:
                 image = r.image
 
@@ -351,7 +317,7 @@ class ImagesService:
         )
 
         tasks = [
-            cls._process_single_image_upload(f, conversation, save_in_ai_search)
+            cls._handle_single_image_upload(f, conversation, save_in_ai_search)
             for f in files
         ]
         logger.debug(f"Created {len(tasks)} tasks for image processing")
@@ -366,7 +332,7 @@ class ImagesService:
             f"🏁 Image upload completed. Total: {len(files)}, Success: {successful}, Failed: {failed}"
         )
 
-        asyncio.create_task(cls._batch_upsert_images_to_db(results, conversation))
+        asyncio.create_task(cls._upsert_images_to_db(results, conversation))
 
         response = BulkUploadResponse(
             total=len(files),
@@ -382,13 +348,13 @@ class ImagesService:
     async def stream_upload_and_analyse_images(
         cls, files: List[FilePayload], conversation: Optional[Conversation] = None
     ) -> AsyncGenerator[BulkUploadResponse, Any]:
-        tasks = [cls._process_single_image_upload(f, conversation) for f in files]
+        tasks = [cls._handle_single_image_upload(file, conversation) for file in files]
         results = await asyncio.gather(*tasks)
 
         successful = sum(1 for r in results if r.status == BulkUploadStatus.SUCCESS)
         failed = sum(1 for r in results if r.status == BulkUploadStatus.FAILED)
 
-        asyncio.create_task(cls._batch_upsert_images_to_db(results, conversation))
+        asyncio.create_task(cls._upsert_images_to_db(results, conversation))
 
         response = BulkUploadResponse(
             total=len(files),
@@ -539,10 +505,11 @@ class ImagesService:
         if not image_id_dict:
             return
 
+        operator = 1 if increment else -1
         operations = [
             UpdateOne(
                 {"image_id": img_id},
-                {"$inc": {"image_reference_count": count * 1 if increment else -1}},
+                {"$inc": {"image_reference_count": count * operator}},
             )
             for img_id, count in image_id_dict.items()
         ]

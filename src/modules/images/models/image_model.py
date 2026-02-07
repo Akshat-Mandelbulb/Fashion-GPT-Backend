@@ -4,6 +4,7 @@ from typing import Any, Dict, List, Optional, Type, final
 
 from mongoengine import Document, EmbeddedDocument
 from mongoengine.fields import (
+    BooleanField,
     DateTimeField,
     EmbeddedDocumentField,
     IntField,
@@ -36,6 +37,7 @@ class Thumbnail(EmbeddedDocument):
 class Image(Document):
     image_id = StringField(unique=True, required=True)
     filename = StringField(required=True)
+    blob_name = StringField(required=True)
     original_url = StringField(required=True)
     expiry = IntField(default=None)
     thumbnails = ListField(EmbeddedDocumentField(Thumbnail), default=[])
@@ -43,28 +45,19 @@ class Image(Document):
     uploaded_at = DateTimeField(default=utc_now)
     hash = StringField(default="")
     image_reference_count = IntField(default=0)
+    is_analysed = BooleanField(default=False)
 
     meta = {
         "collection": MongoCollections.IMAGES.value,
-        "indexes": [
-            "collection_ids",
-            "uploaded_at",
-            [("conversation_id", 1), ("uploaded_at", -1)],
-        ],
+        "indexes": ["collection_ids"],
         "auto_create_index": False,
     }
 
     def model_to_dict(self, ignore_keys: Optional[List[str]] = []) -> Dict[str, Any]:
         """Convert the MongoEngine Document to a dictionary."""
-        # 1. Convert the MongoEngine Document instance to a BSON-aware dictionary (SON).
         bson_data = self.to_mongo()
-
-        # 2. Convert the BSON dictionary to a standard Python dictionary.
-        #    This is necessary for final JSON serialization.
-        #    We use to_dict() here, which is safer than casting dict(bson_data).
         data_dict = bson_data.to_dict()
 
-        # 3. Handle the ignore_keys list.
         if ignore_keys:
             for key in ignore_keys:
                 if key in data_dict:
@@ -97,7 +90,7 @@ class Image(Document):
             filename=self.filename,
             original_url=self.original_url,
             expiry=self.expiry,
-            thumbnails=[t.to_mongo().to_dict() for t in self.thumbnails],
+            thumbnails=self.thumbnails,
             collection_ids=self.collection_ids,
             uploaded_at=datetime_to_epoch(self.uploaded_at),
             hash=self.hash,

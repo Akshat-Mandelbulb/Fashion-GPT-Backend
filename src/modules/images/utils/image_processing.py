@@ -6,6 +6,7 @@ from typing import Dict
 from PIL import Image
 
 from shared.utils.constants import ThumbnailSizes
+from shared.utils.decorators import time_execution
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +55,7 @@ class ImageProcessor:
             raise ValueError(f"Failed to generate thumbnails: {str(e)}")
 
     @staticmethod
+    @time_execution
     def optimize_image(
         image_data: bytes, quality: int = 80, max_size_mb: int = 2
     ) -> bytes:

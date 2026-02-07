@@ -1,6 +1,6 @@
+import asyncio
 import logging
-import uuid
-from typing import Dict, Optional, Tuple
+from typing import Dict, Optional
 
 from azure.storage.blob import ContentSettings
 from azure.storage.blob.aio import BlobServiceClient
@@ -62,7 +62,7 @@ class AzureStorageService:
             logger.error(f"Error ensuring containers exist: {str(e)}", exc_info=True)
             raise e
 
-    async def upload_image(self, file_data: bytes, filename: str) -> Tuple[str, str]:
+    async def upload_image(self, file_data: bytes, image_id: str) -> str:
         """
         Upload image to blob storage.
         Enforces WebP conversion for all images.
@@ -78,9 +78,6 @@ class AzureStorageService:
             raise ValueError("Blob service client not initialized")
 
         try:
-            logger.info(f"Converting image {filename} to WebP before upload...")
-
-            image_id = str(uuid.uuid4())
             blob_name = f"{image_id}.webp"
 
             blob_client = self.blob_service_client.get_blob_client(
@@ -92,11 +89,33 @@ class AzureStorageService:
                 file_data, overwrite=True, content_settings=content_settings
             )
 
-            logger.info(f"Image uploaded as WebP: {blob_name}")
-            return image_id, blob_name
+            return blob_name
         except Exception as e:
             logger.error(f"Failed to upload image: {str(e)}", exc_info=True)
             raise Exception(f"Failed to upload image: {str(e)}")
+
+    async def upload_thumbnail(
+        self, size_name: str, thumbnail_data: bytes, image_id: str
+    ):
+        if not self.blob_service_client:
+            raise ValueError("Blob service client not initialized")
+
+        try:
+            blob_name = f"{image_id}_{size_name}.webp"
+
+            blob_client = self.blob_service_client.get_blob_client(
+                container=self.thumbnails_container, blob=blob_name
+            )
+
+            content_settings = ContentSettings(content_type="image/webp")
+            await blob_client.upload_blob(
+                thumbnail_data, overwrite=True, content_settings=content_settings
+            )
+
+            return blob_name
+        except Exception as e:
+            logger.error(f"Failed to upload thumbnails: {str(e)}", exc_info=True)
+            raise Exception(f"Failed to upload thumbnails: {str(e)}")
 
     async def generate_and_upload_thumbnails(
         self, image_data: bytes, image_id: str
@@ -118,19 +137,16 @@ class AzureStorageService:
             thumbnails = ImageProcessor.generate_thumbnails(image_data)
             thumbnail_urls = {}
 
-            for size_name, thumbnail_data in thumbnails.items():
-                blob_name = f"{image_id}_{size_name}.webp"
+            tasks = [
+                self.upload_thumbnail(size_name, thumbnail_data, image_id)
+                for size_name, thumbnail_data in thumbnails.items()
+            ]
+            blob_names = await asyncio.gather(*tasks)
 
-                blob_client = self.blob_service_client.get_blob_client(
-                    container=self.thumbnails_container, blob=blob_name
-                )
-
-                content_settings = ContentSettings(content_type="image/webp")
-                await blob_client.upload_blob(
-                    thumbnail_data, overwrite=True, content_settings=content_settings
-                )
-
-                thumbnail_urls[size_name] = blob_name
+            thumbnail_urls = {
+                size_name: blob_name
+                for (size_name, _), blob_name in zip(thumbnails.items(), blob_names)
+            }
 
             logger.info(f"Thumbnails generated and uploaded for image: {image_id}")
             return thumbnail_urls

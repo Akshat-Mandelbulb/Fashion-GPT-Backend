@@ -6,12 +6,14 @@ from config import Config
 
 # Note: Analysis model was moved to chat module
 from modules.chat.models.analysis_model import FashionAnalysisResult
+from shared.utils.decorators import time_execution
 
 logger = logging.getLogger(__name__)
 
 
 class AzureVisionService:
     @classmethod
+    @time_execution
     async def analyze_fashion_image(cls, image_url: str) -> FashionAnalysisResult:
         """
         Analyze fashion image using Azure Function with retry logic
@@ -28,9 +30,9 @@ class AzureVisionService:
                 f"🚀 Calling Azure Function for image analysis - Image URL: {image_url}"
             )
 
-            response = requests.get(
+            response = requests.post(
                 Config.AZURE_FUNCTION_URL,
-                params={"image_url": image_url},
+                json={"image_url": image_url},
                 timeout=120.0,
             )
 

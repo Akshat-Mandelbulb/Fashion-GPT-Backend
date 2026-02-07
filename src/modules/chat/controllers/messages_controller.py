@@ -74,7 +74,7 @@ class MessagesController:
 
             query, file_payloads = cls.__validate_input(form, files)
 
-            generator = messages_service.stream_add_conversation_message(
+            generator = messages_service.add_conversation_message_through_streaming(
                 text=query, conversation_id=conversation_id, files=file_payloads
             )
         except ValidationError:
