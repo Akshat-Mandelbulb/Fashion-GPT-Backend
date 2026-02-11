@@ -15,13 +15,14 @@ from modules.images.models.image_model import (
     Image,
     ImageMetadata,
     ImageSourceType,
+    Thumbnail,
 )
 from modules.images.utils.image_processing import ImageProcessor
 from modules.images.utils.sas_tokens import SASTokenGenerator
 from shared.services.azure_search_service import AzureSearchService
 from shared.services.azure_storage_service import AzureStorageService
 from shared.services.azure_vision_service import AzureVisionService
-from shared.utils.constants import ErrorMessages
+from shared.utils.constants import ErrorMessages, ThumbnailSizes
 from shared.utils.datetime import is_epoch_in_future, utc_now
 from shared.utils.decorators import time_execution
 from shared.utils.exceptions import ResourceNotFoundError
@@ -53,13 +54,13 @@ class ImagesService:
     @time_execution
     async def __generate_url_of_thumbnails(
         cls, file_data: bytes, image_id: str
-    ) -> Dict[str, str]:
+    ) -> Dict[ThumbnailSizes, str]:
         storage_service = await AzureStorageService.create()
         thumbnail_blobs = await storage_service.generate_and_upload_thumbnails(
             file_data, image_id
         )
 
-        thumbnail_urls: Dict[str, str] = {}
+        thumbnail_urls: Dict[ThumbnailSizes, str] = {}
         for size, blob in thumbnail_blobs.items():
             url, _ = storage_service.generate_sas_url(
                 blob, "thumbnails", expiry_hours=24
@@ -97,14 +98,19 @@ class ImagesService:
 
         sas_url, expiry = original_image_sas
 
+        thumbnails: List[Thumbnail] = []
+        for size, url in thumbnail_urls.items():
+            thumbnail = Thumbnail()
+            thumbnail.size = size.value
+            thumbnail.url = url
+            thumbnails.append(thumbnail)
+
         image = Image()
         image.image_id = image_id
         image.filename = filename
         image.original_url = sas_url
         image.expiry = expiry
-        image.thumbnails = [
-            {"size": size, "url": url} for size, url in thumbnail_urls.items()
-        ]
+        image.thumbnails = thumbnails
         image.collection_ids = [collection_id] if collection_id else []
         image.uploaded_at = utc_now()
         image.hash = image_hash

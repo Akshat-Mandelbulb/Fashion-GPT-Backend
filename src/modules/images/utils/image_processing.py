@@ -21,7 +21,7 @@ class ImageProcessor:
     }
 
     @staticmethod
-    def generate_thumbnails(image_data: bytes) -> Dict[str, bytes]:
+    def generate_thumbnails(image_data: bytes) -> Dict[ThumbnailSizes, bytes]:
         """
         Generate thumbnails in multiple sizes from image data
 
@@ -31,7 +31,7 @@ class ImageProcessor:
         Returns:
             Dictionary with size names as keys and thumbnail bytes as values
         """
-        thumbnails = {}
+        thumbnails: Dict[ThumbnailSizes, bytes] = {}
 
         try:
             image: Image.Image = Image.open(BytesIO(image_data))

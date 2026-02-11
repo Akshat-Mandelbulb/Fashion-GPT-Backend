@@ -29,7 +29,11 @@ class ImageSourceType(Enum):
 class Thumbnail(EmbeddedDocument):
     size = StringField(
         required=True,
-        choices=[ThumbnailSizes.SMALL, ThumbnailSizes.MEDIUM, ThumbnailSizes.LARGE],
+        choices=[
+            ThumbnailSizes.SMALL.value,
+            ThumbnailSizes.MEDIUM.value,
+            ThumbnailSizes.LARGE.value,
+        ],
     )
     url = StringField(required=True)
 
@@ -85,12 +89,18 @@ class Image(Document):
         return instance
 
     def to_response(self) -> "ImageResponse":
+        thumbnails: List[ImageResponseThumbnail] = []
+        for thumbnail in self.thumbnails:
+            thumbnails.append(
+                ImageResponseThumbnail(url=thumbnail.url, size=thumbnail.size)
+            )
+
         return ImageResponse(
             image_id=self.image_id,
             filename=self.filename,
             original_url=self.original_url,
             expiry=self.expiry,
-            thumbnails=self.thumbnails,
+            thumbnails=thumbnails,
             collection_ids=self.collection_ids,
             uploaded_at=datetime_to_epoch(self.uploaded_at),
             hash=self.hash,
@@ -288,12 +298,17 @@ class FilePayload:
     content_type: str
 
 
+class ImageResponseThumbnail(BaseModel):
+    size: str = Field(...)
+    url: str = Field(...)
+
+
 class ImageResponse(BaseModel):
     image_id: str = Field(...)
     filename: str = Field(...)
     original_url: str = Field(...)
     expiry: Optional[int] = Field(None)
-    thumbnails: List[Dict[str, str]] = Field(default_factory=list)
+    thumbnails: List[ImageResponseThumbnail] = Field(default_factory=list)
     collection_ids: List[str] = Field(default_factory=list)
     uploaded_at: int = Field(...)
     hash: Optional[str] = Field(None)

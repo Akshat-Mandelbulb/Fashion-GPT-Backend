@@ -2,6 +2,8 @@
 This module contains constants for error codes and error messages used throughout the application.
 """
 
+from enum import Enum
+
 from config import Config
 
 IS_PRODUCTION = Config.ENVIRONMENT == "production"
@@ -40,7 +42,7 @@ class ErrorMessages:
     IMAGE_SIZE_LIMIT_EXCEEDED = "Image must be less than 10MB"
 
 
-class ThumbnailSizes:
+class ThumbnailSizes(Enum):
     """
     Constants for thumbnail sizes.
     """

@@ -8,6 +8,7 @@ from azure.storage.blob.aio import BlobServiceClient
 from config import Config
 from modules.images.utils.image_processing import ImageProcessor
 from modules.images.utils.sas_tokens import SASTokenGenerator
+from shared.utils.constants import ThumbnailSizes
 
 logger = logging.getLogger(__name__)
 
@@ -95,7 +96,7 @@ class AzureStorageService:
             raise Exception(f"Failed to upload image: {str(e)}")
 
     async def upload_thumbnail(
-        self, size_name: str, thumbnail_data: bytes, image_id: str
+        self, size_name: ThumbnailSizes, thumbnail_data: bytes, image_id: str
     ):
         if not self.blob_service_client:
             raise ValueError("Blob service client not initialized")
@@ -119,7 +120,7 @@ class AzureStorageService:
 
     async def generate_and_upload_thumbnails(
         self, image_data: bytes, image_id: str
-    ) -> Dict[str, str]:
+    ) -> Dict[ThumbnailSizes, str]:
         """
         Generate and upload thumbnails for an image
 
@@ -135,7 +136,7 @@ class AzureStorageService:
 
         try:
             thumbnails = ImageProcessor.generate_thumbnails(image_data)
-            thumbnail_urls = {}
+            thumbnail_urls: Dict[ThumbnailSizes, str] = {}
 
             tasks = [
                 self.upload_thumbnail(size_name, thumbnail_data, image_id)
