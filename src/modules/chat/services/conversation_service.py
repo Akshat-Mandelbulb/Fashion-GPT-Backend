@@ -23,7 +23,8 @@ async def get_conversations(limit: int, offset: int) -> Tuple[List[Conversation]
         Tuple[List[Conversation], int]: A tuple containing the list of conversations and the total count.
     """
     num_of_documents = await Mongo.count_documents(
-        collection_name=MongoCollections.CONVERSATIONS, filters={"is_deleted": False}
+        collection_name=MongoCollections.CONVERSATIONS,
+        filters={"is_deleted": {"$ne": True}},
     )
 
     # If there are no documents
@@ -39,7 +40,7 @@ async def get_conversations(limit: int, offset: int) -> Tuple[List[Conversation]
 
     documents = await Mongo.find(
         collection_name=MongoCollections.CONVERSATIONS,
-        filters={"is_deleted": False},
+        filters={"is_deleted": {"$ne": True}},
         skip=offset,
         limit=limit,
         sort={"updated_at": -1},
@@ -62,7 +63,7 @@ async def get_conversation_by_id(conversation_id: str) -> Conversation:
     """
     document = await Mongo.find_one(
         collection_name=MongoCollections.CONVERSATIONS,
-        filters={"conversation_id": conversation_id, "is_deleted": False},
+        filters={"conversation_id": conversation_id, "is_deleted": {"$ne": True}},
     )
 
     if document:
@@ -119,7 +120,7 @@ async def delete_conversation(conversation_id: str) -> bool:
 async def get_conversation_title(conversation_id: str) -> Optional[str]:
     conversation = await Mongo.find_one(
         collection_name=MongoCollections.CONVERSATIONS,
-        filters={"conversation_id": conversation_id, "is_deleted": False},
+        filters={"conversation_id": conversation_id, "is_deleted": {"$ne": True}},
         projection={"title": 1, "_id": 0},
     )
 

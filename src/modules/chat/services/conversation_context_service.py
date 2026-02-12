@@ -121,7 +121,7 @@ class ConversationContextService:
     ) -> List[ChatCompletionMessageParam]:
         conversation = await Mongo.find_one(
             collection_name=MongoCollections.CONVERSATIONS,
-            filters={"conversation_id": conversation_id, "is_deleted": False},
+            filters={"conversation_id": conversation_id, "is_deleted": {"$ne": True}},
             projection={"_id": 0, "context_summary": 1},
         )
 

@@ -28,7 +28,7 @@ class Collection(Document):
     is_custom_cover_image = BooleanField(default=False)
     cover_image_id = StringField(required=False, default=None, null=True)
     description = StringField(null=True)
-    is_deleted = BooleanField(default=False)
+    is_deleted = BooleanField()
 
     meta = {
         "collection": MongoCollections.COLLECTIONS.value,

@@ -2,7 +2,13 @@ import uuid
 from typing import Any, Dict, List, Optional, Type
 
 from mongoengine import Document
-from mongoengine.fields import DateTimeField, IntField, StringField, UUIDField
+from mongoengine.fields import (
+    BooleanField,
+    DateTimeField,
+    IntField,
+    StringField,
+    UUIDField,
+)
 from pydantic import BaseModel, Field
 from typing_extensions import Self
 
@@ -24,6 +30,7 @@ class Conversation(Document):
     image_count = IntField(default=0)
 
     context_summary = StringField(required=False, null=True)
+    is_deleted = BooleanField()
 
     # Meta settings
     meta = {

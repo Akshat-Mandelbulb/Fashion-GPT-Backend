@@ -68,7 +68,8 @@ async def get_collections(
     limit: int, offset: int
 ) -> Tuple[List[CollectionResponse], int]:
     num_of_documents = await Mongo.count_documents(
-        collection_name=MongoCollections.COLLECTIONS, filters={"is_deleted": False}
+        collection_name=MongoCollections.COLLECTIONS,
+        filters={"is_deleted": {"$ne": True}},
     )
 
     if num_of_documents == 0:
@@ -84,7 +85,7 @@ async def get_collections(
     documents = (
         await Mongo.find(
             collection_name=MongoCollections.COLLECTIONS,
-            filters={"is_deleted": False},
+            filters={"is_deleted": {"$ne": True}},
             skip=offset,
             limit=limit,
             sort={"updated_at": -1},
@@ -140,7 +141,7 @@ async def get_collection_by_id(collection_id: str) -> CollectionResponse:
     """
     document = await Mongo.find_one(
         collection_name=MongoCollections.COLLECTIONS,
-        filters={"collection_id": collection_id, "is_deleted": False},
+        filters={"collection_id": collection_id, "is_deleted": {"$ne": True}},
     )
 
     if document:
@@ -197,7 +198,7 @@ async def get_collection_images(
 ) -> Tuple[List[Image], int]:
     collection_exists = await Mongo.find_one(
         collection_name=MongoCollections.COLLECTIONS,
-        filters={"collection_id": collection_id, "is_deleted": False},
+        filters={"collection_id": collection_id, "is_deleted": {"$ne": True}},
         projection={"_id": 1},
     )
 
@@ -235,7 +236,7 @@ async def get_collection_images(
 async def add_image_to_collection(collection_id: str, image_id: str):
     collection_doc = await Mongo.find_one(
         collection_name=MongoCollections.COLLECTIONS,
-        filters={"collection_id": collection_id, "is_deleted": False},
+        filters={"collection_id": collection_id, "is_deleted": {"$ne": True}},
         projection={"_id": 1, "image_count": 1, "is_custom_cover_image": 1},
     )
 
@@ -268,7 +269,7 @@ async def add_image_to_collection(collection_id: str, image_id: str):
 async def remove_image_from_collection(collection_id: str, image_id: str):
     collection_doc = await Mongo.find_one(
         collection_name=MongoCollections.COLLECTIONS,
-        filters={"collection_id": collection_id, "is_deleted": False},
+        filters={"collection_id": collection_id, "is_deleted": {"$ne": True}},
         projection={"_id": 1, "image_count": 1, "is_custom_cover_image": 1},
     )
 
@@ -338,7 +339,7 @@ async def manage_image_in_collections(
                 collection_name=MongoCollections.COLLECTIONS,
                 filters={
                     "collection_id": {"$in": list(all_related_collections)},
-                    "is_deleted": False,
+                    "is_deleted": {"$ne": True},
                 },
                 projection={
                     "_id": 1,
@@ -446,7 +447,7 @@ async def get_image_collection_ids(image_id: str) -> List[str]:
 async def get_collection_name(collection_id: str) -> Optional[str]:
     collection = await Mongo.find_one(
         collection_name=MongoCollections.COLLECTIONS,
-        filters={"collection_id": collection_id, "is_deleted": False},
+        filters={"collection_id": collection_id, "is_deleted": {"$ne": True}},
         projection={"name": 1, "_id": 0},
     )
 
