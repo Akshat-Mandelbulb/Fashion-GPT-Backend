@@ -81,8 +81,8 @@ class Mongo:
             cursor = collection.find(
                 filter=filters,
                 projection=cls.format_projection(projection),
-                skip=skip,
-                limit=limit,
+                skip=skip or 0,
+                limit=limit or 0,
                 sort=sort,
             )
             return await cursor.to_list()

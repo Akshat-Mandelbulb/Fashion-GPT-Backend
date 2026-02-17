@@ -182,43 +182,44 @@ async def _stream_message(
         conversation.title = summary
         update_conversation_ops["$set"]["title"] = summary
 
-        documents = []
-        for message in [new_message, response_message]:
-            documents.append(message.model_to_dict())
+    documents = []
+    for message in [new_message, response_message]:
+        documents.append(message.model_to_dict())
 
-        results = await asyncio.gather(
-            ImagesService.update_reference_counts(update_image_reference_count),
-            Mongo.insert_many(
-                collection_name=MongoCollections.MESSAGES, documents=documents
-            ),
-            Mongo.update_one(
-                collection_name=MongoCollections.CONVERSATIONS,
-                filters={"conversation_id": conversation_id},
-                update=update_conversation_ops,
-            ),
-            return_exceptions=True,
+    results = await asyncio.gather(
+        ImagesService.update_reference_counts(update_image_reference_count),
+        Mongo.insert_many(
+            collection_name=MongoCollections.MESSAGES, documents=documents
+        ),
+        Mongo.update_one(
+            collection_name=MongoCollections.CONVERSATIONS,
+            filters={"conversation_id": conversation_id},
+            update=update_conversation_ops,
+        ),
+        return_exceptions=True,
+    )
+
+    for i, result in enumerate(results):
+        if isinstance(result, Exception):
+            operation_names = [
+                "Image reference count update",
+                "Message insertion",
+                "Conversation update",
+            ]
+            logger.error(
+                f"Background task {operation_names[i]} failed: {str(result)}",
+                exc_info=result,
+            )
+
+    if isNewConversation:
+        yield stream_data(
+            StreamingCustom(type="conversation", data=conversation.model_to_dict())
         )
-
-        for i, result in enumerate(results):
-            if isinstance(result, Exception):
-                operation_names = [
-                    "Image reference count update",
-                    "Message insertion",
-                    "Conversation update",
-                ]
-                logger.error(
-                    f"Background task {operation_names[i]} failed: {str(result)}",
-                    exc_info=result,
-                )
 
     asyncio.create_task(
         ConversationContextService.summarize_with_new_messages(
             conversation, new_message, response_message
         )
-    )
-
-    yield stream_data(
-        StreamingCustom(type="conversation", data=conversation.model_to_dict())
     )
 
 
@@ -239,7 +240,7 @@ async def add_conversation_message_through_streaming(
 async def get_conversation_messages(
     conversation_id: str,
     conversation_exist: Optional[bool] = None,
-    limit: Optional[int] = None,
+    limit: Optional[int] = 0,
     offset: int = 0,
     sort_order: str = "asc",
 ) -> List[MessageResponse]:
