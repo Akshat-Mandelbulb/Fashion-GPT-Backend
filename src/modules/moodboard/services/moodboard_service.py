@@ -2,7 +2,6 @@ import asyncio
 import logging
 from typing import List, Optional, Tuple
 
-from database import get_db
 from modules.chat.services.conversation_service import get_conversation_title
 from modules.collections.services.collections_service import get_collection_name
 from modules.images.models.image_model import Image, ImageSourceType
@@ -19,6 +18,7 @@ from shared.utils.datetime import utc_now
 from shared.utils.decorators import time_execution
 from shared.utils.exceptions import ResourceNotFoundError
 from shared.utils.helpers import create_cryptographic_hash_of_string
+from shared.utils.mongo_utils import Mongo, MongoCollections
 
 logger = logging.getLogger(__name__)
 
@@ -74,9 +74,6 @@ async def get_moodboard_name(request: MoodboardRequest) -> str:
 async def generate_moodboard(
     request: MoodboardRequest,
 ) -> Tuple[Moodboard, List[Image]]:
-    db = await get_db()
-    moodboards_collection = db.get_collection("moodboards")
-
     match request.referenceType:
         case MoodboardReferenceType.COLLECTION:
             image_source_type = ImageSourceType.COLLECTION
@@ -91,11 +88,12 @@ async def generate_moodboard(
     )
 
     async def fetch_moodboard():
-        return await moodboards_collection.find_one(
-            filter={
+        return await Mongo.find_one(
+            collection_name=MongoCollections.MOODBOARD,
+            filters={
                 "reference_id": request.referenceId,
                 "reference_type": request.referenceType.value,
-            }
+            },
         )
 
     logger.info("Fetching moodboard from database")
@@ -139,8 +137,9 @@ async def generate_moodboard(
 
         logger.info("Updating moodboard")
 
-        await moodboards_collection.update_one(
-            filter={"moodboard_id": moodboard.get_id()},
+        await Mongo.update_one(
+            collection_name=MongoCollections.MOODBOARD,
+            filters={"moodboard_id": moodboard.get_id()},
             update={"$set": moodboard.model_to_dict()},
         )
 
@@ -156,22 +155,22 @@ async def generate_moodboard(
         hash=moodboard_hash,
     )
 
-    await moodboards_collection.insert_one(moodboard.model_to_dict())
+    await Mongo.insert_one(
+        collection_name=MongoCollections.MOODBOARD,
+        document=moodboard.model_to_dict(),
+    )
 
     return moodboard, images
 
 
 @time_execution
 async def get_moodboard_by_id(moodboard_id: str) -> Moodboard:
-    db = await get_db()
-
-    moodboards_collection = db.get_collection("moodboards")
-
-    moodboard_document = await moodboards_collection.find_one(
-        filter={"moodboard_id": moodboard_id}, projection={"_id": 0}
+    moodboard_document = await Mongo.find_one(
+        collection_name=MongoCollections.MOODBOARD,
+        filters={"moodboard_id": moodboard_id},
     )
 
     if not moodboard_document:
-        raise ResourceNotFoundError(f"Moodbord was not found with id: {moodboard_id}")
+        raise ResourceNotFoundError(f"Moodboard was not found with id: {moodboard_id}")
 
     return Moodboard.from_document(moodboard_document)

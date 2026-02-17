@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from typing_extensions import Self
 
 from shared.utils.datetime import datetime_to_epoch, utc_now
+from shared.utils.mongo_utils import MongoCollections
 
 
 @final
@@ -57,7 +58,7 @@ class Moodboard(Document):
     updated_at = DateTimeField(default=lambda: utc_now())
 
     meta = {
-        "collection": "moodboards",
+        "collection": MongoCollections.MOODBOARD.value,
         "indexes": [
             "reference_id",
             "reference_type",

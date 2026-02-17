@@ -218,5 +218,6 @@ __marimo__/
 
 
 *.db
-.vscode/
 docs/
+.vscode/*
+!.vscode/launch.json

@@ -4,6 +4,7 @@ from typing import Any, Dict, List, Optional, Type, final
 
 from mongoengine import Document, EmbeddedDocument
 from mongoengine.fields import (
+    BooleanField,
     DateTimeField,
     EmbeddedDocumentField,
     IntField,
@@ -14,7 +15,8 @@ from pydantic import BaseModel, Field
 from typing_extensions import Self
 
 from shared.utils.constants import ThumbnailSizes
-from shared.utils.datetime import datetime_to_epoch, epoch_to_datetime, utc_now
+from shared.utils.datetime import datetime_to_epoch, utc_now
+from shared.utils.mongo_utils import MongoCollections
 
 
 @final
@@ -27,7 +29,11 @@ class ImageSourceType(Enum):
 class Thumbnail(EmbeddedDocument):
     size = StringField(
         required=True,
-        choices=[ThumbnailSizes.SMALL, ThumbnailSizes.MEDIUM, ThumbnailSizes.LARGE],
+        choices=[
+            ThumbnailSizes.SMALL.value,
+            ThumbnailSizes.MEDIUM.value,
+            ThumbnailSizes.LARGE.value,
+        ],
     )
     url = StringField(required=True)
 
@@ -35,6 +41,7 @@ class Thumbnail(EmbeddedDocument):
 class Image(Document):
     image_id = StringField(unique=True, required=True)
     filename = StringField(required=True)
+    blob_name = StringField(required=True)
     original_url = StringField(required=True)
     expiry = IntField(default=None)
     thumbnails = ListField(EmbeddedDocumentField(Thumbnail), default=[])
@@ -42,28 +49,19 @@ class Image(Document):
     uploaded_at = DateTimeField(default=utc_now)
     hash = StringField(default="")
     image_reference_count = IntField(default=0)
+    is_analysed = BooleanField(default=False)
 
     meta = {
-        "collection": "images",
-        "indexes": [
-            "collection_ids",
-            "uploaded_at",
-            [("conversation_id", 1), ("uploaded_at", -1)],
-        ],
+        "collection": MongoCollections.IMAGES.value,
+        "indexes": ["collection_ids"],
         "auto_create_index": False,
     }
 
     def model_to_dict(self, ignore_keys: Optional[List[str]] = []) -> Dict[str, Any]:
         """Convert the MongoEngine Document to a dictionary."""
-        # 1. Convert the MongoEngine Document instance to a BSON-aware dictionary (SON).
         bson_data = self.to_mongo()
-
-        # 2. Convert the BSON dictionary to a standard Python dictionary.
-        #    This is necessary for final JSON serialization.
-        #    We use to_dict() here, which is safer than casting dict(bson_data).
         data_dict = bson_data.to_dict()
 
-        # 3. Handle the ignore_keys list.
         if ignore_keys:
             for key in ignore_keys:
                 if key in data_dict:
@@ -91,12 +89,18 @@ class Image(Document):
         return instance
 
     def to_response(self) -> "ImageResponse":
+        thumbnails: List[ImageResponseThumbnail] = []
+        for thumbnail in self.thumbnails:
+            thumbnails.append(
+                ImageResponseThumbnail(url=thumbnail.url, size=thumbnail.size)
+            )
+
         return ImageResponse(
             image_id=self.image_id,
             filename=self.filename,
             original_url=self.original_url,
             expiry=self.expiry,
-            thumbnails=self.thumbnails,
+            thumbnails=thumbnails,
             collection_ids=self.collection_ids,
             uploaded_at=datetime_to_epoch(self.uploaded_at),
             hash=self.hash,
@@ -112,7 +116,6 @@ class ImageMetadata:
 
     # Core Identifiers and URLs
     image_id: str = field()
-    image_url: str = field(default="")
 
     # Descriptions and Categorization
     description: Optional[str] = field(default=None)
@@ -136,18 +139,8 @@ class ImageMetadata:
 
     # Brands and Timestamps
     brand: List[str] = field(default_factory=list)
-    designer_id: str = field(default="")
     conversation_id: List[str] = field(default_factory=list)
     collection_id: List[str] = field(default_factory=list)
-    upload_timestamp: str = field(default="")
-    filename: str = field(default="")
-
-    # Image Binary Data (or pointers/blobs)
-    original_blob: Optional[str] = field(default=None)
-    thumbnails: List[Dict[str, str]] = field(default_factory=list)
-    expiry: Optional[int] = field(default=None)
-
-    hash: Optional[str] = field(default=None)
 
     @staticmethod
     def _stringify_list_field(value: List[str]) -> str:
@@ -176,50 +169,6 @@ class ImageMetadata:
 
     def model_to_dict(self) -> Dict[str, Any]:
         return asdict(self)
-
-    def to_image_model(self) -> Image:
-        """
-        Converts an ImageMetadata dataclass object into an Image MongoEngine Document.
-        """
-
-        # 1. Handle Timestamp Conversion (String ISO -> Int Epoch)
-        # If metadata has no timestamp, the Image model default (current epoch) will take over if we pass None
-        upload_epoch = None
-        if self.upload_timestamp:
-            try:
-                # Assuming upload_timestamp is a standard ISO string or similar
-                # You might need dateutil.parser.parse if the format is complex
-                from datetime import datetime
-
-                dt = datetime.fromisoformat(
-                    self.upload_timestamp.replace("Z", "+00:00")
-                )
-                upload_epoch = int(dt.timestamp() * 1000)
-            except (ValueError, TypeError):
-                # Fallback: Let the Image model use its default lambda
-                upload_epoch = None
-
-        # 2. Handle Collection ID (Single -> List)
-        # The DB model expects a list of IDs, but self might only carry the current one
-        collection_ids_list = []
-        if self.collection_id:
-            collection_ids_list.append(self.collection_id)
-
-        # 3. Create the Image Document
-        image_doc = Image(
-            image_id=self.image_id,
-            filename=self.filename,
-            original_url=self.image_url,
-            thumbnails=self.thumbnails,
-            collection_ids=collection_ids_list,
-            expiry=self.expiry,
-        )
-
-        # Only set uploaded_at if we successfully parsed it, otherwise rely on default
-        if upload_epoch:
-            image_doc.uploaded_at = epoch_to_datetime(upload_epoch)
-
-        return image_doc
 
 
 @dataclass
@@ -349,12 +298,17 @@ class FilePayload:
     content_type: str
 
 
+class ImageResponseThumbnail(BaseModel):
+    size: str = Field(...)
+    url: str = Field(...)
+
+
 class ImageResponse(BaseModel):
     image_id: str = Field(...)
     filename: str = Field(...)
     original_url: str = Field(...)
     expiry: Optional[int] = Field(None)
-    thumbnails: List[Dict[str, str]] = Field(default_factory=list)
+    thumbnails: List[ImageResponseThumbnail] = Field(default_factory=list)
     collection_ids: List[str] = Field(default_factory=list)
     uploaded_at: int = Field(...)
     hash: Optional[str] = Field(None)

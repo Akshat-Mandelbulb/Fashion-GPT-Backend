@@ -6,6 +6,7 @@ from typing import Dict
 from PIL import Image
 
 from shared.utils.constants import ThumbnailSizes
+from shared.utils.decorators import time_execution
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +21,7 @@ class ImageProcessor:
     }
 
     @staticmethod
-    def generate_thumbnails(image_data: bytes) -> Dict[str, bytes]:
+    def generate_thumbnails(image_data: bytes) -> Dict[ThumbnailSizes, bytes]:
         """
         Generate thumbnails in multiple sizes from image data
 
@@ -30,7 +31,7 @@ class ImageProcessor:
         Returns:
             Dictionary with size names as keys and thumbnail bytes as values
         """
-        thumbnails = {}
+        thumbnails: Dict[ThumbnailSizes, bytes] = {}
 
         try:
             image: Image.Image = Image.open(BytesIO(image_data))
@@ -54,6 +55,7 @@ class ImageProcessor:
             raise ValueError(f"Failed to generate thumbnails: {str(e)}")
 
     @staticmethod
+    @time_execution
     def optimize_image(
         image_data: bytes, quality: int = 80, max_size_mb: int = 2
     ) -> bytes:
