@@ -10,13 +10,13 @@ from openai.types.chat import (
     ChatCompletionUserMessageParam,
 )
 
-from database import get_db
 from modules.chat.agents.base_agent import AgentType
 from modules.chat.models.conversations_model import Conversation
 from modules.chat.models.message_model import Message
 from modules.images.models.image_model import Image
 from modules.images.services.images_service import ImagesService
 from shared.services.azure_openai_service import AzureOpenAIService
+from shared.utils.mongo_utils import Mongo, MongoCollections
 
 
 class ConversationContextService:
@@ -24,17 +24,14 @@ class ConversationContextService:
     async def __get_past_conversation_messages(
         cls, conversation_id: str
     ) -> List[Tuple[Message, Message]]:
-        db = get_db()
-        messages_collection = db.get_collection("messages")
-
-        cursor = messages_collection.find(
-            filter={"conversation_id": conversation_id},
+        message_docs = await Mongo.find(
+            collection_name=MongoCollections.MESSAGES,
+            filters={"conversation_id": conversation_id},
             projection={"_id": 0},
-            sort=[("created_at", pymongo.ASCENDING)],
+            sort={"created_at": pymongo.ASCENDING},
         )
-        message_docs = await cursor.to_list()
         message_list: List[Message] = [
-            Message.from_document(msg) for msg in message_docs
+            Message.from_document(msg) for msg in message_docs or []
         ]
         message_tuple_list: List[Tuple[Message, Message]] = list(
             zip(message_list[::2], message_list[1::2])
@@ -89,11 +86,9 @@ class ConversationContextService:
         context: List[ChatCompletionMessageParam] = [system_message] + messages
         summary, _ = await openai_service.chat_completion_text(context)
 
-        db = get_db()
-        conversations_collection = db.get_collection("conversations")
-
-        await conversations_collection.update_one(
-            filter={"conversation_id": conversation_id},
+        await Mongo.update_one(
+            collection_name=MongoCollections.CONVERSATIONS,
+            filters={"conversation_id": conversation_id},
             update={"$set": {"context_summary": summary}},
         )
 
@@ -124,11 +119,9 @@ class ConversationContextService:
     async def get_conversation_context(
         cls, conversation_id: str
     ) -> List[ChatCompletionMessageParam]:
-        db = get_db()
-        conversations_collection = db.get_collection("conversations")
-
-        conversation = await conversations_collection.find_one(
-            filter={"conversation_id": conversation_id},
+        conversation = await Mongo.find_one(
+            collection_name=MongoCollections.CONVERSATIONS,
+            filters={"conversation_id": conversation_id, "is_deleted": {"$ne": True}},
             projection={"_id": 0, "context_summary": 1},
         )
 

@@ -38,5 +38,8 @@ class ImagesController:
 
         logger.info(f"📤 Successfully retrieved image: {image_id}")
         return jsonify(
-            {"success": True, "data": to_camel_case_dict(response.model_to_dict())}
+            {
+                "success": True,
+                "data": to_camel_case_dict(response.to_response().model_dump()),
+            }
         )

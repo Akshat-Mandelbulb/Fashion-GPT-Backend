@@ -11,4 +11,4 @@ def stream_data(streaming_data: StreamingModel):
             "data": to_camel_case_dict(streaming_data.data),
         }
     ).decode("utf-8")
-    return f"{json_str}\n\n"
+    return f"event: delta\ndata: {json_str}\n\n"

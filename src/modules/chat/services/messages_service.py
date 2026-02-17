@@ -1,11 +1,10 @@
 import asyncio
 import logging
-from typing import Dict, List, Optional
+from datetime import datetime
+from typing import Dict, List, Optional, Tuple
 
 import pymongo
-from motor.motor_asyncio import AsyncIOMotorCollection
 
-from database import get_db
 from modules.chat.agents.summarizer_agent import SummarizerAgent
 from modules.chat.models.conversations_model import Conversation
 from modules.chat.models.message_model import Message, MessageResponse, MessageRole
@@ -21,42 +20,46 @@ from modules.chat.services.conversation_context_service import (
 from modules.chat.utils.streaming import stream_data
 from modules.images.models.image_model import BulkUploadStatus, FilePayload, Image
 from modules.images.services.images_service import ImagesService
-from shared.utils.constants import ErrorMessages
-from shared.utils.datetime import getCurrentEpochInUTC
+from shared.utils.datetime import utc_now
 from shared.utils.decorators import time_execution
 from shared.utils.exceptions import ResourceNotFoundError
+from shared.utils.mongo_utils import Mongo, MongoCollections
 
 logger = logging.getLogger(__name__)
 
 
-async def _internal_stream_add_conversation_message(
-    text: str,
-    conversation_id: Optional[str] = None,
-    files: Optional[List[FilePayload]] = None,
-):
-    yield stream_data(StreamingStatus(data="Processing"))
-
-    db = get_db()
-    conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
-
+async def _get_message_conversation(
+    conversation_id: Optional[str],
+) -> Tuple[Conversation, bool]:
     from modules.chat.services import conversation_service
 
     conversation = None
     isNewConversation = False
 
     if conversation_id is not None:
-        conversation_dict = await conversation_collection.find_one(
-            filter={"conversation_id": conversation_id}
-        )
-
-        if conversation_dict is not None:
-            conversation = Conversation.from_document(conversation_dict)
+        try:
+            conversation = await conversation_service.get_conversation_by_id(
+                conversation_id
+            )
+        except:
+            pass
 
     if conversation is None:
-        yield stream_data(StreamingStatus(data="Creating Conversation"))
         conversation = await conversation_service.create_conversation()
-        conversation_id = conversation.get_id()
         isNewConversation = True
+
+    return conversation, isNewConversation
+
+
+async def _stream_message(
+    text: str,
+    conversation_id: Optional[str] = None,
+    files: Optional[List[FilePayload]] = None,
+):
+    yield stream_data(StreamingStatus(data="Processing"))
+
+    conversation, isNewConversation = await _get_message_conversation(conversation_id)
+    conversation_id = conversation.get_id()
 
     user_input_images: List[Image] = []
 
@@ -120,12 +123,10 @@ async def _internal_stream_add_conversation_message(
         StreamingCustom(
             type="messages",
             data={
-                "user": new_message.to_message_response(
-                    user_input_images
-                ).model_to_dict(),
-                "assistant": response_message.to_message_response(
+                "user": new_message.to_response(user_input_images).model_dump(),
+                "assistant": response_message.to_response(
                     processed_query.images
-                ).model_to_dict(),
+                ).model_dump(),
             },
         )
     )
@@ -163,9 +164,9 @@ async def _internal_stream_add_conversation_message(
 
     conversation.message_count += 2
     conversation.image_count += len(user_input_images) + len(processed_query.images)
-    conversation.updated_at = getCurrentEpochInUTC()
+    conversation.updated_at = utc_now()
 
-    update_conversation_ops: Dict[str, Dict[str, int | str]] = {
+    update_conversation_ops: Dict[str, Dict[str, int | datetime | str]] = {
         "$set": {
             "updated_at": conversation.updated_at,
             "message_count": conversation.message_count,
@@ -180,60 +181,55 @@ async def _internal_stream_add_conversation_message(
         )
         conversation.title = summary
         update_conversation_ops["$set"]["title"] = summary
+
+    documents = []
+    for message in [new_message, response_message]:
+        documents.append(message.model_to_dict())
+
+    results = await asyncio.gather(
+        ImagesService.update_reference_counts(update_image_reference_count),
+        Mongo.insert_many(
+            collection_name=MongoCollections.MESSAGES, documents=documents
+        ),
+        Mongo.update_one(
+            collection_name=MongoCollections.CONVERSATIONS,
+            filters={"conversation_id": conversation_id},
+            update=update_conversation_ops,
+        ),
+        return_exceptions=True,
+    )
+
+    for i, result in enumerate(results):
+        if isinstance(result, Exception):
+            operation_names = [
+                "Image reference count update",
+                "Message insertion",
+                "Conversation update",
+            ]
+            logger.error(
+                f"Background task {operation_names[i]} failed: {str(result)}",
+                exc_info=result,
+            )
+
+    if isNewConversation:
         yield stream_data(
             StreamingCustom(type="conversation", data=conversation.model_to_dict())
         )
 
-    async def _background_persistence():
-        try:
-            messages_collection = db.get_collection("messages")
-
-            asyncio.create_task(
-                ConversationContextService.summarize_with_new_messages(
-                    conversation, new_message, response_message
-                )
-            )
-
-            results = await asyncio.gather(
-                ImagesService.update_reference_counts(update_image_reference_count),
-                messages_collection.insert_many(
-                    message.model_to_dict()
-                    for message in [new_message, response_message]
-                ),
-                conversation_collection.update_one(
-                    {"conversation_id": conversation_id}, update_conversation_ops
-                ),
-                return_exceptions=True,
-            )
-
-            for i, result in enumerate(results):
-                if isinstance(result, Exception):
-                    operation_names = [
-                        "Image reference count update",
-                        "Message insertion",
-                        "Conversation update",
-                    ]
-                    logger.error(
-                        f"Background task {operation_names[i]} failed: {str(result)}",
-                        exc_info=result,
-                    )
-        except Exception as e:
-            logger.error(
-                f"Background persistence failed completely: {str(e)}", exc_info=True
-            )
-
-    asyncio.create_task(_background_persistence())
+    asyncio.create_task(
+        ConversationContextService.summarize_with_new_messages(
+            conversation, new_message, response_message
+        )
+    )
 
 
-async def stream_add_conversation_message(
+async def add_conversation_message_through_streaming(
     text: str,
     conversation_id: Optional[str] = None,
     files: Optional[List[FilePayload]] = None,
 ):
     try:
-        async for chunk in _internal_stream_add_conversation_message(
-            text, conversation_id, files
-        ):
+        async for chunk in _stream_message(text, conversation_id, files):
             yield chunk
     except Exception as e:
         logger.error(f"Streaming error: {str(e)}", exc_info=True)
@@ -244,7 +240,7 @@ async def stream_add_conversation_message(
 async def get_conversation_messages(
     conversation_id: str,
     conversation_exist: Optional[bool] = None,
-    limit: Optional[int] = None,
+    limit: Optional[int] = 0,
     offset: int = 0,
     sort_order: str = "asc",
 ) -> List[MessageResponse]:
@@ -261,12 +257,10 @@ async def get_conversation_messages(
     Returns:
         List[Message]: A list of message objects.
     """
-    db = get_db()
-    conversation_collection: AsyncIOMotorCollection = db.get_collection("conversations")
-
     if not conversation_exist:
-        conversation = await conversation_collection.find_one(
-            filter={"conversation_id": conversation_id}
+        conversation = await Mongo.find_one(
+            collection_name=MongoCollections.CONVERSATIONS,
+            filters={"conversation_id": conversation_id, "is_deleted": {"$ne": True}},
         )
 
         if conversation is None:
@@ -275,21 +269,16 @@ async def get_conversation_messages(
                 f"Conversation with ID {conversation_id} not found."
             )
 
-    messages_collection: AsyncIOMotorCollection = db.get_collection("messages")
-
     sort_direction = pymongo.ASCENDING if sort_order == "asc" else pymongo.DESCENDING
-    cursor = messages_collection.find(
-        {"conversation_id": conversation_id},
-        sort=[("created_at", sort_direction)],
+    documents = await Mongo.find(
+        collection_name=MongoCollections.MESSAGES,
+        filters={"conversation_id": conversation_id},
+        sort={"created_at": sort_direction},
+        skip=offset,
+        limit=limit,
     )
 
-    if offset > 0:
-        cursor.skip(offset)
-    if limit is not None:
-        cursor.limit(limit)
-
-    documents = await cursor.to_list(length=limit)
-    messages = [Message.from_document(doc) for doc in documents]
+    messages = [Message.from_document(doc) for doc in documents or []]
 
     # Helper to extract image ID safely
     # 1. Collect all image IDs
@@ -316,31 +305,9 @@ async def get_conversation_messages(
                         f"Image {img_id} found in message {msg.message_id} but not in database."
                     )
 
-        message_responses.append(msg.to_message_response(msg_images))
+        message_responses.append(msg.to_response(msg_images))
 
     return message_responses
-
-
-@time_execution
-async def delete_message_by_id(message_id: str) -> bool:
-    db = get_db()
-
-    messages_collection = db.get_collection("messages")
-    result = await messages_collection.delete_one({"message_id": message_id})
-
-    if result.deleted_count > 0:
-        logger.info(f"Deleted message: {message_id}")
-        return True
-
-    logger.warning(f"Message not found for deletion: {message_id}")
-    raise ResourceNotFoundError(ErrorMessages.RESOURCE_NOT_FOUND.format(id=message_id))
-
-
-@time_execution
-async def delete_messages_by_conversation(conversation_id: str):
-    db = get_db()
-    messages_collection = db.get_collection("messages")
-    await messages_collection.delete_many({"conversation_id": conversation_id})
 
 
 @time_execution
@@ -354,16 +321,15 @@ async def get_image_ids_by_conversation(conversation_id: str) -> dict[str, int]:
     Returns:
         dict[str, int]: A dictionary where keys are image IDs and values are their counts.
     """
-    db = get_db()
-    messages_collection = db.get_collection("messages")
-    # Projection for performance: only fetch 'images' field
-    cursor = messages_collection.find(
-        {"conversation_id": conversation_id}, {"images": 1}
+    documents = await Mongo.find(
+        collection_name=MongoCollections.MESSAGES,
+        filters={"conversation_id": conversation_id},
+        projection={"images": 1},
     )
 
     image_counts: dict[str, int] = {}
 
-    async for msg in cursor:
+    for msg in documents or []:
         for img_id in msg.get("images", []):
             image_counts[img_id] = image_counts.get(img_id, 0) + 1
     return image_counts

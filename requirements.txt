@@ -8,7 +8,6 @@ asgiref==3.11.0
 types-Flask-Cors==6.0.0.20250809
 Flask-PyMongo==3.0.1
 mongoengine==0.29.1
-mongo-types==0.15.1
 pytest==9.0.1
 azure-search-documents==11.6.0
 azure-storage-blob==12.27.1
@@ -25,3 +24,5 @@ autoflake==2.3.1
 imagehash==4.3.2
 aiohttp==3.13.2
 orjson==3.11.5
+pymongo==4.16.0
+types-requests==2.32.4.20260107

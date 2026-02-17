@@ -1,21 +1,23 @@
 import uuid
-from dataclasses import dataclass
-from datetime import datetime
 from enum import Enum
 from typing import Any, Dict, List, Optional, Type, final
 
 from mongoengine import Document
 from mongoengine.fields import (
+    DateTimeField,
     EnumField,
     IntField,
     ListField,
     StringField,
     UUIDField,
 )
+from pydantic import BaseModel, Field
 from typing_extensions import Self
 
 from modules.chat.agents.base_agent import AgentType
-from modules.images.models.image_model import Image
+from modules.images.models.image_model import Image, ImageResponse
+from shared.utils.datetime import datetime_to_epoch, utc_now
+from shared.utils.mongo_utils import MongoCollections
 
 
 @final
@@ -26,26 +28,6 @@ class MessageRole(Enum):
     ASSISTANT = "assistant"
 
 
-@dataclass
-class MessageResponse:
-    message_id: str
-    conversation_id: str
-    role: MessageRole
-    text: str
-    images: List[Image]
-    created_at: int
-
-    def model_to_dict(self) -> Dict[str, Any]:
-        return {
-            "message_id": self.message_id,
-            "conversation_id": self.conversation_id,
-            "role": self.role.value,
-            "text": self.text,
-            "images": [image.model_to_dict(["hash"]) for image in self.images],
-            "created_at": self.created_at,
-        }
-
-
 class Message(Document):
     """MongoEngine Document for the 'messages' collection."""
 
@@ -54,13 +36,13 @@ class Message(Document):
     role = EnumField(MessageRole, required=True)
     text = StringField(required=True)
     images = ListField(StringField())
-    created_at = IntField(default=lambda: int(datetime.now().timestamp() * 1000))
+    created_at = DateTimeField(default=utc_now)
     tokens_used = IntField()
     agent_type = EnumField(AgentType, required=True)
 
     # Meta settings
     meta = {
-        "collection": "messages",
+        "collection": MongoCollections.MESSAGES.value,
         "indexes": [
             [("conversation_id", 1), ("created_at", 1)],
         ],
@@ -104,23 +86,24 @@ class Message(Document):
 
         return data_dict
 
-    def to_message_response(self, images: List[Image] = []) -> MessageResponse:
-        """
-        Converts the database model to the response dataclass.
+    def get_id(self):
+        return str(self.message_id)
 
-        Args:
-            images: A list of hydrated Image objects.
-                    Since the Message model only stores image IDs,
-                    the actual image data must be fetched and passed in.
-        """
+    def to_response(self, images: List[Image] = []) -> "MessageResponse":
         return MessageResponse(
             message_id=str(self.message_id),
             conversation_id=self.conversation_id,
-            role=self.role,
+            role=self.role.value,
             text=self.text,
-            images=images,
-            created_at=self.created_at,
+            images=[img.to_response() for img in images],
+            created_at=datetime_to_epoch(self.created_at) if self.created_at else 0,
         )
 
-    def get_id(self):
-        return str(self.message_id)
+
+class MessageResponse(BaseModel):
+    message_id: str = Field(...)
+    conversation_id: str = Field(...)
+    role: str = Field(...)
+    text: str = Field(...)
+    images: List[ImageResponse] = Field(...)
+    created_at: int = Field(...)

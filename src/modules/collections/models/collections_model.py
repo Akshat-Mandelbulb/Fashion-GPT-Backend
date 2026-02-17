@@ -2,11 +2,19 @@ import uuid
 from typing import Any, Dict, List, Optional, Type
 
 from mongoengine import Document
-from mongoengine.fields import BooleanField, IntField, StringField, UUIDField
+from mongoengine.fields import (
+    BooleanField,
+    DateTimeField,
+    IntField,
+    StringField,
+    UUIDField,
+)
 from pydantic import BaseModel, Field
 from typing_extensions import Self
 
-from shared.utils.datetime import getCurrentEpochInUTC
+from modules.images.models.image_model import Image
+from shared.utils.datetime import datetime_to_epoch, utc_now
+from shared.utils.mongo_utils import MongoCollections
 
 
 class Collection(Document):
@@ -14,15 +22,16 @@ class Collection(Document):
     name = StringField(required=True)
     user_id = StringField(required=True)
     is_shared = BooleanField(default=False)
-    created_at = IntField(default=lambda: getCurrentEpochInUTC())
-    updated_at = IntField(default=lambda: getCurrentEpochInUTC())
+    created_at = DateTimeField(default=utc_now)
+    updated_at = DateTimeField(default=utc_now)
     image_count = IntField(default=0)
     is_custom_cover_image = BooleanField(default=False)
     cover_image_id = StringField(required=False, default=None, null=True)
     description = StringField(null=True)
+    is_deleted = BooleanField()
 
     meta = {
-        "collection": "collections",
+        "collection": MongoCollections.COLLECTIONS.value,
         "indexes": [
             "user_id",
         ],
@@ -48,7 +57,7 @@ class Collection(Document):
 
         return instance
 
-    def model_to_dict(self, ignore_keys: Optional[List[str]] = []) -> Dict[str, Any]:
+    def model_to_dict(self, ignore_keys: Optional[List[str]] = []) -> Dict:
         """Convert the MongoEngine Document to a dictionary."""
         # 1. Convert the MongoEngine Document instance to a BSON-aware dictionary (SON).
         bson_data = self.to_mongo()
@@ -68,6 +77,19 @@ class Collection(Document):
 
     def get_id(self) -> str:
         return str(self.collection_id)
+
+    def to_response(self, cover_image: Optional[Image]) -> "CollectionResponse":
+        return CollectionResponse(
+            collection_id=self.get_id(),
+            name=self.name,
+            user_id=self.user_id,
+            is_shared=self.is_shared,
+            created_at=datetime_to_epoch(self.created_at),
+            updated_at=datetime_to_epoch(self.updated_at),
+            image_count=self.image_count,
+            description=self.description,
+            cover_image=cover_image.to_response().model_dump() if cover_image else None,
+        )
 
 
 class CreateCollectionRequest(BaseModel):
