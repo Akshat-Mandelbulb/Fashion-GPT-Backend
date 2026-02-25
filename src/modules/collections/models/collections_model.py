@@ -79,6 +79,7 @@ class Collection(Document):
         return str(self.collection_id)
 
     def to_response(self, cover_image: Optional[Image]) -> "CollectionResponse":
+        print()
         return CollectionResponse(
             collection_id=self.get_id(),
             name=self.name,
@@ -102,15 +103,15 @@ class CreateCollectionRequest(BaseModel):
 
 
 class CollectionResponse(BaseModel):
-    collection_id: str
-    name: str
-    user_id: str
-    is_shared: bool
-    created_at: int
-    updated_at: int
-    image_count: int
-    description: Optional[str] = None
-    cover_image: Optional[Dict[str, Any]] = None
+    collection_id: str = Field(...)
+    name: str = Field(...)
+    user_id: str = Field(...)
+    is_shared: bool = Field(...)
+    created_at: int = Field(...)
+    updated_at: int = Field(...)
+    image_count: int = Field(...)
+    description: Optional[str] = Field(...)
+    cover_image: Optional[Dict[str, Any]] = Field(...)
 
 
 class ManageCollectionImageRequest(BaseModel):
