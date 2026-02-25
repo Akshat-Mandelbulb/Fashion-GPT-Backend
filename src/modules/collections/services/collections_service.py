@@ -8,6 +8,7 @@ from modules.collections.models.collections_model import Collection, CollectionR
 from modules.images.models.image_model import FilePayload, Image
 from modules.images.services.images_service import ImagesService
 from shared.utils.constants import ErrorMessages
+from shared.utils.datetime import datetime_to_epoch
 from shared.utils.decorators import time_execution
 from shared.utils.exceptions import ResourceNotFoundError
 from shared.utils.mongo_utils import Mongo, MongoCollections
@@ -103,7 +104,7 @@ async def get_collections(
     if cover_image_ids:
         images_map = await ImagesService.get_images_map_by_ids(cover_image_ids)
 
-    collection_response_list = []
+    collection_response_list: List[CollectionResponse] = []
     for doc in documents:
         collection_model = Collection.from_document(doc)
         cover_image_data: Optional[Image] = None
@@ -116,9 +117,14 @@ async def get_collections(
 
         collection_response_list.append(
             CollectionResponse(
-                **collection_model.model_to_dict(
-                    ignore_keys=["cover_image_id", "is_custom_cover_image", "_id"]
-                ),
+                collection_id=collection_model.get_id(),
+                created_at=datetime_to_epoch(collection_model.created_at),
+                description=collection_model.description,
+                image_count=collection_model.image_count,
+                is_shared=collection_model.is_shared,
+                name=collection_model.name,
+                updated_at=datetime_to_epoch(collection_model.updated_at),
+                user_id=collection_model.user_id,
                 cover_image=(
                     cover_image_data.model_to_dict() if cover_image_data else None
                 ),
